@@ -4,7 +4,7 @@ defmodule Gitspace.MixProject do
   def project do
     [
       app: :gitspace,
-      version: "0.10.0",
+      version: "0.11.0-dev",
       elixir: "~> 1.20",
       start_permanent: Mix.env() == :prod,
       elixirc_paths: elixirc_paths(Mix.env()),
