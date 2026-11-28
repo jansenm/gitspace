@@ -66,7 +66,7 @@ defmodule Gitspace.CLI.Spec do
       usage: [
         "gitspace ls [--repo R] [--workspace W] [--project P] [--topic T]",
         "            [--label L] [--state S] [--kind K] [--source S]",
-        "            [--refresh] [--verbose]"
+        "            [--refresh] [--verbose] [--paths]"
       ],
       flags: [
         repo: :string,
@@ -360,7 +360,9 @@ defmodule Gitspace.CLI.Spec do
           name: "ls",
           aliases: [],
           summary: "list workspaces",
-          usage: ["gitspace workspace ls [--project P] [--label L] [--all] [--json]"],
+          usage: [
+            "gitspace workspace ls [--project P] [--label L] [--all] [--paths] [--json]"
+          ],
           flags: [project: :string, label: :string, all: :boolean, paths: :boolean],
           subcommands: [],
           hidden: false

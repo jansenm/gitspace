@@ -350,7 +350,8 @@ line, ready for fzf:
 
 ```sh
 gitspace shell "$(gitspace ls --paths | fzf)"
-cd "$(gitspace path demo@4711:api)"
+cd "$(gitspace ls --paths | fzf)"
+gitspace shell "$(gitspace workspace ls --paths | fzf)"
 ```
 
 ## direnv

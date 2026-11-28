@@ -589,7 +589,7 @@ defmodule Gitspace.CLI.Workspace do
                                     [--borrow <repo>[@<ref>]]... [--branch B] [--as-is]
                                     [--label L]... [--description D]
                                     [--as <repo>=<dir>]... [--fetch] [--dry-run] [--json]
-      gitspace workspace ls [--project P] [--label L] [--all] [--json]
+      gitspace workspace ls [--project P] [--label L] [--all] [--paths] [--json]
       gitspace workspace label add|rm|set|ls <workspace> ...
       gitspace workspace edit <workspace> [--description D] [--clear-description]
       gitspace workspace rm <workspace>[:<member>] [--force] [--delete-branch]

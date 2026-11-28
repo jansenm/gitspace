@@ -89,6 +89,9 @@ List indexed checkouts. Filters:
 recomputes the cached git status without fetching.
 .B \-\-verbose
 adds the mirror hash and path.
+.B \-\-paths
+prints one checkout path per line, for
+.BR fzf .
 .TP
 .B gitspace show TARGET
 Print the identity and definition of a workspace, checkout, project or
@@ -242,6 +245,9 @@ and
 filter;
 .B \-\-all
 includes torn-down workspaces.
+.B \-\-paths
+prints one workspace path per line, for
+.BR fzf .
 .TP
 .B gitspace workspace rm WORKSPACE[:MEMBER] [\-\-force] [\-\-delete-branch]
 Remove a workspace or one member. Owned members are removed as worktrees;
@@ -610,6 +616,25 @@ Repair an installation:
 gitspace doctor
 gitspace doctor fix
 gitspace doctor reindex
+.fi
+.PP
+Pick a checkout with
+.BR fzf :
+.nf
+gitspace shell "$(gitspace ls \-\-paths | fzf)"
+cd "$(gitspace ls \-\-paths | fzf)"
+.fi
+.PP
+Pick a workspace directory with
+.BR fzf :
+.nf
+cd "$(gitspace workspace ls \-\-paths | fzf)"
+.fi
+.PP
+Load a directory with direnv:
+.nf
+gitspace direnv . \-\-write
+direnv allow .
 .fi
 .SH SEE ALSO
 .BR git (1),

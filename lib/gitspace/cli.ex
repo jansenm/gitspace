@@ -276,13 +276,15 @@ defmodule Gitspace.CLI do
       "ls" ->
         """
         USAGE
-          gitspace ls [--repo R] [--workspace W] [--label L] [--state S]
-                      [--kind worktree|clone] [--source managed|external]
-                      [--refresh] [--verbose]
+          gitspace ls [--repo R] [--workspace W] [--project P] [--topic T]
+                      [--label L] [--state S] [--kind worktree|clone]
+                      [--source managed|external] [--refresh] [--verbose]
+                      [--paths]
 
         --verbose adds HASH and MIRROR to the table.
         --refresh recomputes the cached git status of the listed checkouts
         (no fetch).
+        --paths prints one checkout path per line, for fzf.
         """
 
       "status" ->
