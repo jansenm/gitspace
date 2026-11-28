@@ -234,6 +234,10 @@ checks the ref out unchanged;
 overrides the derived name;
 .B \-\-detach
 creates a detached checkout.
+.B \-\-setup
+forces the setup hooks after the workspace is created;
+.B \-\-no\-setup
+skips them.
 .B co
 is an alias for
 .BR checkout .
@@ -251,11 +255,25 @@ set workspace metadata.
 .B \-\-fetch
 updates the mirrors first. Re-running is ensure-only: existing members are
 kept and missing members are added.
+.B \-\-setup
+and
+.B \-\-no\-setup
+force or skip setup hooks.
 .TP
 .B gitspace workspace add WORKSPACE [\-\-own REPO[@REF]]...
 Add missing members to an existing workspace. The workspace must already
 exist; a typo fails instead of creating a second workspace. Nothing existing
-is changed.
+is changed. Setup hooks run when members are added.
+.TP
+.B gitspace workspace setup [WORKSPACE] [\-\-force]
+Run the setup hooks for a workspace. The default target is the current
+workspace. Hooks must be trusted unless
+.B \-\-force
+is used.
+.TP
+.B gitspace workspace destroy [WORKSPACE] [\-\-force]
+Run the destroy hooks for a workspace. The default target is the current
+workspace. This only runs the hooks; it does not remove the workspace.
 .TP
 .B gitspace workspace label add WORKSPACE LABEL...
 Add workspace labels.
@@ -326,8 +344,14 @@ includes torn-down workspaces.
 prints one workspace path per line, for
 .BR fzf .
 .TP
-.B gitspace workspace rm WORKSPACE[:MEMBER] [\-\-force] [\-\-delete-branch]
-Remove a workspace or one member. Owned members are removed as worktrees;
+.B gitspace workspace rm WORKSPACE[:MEMBER] [\-\-force] [\-\-delete-branch] [\-\-destroy|\-\-no\-destroy]
+Remove a workspace or one member. For a full workspace removal,
+.B \-\-destroy
+runs the destroy hooks first and aborts if they fail.
+.B \-\-no\-destroy
+skips the hooks even when
+.B hooks.destroy
+would allow them. Owned members are removed as worktrees;
 borrowed members are unlinked, never deleted. Risky members are refused unless
 .B \-\-force
 archives their work under
@@ -596,6 +620,53 @@ Confirmation required.
 .TP
 .B 7
 Partial success or invalid configuration.
+.SS Hooks
+.TP
+.B gitspace hooks ls [TARGET]
+List setup and destroy hooks discovered in the target's member checkouts.
+.TP
+.B gitspace hooks allow [TARGET]
+Trust the current content hash of every discovered hook in the target. Review
+the code first: hooks run with your user, the workspace environment and its
+secrets. A changed hook requires another
+.BR "hooks allow" .
+.TP
+.B gitspace hooks revoke [TARGET]
+Drop trust for the target's repositories.
+.PP
+Repository hooks live at
+.I .gitspace/hooks/setup
+and
+.I .gitspace/hooks/destroy
+inside a member checkout. They must be executable files. Gitspace discovers
+them but runs them only when their directory hash is trusted and the
+.B hooks.auto
+or
+.B hooks.destroy
+policy allows the current refs. The default policy is
+.BR trusted-refs ,
+.B ref=head
+and
+.BR trusted_refs=main,release/* ;
+the destroy policy defaults to
+.BR manual .
+A feature or pull-request branch therefore does not run a hook automatically
+unless its ref is trusted or the hook is run explicitly.
+.PP
+Hooks inherit the resolved workspace environment, secrets,
+.BR GITSPACE_* ,
+.BR GITSPACE_HOOK ,
+.BR GITSPACE_HOOK_REPO
+and
+.BR GITSPACE_HOOK_PATH .
+The setup hook runs in its member checkout. The destroy hook runs before a
+full workspace removal. Hook output goes to standard error.
+.PP
+Hooks are code. Trusting a hook hash only proves the hook file did not change;
+it does not sandbox the build or tests the hook runs. A pull-request branch can
+change build files while leaving the hook untouched, which is why the default
+.B ref=head
+policy does not run hooks automatically on feature or pull-request branches.
 .SH FILES
 .TP
 .I <config>
@@ -629,6 +700,21 @@ Repository environment values.
 .TP
 .I <checkout.path>/.env.local
 Repository-local secrets.
+.TP
+.I <workspace>/.env
+Workspace instance environment values.
+.TP
+.I <workspace>/.env.local
+Workspace instance overrides and secrets.
+.TP
+.I <workspace>/.envrc.local
+Optional local direnv commands, sourced after the generated environment.
+.TP
+.I <checkout.path>/.gitspace/hooks/setup
+Optional executable setup hook.
+.TP
+.I <checkout.path>/.gitspace/hooks/destroy
+Optional executable destroy hook.
 .TP
 .I <data>/trash/
 Archived worktrees, untracked files and local-repository bundles.

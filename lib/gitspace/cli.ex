@@ -11,6 +11,7 @@ defmodule Gitspace.CLI do
     DirenvCommand,
     Doctor,
     EnvCommand,
+    HooksCommand,
     Inventory,
     Log,
     Output,
@@ -76,7 +77,7 @@ defmodule Gitspace.CLI do
         true
 
       command
-      when command in ~w(ls log status show path env direnv help completion __complete version) ->
+      when command in ~w(ls log status show path env direnv hooks help completion __complete version) ->
         true
 
       "config" ->
@@ -185,6 +186,9 @@ defmodule Gitspace.CLI do
 
         "direnv" ->
           DirenvCommand.run(global, command_args)
+
+        "hooks" ->
+          HooksCommand.run(global, command_args)
 
         "path" ->
           Inventory.path(global, command_args)
@@ -392,6 +396,21 @@ defmodule Gitspace.CLI do
         Interactive shells use script(1) so job control works.
         """
 
+      "hooks" ->
+        """
+        USAGE
+          gitspace hooks ls [target]
+          gitspace hooks allow [target]
+          gitspace hooks revoke [target]
+
+        Repository hooks live in .gitspace/hooks/setup and
+        .gitspace/hooks/destroy inside a member checkout. Gitspace discovers
+        them, but runs them only when their content hash is trusted and the
+        configured ref policy allows automatic execution. `hooks allow` trusts
+        the current hash after you review the code. A changed hook requires
+        another allow.
+        """
+
       "direnv" ->
         """
         USAGE
@@ -433,7 +452,8 @@ defmodule Gitspace.CLI do
         USAGE
           gitspace checkout <project>[@<ref>] [--topic T] [--only M,...] [--exclude M,...]
                                       [--as-is] [--branch B] [--detach]
-                                      [--as DIR] [--label L]... [--fetch] [--json]
+                                      [--as DIR] [--label L]... [--fetch]
+                                      [--setup|--no-setup] [--json]
 
         @<ref> is the starting point. Without a ref the project default ref
         (or the common default branch across members) is checked out as-is and
@@ -446,7 +466,8 @@ defmodule Gitspace.CLI do
         a branch.
 
         --only and --exclude are mutually exclusive. By default every member
-        of the project is checked out.
+        of the project is checked out. --setup forces the setup hooks after
+        creation; --no-setup skips them.
 
         EXAMPLES
           gitspace checkout ferroclass@main --topic dev
@@ -542,6 +563,10 @@ defmodule Gitspace.CLI do
           status.max_age_seconds
           log.max_commits
           direnv.enabled
+          hooks.auto
+          hooks.ref
+          hooks.trusted_refs
+          hooks.destroy
         """
 
       "completion" ->

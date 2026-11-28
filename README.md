@@ -21,18 +21,19 @@ Product scope, CLI contract and acceptance plan live in the planning repository:
 
 | Area | Commands |
 |---|---|
-| Creation | `checkout` (`co`), `workspace new|add`, `project new|env|secret|add|remove`, `repo init|import|add` |
+| Creation | `checkout` (`co`), `workspace new|add|setup|destroy`, `project new|env|secret|add|remove`, `repo init|import|add` |
 | Setup, config and health | `setup`, `config list|get|set|export|import`, `doctor check|fix|reindex|keep` |
 | Completion | `completion bash|zsh|fish` |
 | Mirrors | `repo init`, `repo import`, `repo add`, `repo ls`, `repo branches`, `repo fetch <repo>|--all`, `repo alias`, `repo set-url`, `repo rm` |
 | Discovery | `scan` (read-only), `link`, `unlink` |
 | Inventory | `gitspace`, `ls`, `show`, `status`, `path`, `env`, `shell`, `direnv`, `log` |
+| Hooks | `hooks ls|allow|revoke` |
 | Publishing | `push`, `rebase`, `base` |
 | Maintenance | `doctor keep ls|prune` |
 | Recovery | `doctor reindex` — rediscover mirrors from disk, rebuild workspaces from markers |
 | Machine surface | `--json` on every command, exit codes 0–7, `--verbose` prints git argv |
 
-345 checks (341 tests, 3 properties, 1 doctest) in ~66 s.
+357 checks (353 tests, 3 properties, 1 doctest) in ~70 s.
 
 ## Commands
 
@@ -310,6 +311,9 @@ Project and repo environment is plain dotenv. It is loaded explicitly by `env`,
 <project.path>/.env.secrets      project secrets, mode 600, keys only in bundles
 <checkout.path>/.env             repo values, may be committed
 <checkout.path>/.env.local       repo-local secrets, gitignored
+<workspace>/.env                 workspace instance values
+<workspace>/.env.local           workspace instance overrides and secrets
+<workspace>/.envrc.local         optional commands sourced by the generated .envrc
 ```
 
 Layer order, lowest to highest: process environment, project `.env`, repo `.env`,
@@ -461,6 +465,64 @@ automatically when `checkout` or `workspace new` creates a workspace. The
 generated file exports the workspace context, loads the project and workspace
 dotenv layers, and sources `<workspace>/.envrc.local` when present. Repo-specific
 `.env` files still need `--members`.
+
+## Hooks
+
+A member checkout may provide executable lifecycle hooks:
+
+```text
+<checkout.path>/.gitspace/hooks/setup
+<checkout.path>/.gitspace/hooks/destroy
+```
+
+They are executable files in any language. Gitspace discovers them, but does
+not run them until their directory hash is trusted:
+
+```sh
+gitspace hooks ls demo@4711
+gitspace hooks allow demo@4711
+gitspace hooks revoke demo@4711
+```
+
+`hooks allow` trusts the current hash of every discovered hook. A changed hook
+requires another allow. Trust is local and is never imported from a bundle.
+
+Automatic setup is controlled by the ref policy:
+
+```toml
+[hooks]
+auto = "trusted-refs"        # manual | trusted-refs | always
+ref = "head"                 # head | base
+trusted_refs = "main,release/*"
+destroy = "manual"           # manual | trusted-refs | always
+```
+
+With the default `ref = "head"`, a workspace on `main` or `release/*` runs setup
+automatically; a feature or pull-request branch does not. `ref = "base"` uses
+the creation base instead and is more convenient but also trusts branches built
+on a trusted base. `always` trusts every ref on this machine. These are
+explicit risk decisions.
+
+Explicit commands:
+
+```sh
+gitspace workspace setup demo@4711
+gitspace workspace destroy demo@4711
+gitspace checkout ... --setup
+gitspace workspace rm demo@4711 --destroy
+```
+
+Hooks run with the resolved workspace environment, secrets, `GITSPACE_*` and
+`GITSPACE_HOOK`, `GITSPACE_HOOK_REPO`, `GITSPACE_HOOK_PATH`. Setup hooks run in
+their member checkout; destroy hooks run before a full workspace removal. Hook
+output goes to stderr so `--json` stays valid.
+
+Hooks are code. Trusting the hook hash only says the hook itself did not change;
+it does not sandbox the build or tests the hook runs. A pull-request branch can
+change a POM, Makefile or build script while leaving the hook untouched. That is
+why the default `ref = "head"` policy does not auto-run on feature or PR
+branches. Use explicit `workspace setup` after review, trust specific refs, or
+accept the risk with `always`.
 
 ## Changing remote URLs
 

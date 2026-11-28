@@ -13,6 +13,7 @@ defmodule Gitspace.Create do
     Config,
     Direnv,
     Error,
+    Hooks,
     Layout,
     Marker,
     Projects,
@@ -48,6 +49,8 @@ defmodule Gitspace.Create do
           description: String.t() | nil,
           direnv: Path.t() | nil,
           direnv_error: String.t() | nil,
+          setup: map() | nil,
+          setup_error: String.t() | nil,
           members: [member()]
         }
 
@@ -1567,6 +1570,7 @@ defmodule Gitspace.Create do
             result =
               result_from_results(name, work_dir, existing, results, false, opts)
               |> attach_direnv(config, work_dir, opts)
+              |> attach_setup(config, opts)
 
             {:ok, result}
 
@@ -2040,6 +2044,8 @@ defmodule Gitspace.Create do
       changed: Enum.any?(results, &(&1.action in ["created", "borrowed", "create", "borrow"])),
       direnv: nil,
       direnv_error: nil,
+      setup: nil,
+      setup_error: nil,
       failures: []
     }
   end
@@ -2050,6 +2056,38 @@ defmodule Gitspace.Create do
     case Direnv.ensure_topic(config, result.workspace, work_dir) do
       {:ok, path} -> %{result | direnv: path}
       {:error, error} -> %{result | direnv_error: error.message}
+    end
+  end
+
+  defp attach_setup(result, %Config{} = config, opts) do
+    cond do
+      opts[:no_setup] ->
+        %{
+          result
+          | setup: %{
+              kind: :setup,
+              status: :skipped,
+              ran: [],
+              skipped: [],
+              reason: "--no-setup"
+            }
+        }
+
+      not (result.created or result.changed or !!opts[:setup]) ->
+        result
+
+      true ->
+        setup_opts = [
+          created: result.created,
+          changed: result.changed,
+          setup: opts[:setup],
+          no_setup: opts[:no_setup]
+        ]
+
+        case Hooks.auto_setup(config, result.workspace, setup_opts) do
+          {:ok, summary} -> %{result | setup: summary}
+          {:error, error} -> %{result | setup_error: error.message}
+        end
     end
   end
 

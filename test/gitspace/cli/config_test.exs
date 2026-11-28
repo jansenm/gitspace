@@ -100,6 +100,28 @@ defmodule Gitspace.CLI.ConfigTest do
     assert Jason.decode!(output)["error"]["code"] == "usage"
   end
 
+  test "config set stores the hook policy", %{config: config} do
+    for {key, value} <- [
+          {"hooks.auto", "manual"},
+          {"hooks.ref", "base"},
+          {"hooks.trusted_refs", "main,release/*"},
+          {"hooks.destroy", "always"}
+        ] do
+      {output, 0} = cli(["config", "set", key, value, "--json"])
+      assert Jason.decode!(output)["data"]["value"] == value
+    end
+
+    assert {:ok, reloaded} = Config.load_file()
+    assert reloaded.hooks_auto == "manual"
+    assert reloaded.hooks_ref == "base"
+    assert reloaded.hooks_trusted_refs == "main,release/*"
+    assert reloaded.hooks_destroy == "always"
+    assert reloaded.projects_root == config.projects_root
+
+    {output, 2} = cli(["config", "set", "hooks.auto", "sometimes", "--json"])
+    assert Jason.decode!(output)["error"]["code"] == "usage"
+  end
+
   test "config set rejects a non-positive commit limit", _context do
     {output, 2} = cli(["config", "set", "log.max_commits", "0", "--json"])
     assert Jason.decode!(output)["error"]["code"] == "usage"
