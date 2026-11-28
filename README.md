@@ -500,8 +500,8 @@ destroy = "manual"           # manual | trusted-refs | always
 With the default `ref = "head"`, a workspace on `main` or `release/*` runs setup
 automatically; a feature or pull-request branch does not. `ref = "base"` uses
 the creation base instead and is more convenient but also trusts branches built
-on a trusted base. `always` trusts every ref on this machine. These are
-explicit risk decisions.
+on a trusted base. `always` allows every ref on this machine; the hook hash
+must still be trusted or explicitly forced. These are explicit risk decisions.
 
 Explicit commands:
 

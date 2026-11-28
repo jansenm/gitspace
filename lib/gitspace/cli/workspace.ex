@@ -364,7 +364,8 @@ defmodule Gitspace.CLI.Workspace do
 
     case Hooks.run(config, workspace.name, :destroy, mode: mode) do
       {:ok, summary} ->
-        if !!opts[:destroy] or summary.status == :ok do
+        if !!opts[:destroy] or summary.status == :ok or
+             Enum.any?(summary.skipped, &String.contains?(&1.reason || "", "not trusted")) do
           HookOutput.render_explicit(summary)
         end
 
