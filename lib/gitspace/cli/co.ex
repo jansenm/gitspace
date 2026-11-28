@@ -2,7 +2,7 @@ defmodule Gitspace.CLI.Co do
   @moduledoc false
 
   alias Gitspace.{Create, Error}
-  alias Gitspace.CLI.{Helpers, Output, Prompt}
+  alias Gitspace.CLI.{Helpers, HookOutput, Output, Prompt}
 
   def run(global, args) do
     with {:ok, opts, rest} <- Helpers.parse(args, strict()),
@@ -20,6 +20,8 @@ defmodule Gitspace.CLI.Co do
         detach: opts[:detach],
         labels: Keyword.get_values(opts, :label),
         fetch: opts[:fetch],
+        setup: opts[:setup],
+        no_setup: opts[:no_setup],
         created_by: "co",
         on_occupied: occupied_handler(global)
       ]
@@ -47,7 +49,9 @@ defmodule Gitspace.CLI.Co do
       branch: :string,
       detach: :boolean,
       label: :keep,
-      fetch: :boolean
+      fetch: :boolean,
+      setup: :boolean,
+      no_setup: :boolean
     ] ++ Helpers.global_strict()
   end
 
@@ -95,6 +99,8 @@ defmodule Gitspace.CLI.Co do
       labels: result.labels,
       direnv: result.direnv,
       direnv_error: result.direnv_error,
+      setup: result.setup,
+      setup_error: result.setup_error,
       members: Enum.map(result.members, &member_map/1),
       name: first[:name],
       repo: first[:repo],
@@ -157,6 +163,8 @@ defmodule Gitspace.CLI.Co do
     if data.direnv_error do
       IO.puts(:stderr, "warning: direnv: #{data.direnv_error}")
     end
+
+    HookOutput.render(data.workspace, data.setup, data.setup_error)
 
     IO.puts("")
 

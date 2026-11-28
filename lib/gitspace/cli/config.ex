@@ -4,7 +4,7 @@ defmodule Gitspace.CLI.Config do
   alias Gitspace.{Bundle, Config, Error, Layout}
   alias Gitspace.CLI.{Helpers, Output}
 
-  @keys ~w(paths.data projects.root branch.template git.minimum_version status.max_age_seconds log.max_commits direnv.enabled)
+  @keys ~w(paths.data projects.root branch.template git.minimum_version status.max_age_seconds log.max_commits direnv.enabled hooks.auto hooks.ref hooks.trusted_refs hooks.destroy)
 
   def run(global, args) do
     case args do
@@ -278,11 +278,37 @@ defmodule Gitspace.CLI.Config do
     end
   end
 
+  defp apply_setting(%Config{} = config, "hooks.auto", value, _opts) do
+    setting(config, :hooks_auto, value, ~w(manual trusted-refs always), "hooks.auto")
+  end
+
+  defp apply_setting(%Config{} = config, "hooks.ref", value, _opts) do
+    setting(config, :hooks_ref, value, ~w(head base), "hooks.ref")
+  end
+
+  defp apply_setting(%Config{} = config, "hooks.trusted_refs", value, _opts) do
+    {:ok, %Config{config | hooks_trusted_refs: String.trim(value)}, nil}
+  end
+
+  defp apply_setting(%Config{} = config, "hooks.destroy", value, _opts) do
+    setting(config, :hooks_destroy, value, ~w(manual trusted-refs always), "hooks.destroy")
+  end
+
   defp apply_setting(_config, key, _value, _opts) do
     {:error,
      Error.new(:usage, "unknown configuration key: #{key}",
        hint: "keys: #{Enum.join(@keys, ", ")}"
      )}
+  end
+
+  defp setting(config, field, value, allowed, label) do
+    value = String.trim(value)
+
+    if value in allowed do
+      {:ok, Map.put(config, field, value), nil}
+    else
+      {:error, Error.new(:usage, "#{label} must be one of: #{Enum.join(allowed, ", ")}")}
+    end
   end
 
   defp check_sync_root(path, opts) do
@@ -304,7 +330,11 @@ defmodule Gitspace.CLI.Config do
       "git.minimum_version" => config.git_minimum,
       "status.max_age_seconds" => config.status_max_age,
       "log.max_commits" => config.log_max_commits,
-      "direnv.enabled" => config.direnv
+      "direnv.enabled" => config.direnv,
+      "hooks.auto" => config.hooks_auto,
+      "hooks.ref" => config.hooks_ref,
+      "hooks.trusted_refs" => config.hooks_trusted_refs,
+      "hooks.destroy" => config.hooks_destroy
     }
   end
 
@@ -479,6 +509,10 @@ defmodule Gitspace.CLI.Config do
       status.max_age_seconds
       log.max_commits
       direnv.enabled
+      hooks.auto
+      hooks.ref
+      hooks.trusted_refs
+      hooks.destroy
     """
   end
 end

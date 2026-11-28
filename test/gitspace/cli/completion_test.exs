@@ -91,6 +91,13 @@ defmodule Gitspace.CLI.CompletionTest do
 
     {direnv_flags, 0} = cli(["__complete", "1", "direnv", "--w"])
     assert "--write" in lines(direnv_flags)
+
+    {hook_subcommands, 0} = cli(["__complete", "1", "hooks", ""])
+    assert "allow" in lines(hook_subcommands)
+    assert "revoke" in lines(hook_subcommands)
+
+    {workspace_hooks, 0} = cli(["__complete", "2", "workspace", "setup", ""])
+    assert "vemags@dev" in lines(workspace_hooks)
   end
 
   test "completes dynamic projects, workspaces and members" do

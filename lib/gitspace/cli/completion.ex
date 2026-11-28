@@ -262,6 +262,12 @@ defmodule Gitspace.CLI.Completion do
   defp positional_values("workspace", sub, []) when sub in ["new", "add"],
     do: {:data, [:projects]}
 
+  defp positional_values("workspace", sub, []) when sub in ["setup", "destroy", "rm"],
+    do: {:data, [:workspaces]}
+
+  defp positional_values("hooks", sub, []) when sub in ["ls", "allow", "revoke"],
+    do: {:data, [:targets]}
+
   defp positional_values("workspace", sub, []) when sub in ["rm", "add"],
     do: {:data, [:workspaces]}
 

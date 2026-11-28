@@ -41,11 +41,12 @@ defmodule Gitspace.CLI.Spec do
     "env" => "env [target]",
     "shell" => "shell [target] [-c CMD]",
     "direnv" => "direnv [target] [--write]",
+    "hooks" => "hooks ls|allow|revoke [target]",
     "checkout" => "checkout <project>[@<ref>]",
     "push" => "push <target>",
     "rebase" => "rebase [target]",
     "base" => "base <target> [<ref>]",
-    "workspace" => "workspace new|add|env|label|ls|edit|rm",
+    "workspace" => "workspace new|add|env|label|setup|destroy|ls|edit|rm",
     "project" => "project new|env|secret|ls|edit|add|remove|rm",
     "repo" => "repo init|import|add|ls|branches|fetch|rm|alias|set-url",
     "doctor" => "doctor check|fix|reindex|keep",
@@ -193,7 +194,8 @@ defmodule Gitspace.CLI.Spec do
       usage: [
         "gitspace checkout <project>[@<ref>] [--topic T] [--only M,...] [--exclude M,...]",
         "                              [--as-is] [--branch B] [--detach]",
-        "                              [--as DIR] [--label L]... [--fetch] [--json]"
+        "                              [--as DIR] [--label L]... [--fetch] [--setup|--no-setup]",
+        "                              [--json]"
       ],
       flags: [
         topic: :string,
@@ -204,7 +206,9 @@ defmodule Gitspace.CLI.Spec do
         branch: :string,
         detach: :boolean,
         label: :keep,
-        fetch: :boolean
+        fetch: :boolean,
+        setup: :boolean,
+        no_setup: :boolean
       ],
       subcommands: [],
       hidden: false
@@ -271,7 +275,7 @@ defmodule Gitspace.CLI.Spec do
             "gitspace workspace new [<project>@]<topic> [--own <repo>[@<ref>]]...",
             "    [--borrow <repo>[@<ref>]]... [--branch B] [--as-is]",
             "    [--label L]... [--description D] [--as <repo>=<dir>]...",
-            "    [--fetch] [--dry-run] [--json]"
+            "    [--fetch] [--dry-run] [--setup|--no-setup] [--json]"
           ],
           flags: [
             own: :keep,
@@ -282,7 +286,9 @@ defmodule Gitspace.CLI.Spec do
             label: :keep,
             description: :string,
             fetch: :boolean,
-            dry_run: :boolean
+            dry_run: :boolean,
+            setup: :boolean,
+            no_setup: :boolean
           ],
           subcommands: [],
           hidden: false
@@ -294,7 +300,7 @@ defmodule Gitspace.CLI.Spec do
           usage: [
             "gitspace workspace add <workspace> [--own <repo>[@<ref>]]...",
             "    [--borrow <repo>[@<ref>]]... [--branch B] [--as-is]",
-            "    [--as <repo>=<dir>]... [--fetch] [--dry-run] [--json]"
+            "    [--as <repo>=<dir>]... [--fetch] [--dry-run] [--setup|--no-setup] [--json]"
           ],
           flags: [
             own: :keep,
@@ -303,8 +309,28 @@ defmodule Gitspace.CLI.Spec do
             branch: :string,
             as_is: :boolean,
             fetch: :boolean,
-            dry_run: :boolean
+            dry_run: :boolean,
+            setup: :boolean,
+            no_setup: :boolean
           ],
+          subcommands: [],
+          hidden: false
+        },
+        %{
+          name: "setup",
+          aliases: [],
+          summary: "run setup hooks",
+          usage: ["gitspace workspace setup [workspace] [--force]"],
+          flags: [force: :boolean],
+          subcommands: [],
+          hidden: false
+        },
+        %{
+          name: "destroy",
+          aliases: [],
+          summary: "run destroy hooks",
+          usage: ["gitspace workspace destroy [workspace] [--force]"],
+          flags: [force: :boolean],
           subcommands: [],
           hidden: false
         },
@@ -815,6 +841,48 @@ defmodule Gitspace.CLI.Spec do
       usage: ["gitspace setup [--data DIR] [--projects DIR] [--force]"],
       flags: [data: :string, projects: :string, force: :boolean],
       subcommands: [],
+      hidden: false
+    },
+    %{
+      name: "hooks",
+      aliases: [],
+      group: :maintain,
+      summary: "inspect and trust repository hooks",
+      usage: [
+        "gitspace hooks ls [target]",
+        "gitspace hooks allow [target]",
+        "gitspace hooks revoke [target]"
+      ],
+      flags: [],
+      subcommands: [
+        %{
+          name: "ls",
+          aliases: [],
+          summary: "list discovered hooks",
+          usage: [],
+          flags: [],
+          subcommands: [],
+          hidden: false
+        },
+        %{
+          name: "allow",
+          aliases: [],
+          summary: "trust the current hook hash",
+          usage: [],
+          flags: [],
+          subcommands: [],
+          hidden: false
+        },
+        %{
+          name: "revoke",
+          aliases: [],
+          summary: "drop hook trust",
+          usage: [],
+          flags: [],
+          subcommands: [],
+          hidden: false
+        }
+      ],
       hidden: false
     },
     %{

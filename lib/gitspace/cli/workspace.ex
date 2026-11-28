@@ -1,8 +1,8 @@
 defmodule Gitspace.CLI.Workspace do
   @moduledoc false
 
-  alias Gitspace.{Create, Env, Error, Teardown, Workspaces}
-  alias Gitspace.CLI.{EnvFile, Helpers, Inventory, Label, Output, Prompt}
+  alias Gitspace.{Create, Env, Error, Hooks, Teardown, Workspaces}
+  alias Gitspace.CLI.{EnvFile, Helpers, HookOutput, Inventory, Label, Output, Prompt}
 
   def run(global, args) do
     case args do
@@ -10,6 +10,8 @@ defmodule Gitspace.CLI.Workspace do
       ["add" | rest] -> new(global, rest, :add)
       ["label" | rest] -> Label.run(global, rest)
       ["env" | rest] -> env(global, rest)
+      ["setup" | rest] -> lifecycle(global, rest, :setup)
+      ["destroy" | rest] -> lifecycle(global, rest, :destroy)
       ["status" | rest] -> status(global, rest)
       ["ls" | rest] -> list(global, rest)
       ["edit" | rest] -> edit(global, rest)
@@ -40,6 +42,8 @@ defmodule Gitspace.CLI.Workspace do
           labels: if(mode == :new, do: Keyword.get_values(opts, :label), else: []),
           fetch: opts[:fetch],
           dry_run: opts[:dry_run],
+          setup: opts[:setup],
+          no_setup: opts[:no_setup],
           created_by: "workspace #{mode}",
           on_occupied: occupied_handler(global, opts)
         ] ++ if(mode == :new, do: description_opt(opts), else: [])
@@ -90,7 +94,9 @@ defmodule Gitspace.CLI.Workspace do
       label: :keep,
       description: :string,
       fetch: :boolean,
-      dry_run: :boolean
+      dry_run: :boolean,
+      setup: :boolean,
+      no_setup: :boolean
     ] ++ Helpers.global_strict()
   end
 
@@ -309,7 +315,8 @@ defmodule Gitspace.CLI.Workspace do
 
         question = question <> branch_suffix(plan)
 
-        with :ok <- Helpers.require_confirmation(global, opts, question) do
+        with :ok <- Helpers.require_confirmation(global, opts, question),
+             :ok <- maybe_destroy(config, workspace, member_name, opts) do
           case Teardown.execute(config, plan, force: opts[:force]) do
             {:ok, result} -> {:ok, result, &render_rm/1}
             {:partial, result, failures} -> {:partial, result, &render_rm/1, rm_partial(failures)}
@@ -321,7 +328,51 @@ defmodule Gitspace.CLI.Workspace do
   end
 
   defp rm_strict do
-    [force: :boolean, dry_run: :boolean, delete_branch: :boolean] ++ Helpers.global_strict()
+    [
+      force: :boolean,
+      dry_run: :boolean,
+      delete_branch: :boolean,
+      destroy: :boolean,
+      no_destroy: :boolean
+    ] ++
+      Helpers.global_strict()
+  end
+
+  defp lifecycle(_global, args, kind) do
+    with {:ok, opts, rest} <- Helpers.parse(args, [force: :boolean] ++ Helpers.global_strict()),
+         {:ok, target} <- target_or_dot(rest),
+         {:ok, config} <- Helpers.load_config(),
+         :ok <- Helpers.start_index(config),
+         {:ok, summary} <-
+           Hooks.run(config, target, kind, mode: :explicit, force: !!opts[:force]) do
+      {:ok, summary, &HookOutput.render_explicit/1}
+    end
+  end
+
+  defp target_or_dot([]), do: {:ok, "."}
+  defp target_or_dot([target]), do: {:ok, target}
+
+  defp target_or_dot(_rest) do
+    {:error, Error.new(:usage, "usage: gitspace workspace setup|destroy [workspace]")}
+  end
+
+  defp maybe_destroy(_config, _workspace, member, _opts) when not is_nil(member), do: :ok
+  defp maybe_destroy(_config, _workspace, nil, %{no_destroy: true}), do: :ok
+
+  defp maybe_destroy(config, workspace, nil, opts) do
+    mode = if opts[:destroy], do: :explicit, else: :auto
+
+    case Hooks.run(config, workspace.name, :destroy, mode: mode) do
+      {:ok, summary} ->
+        if !!opts[:destroy] or summary.status == :ok do
+          HookOutput.render_explicit(summary)
+        end
+
+        :ok
+
+      {:error, error} ->
+        {:error, error}
+    end
   end
 
   defp branch_suffix(plan) do
@@ -510,6 +561,8 @@ defmodule Gitspace.CLI.Workspace do
       IO.puts(:stderr, "warning: direnv: #{result.direnv_error}")
     end
 
+    HookOutput.render(result.workspace, result.setup, result.setup_error)
+
     IO.puts(
       "  labels:   #{if result.labels == [], do: "-", else: Enum.join(result.labels, ", ")}"
     )
@@ -686,13 +739,23 @@ defmodule Gitspace.CLI.Workspace do
       gitspace workspace add <workspace> [--own <repo>[@<ref>]]...
                                     [--borrow <repo>[@<ref>]]... [--branch B] [--as-is]
                                     [--label L]... [--description D]
-                                    [--as <repo>=<dir>]... [--fetch] [--dry-run] [--json]
+                                    [--as <repo>=<dir>]... [--fetch] [--dry-run]
+                                    [--setup|--no-setup] [--json]
+      gitspace workspace setup [<workspace>] [--force]
+      gitspace workspace destroy [<workspace>] [--force]
       gitspace workspace ls [--project P] [--label L] [--all] [--paths] [--json]
       gitspace workspace label add|rm|set|ls <workspace> ...
       gitspace workspace env edit|ls|path [<workspace>] [--local]
       gitspace workspace edit <workspace> [--description D] [--clear-description]
       gitspace workspace rm <workspace>[:<member>] [--force] [--delete-branch]
-                                  [--dry-run] [--yes] [--json]
+                                  [--destroy|--no-destroy] [--dry-run] [--yes] [--json]
+
+    HOOKS
+      A member checkout may contain .gitspace/hooks/setup and
+      .gitspace/hooks/destroy. They are discovered automatically but run only
+      when trusted with `gitspace hooks allow` and allowed by the hooks.auto or
+      hooks.destroy ref policy. `workspace setup|destroy` run them explicitly;
+      `workspace rm --destroy` runs destroy before a full removal.
 
     ENVIRONMENT
       Workspace env lives in <workspace>/.env; --local selects

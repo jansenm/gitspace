@@ -20,7 +20,11 @@ defmodule Gitspace.Config do
             git_minimum: "2.42",
             status_max_age: 3600,
             log_max_commits: 10,
-            direnv: false
+            direnv: false,
+            hooks_auto: "trusted-refs",
+            hooks_ref: "head",
+            hooks_trusted_refs: "main,release/*",
+            hooks_destroy: "manual"
 
   @type t :: %__MODULE__{
           path: Path.t() | nil,
@@ -30,7 +34,11 @@ defmodule Gitspace.Config do
           git_minimum: String.t(),
           status_max_age: pos_integer(),
           log_max_commits: pos_integer(),
-          direnv: boolean()
+          direnv: boolean(),
+          hooks_auto: String.t(),
+          hooks_ref: String.t(),
+          hooks_trusted_refs: String.t(),
+          hooks_destroy: String.t()
         }
 
   @spec load() :: {:ok, t()} | {:error, term()}
@@ -215,7 +223,11 @@ defmodule Gitspace.Config do
          git_minimum: get_in_map(data, ["git", "minimum_version"], "2.42"),
          status_max_age: get_in_map(data, ["status", "max_age_seconds"], 3600),
          log_max_commits: get_in_map(data, ["log", "max_commits"], 10),
-         direnv: get_in_map(data, ["direnv", "enabled"], false)
+         direnv: get_in_map(data, ["direnv", "enabled"], false),
+         hooks_auto: get_in_map(data, ["hooks", "auto"], "trusted-refs"),
+         hooks_ref: get_in_map(data, ["hooks", "ref"], "head"),
+         hooks_trusted_refs: get_in_map(data, ["hooks", "trusted_refs"], "main,release/*"),
+         hooks_destroy: get_in_map(data, ["hooks", "destroy"], "manual")
        }}
     end
   end
@@ -257,6 +269,18 @@ defmodule Gitspace.Config do
       not is_boolean(config.direnv) ->
         {:error, :invalid_direnv_enabled}
 
+      config.hooks_auto not in ~w(manual trusted-refs always) ->
+        {:error, :invalid_hooks_auto}
+
+      config.hooks_ref not in ~w(head base) ->
+        {:error, :invalid_hooks_ref}
+
+      config.hooks_destroy not in ~w(manual trusted-refs always) ->
+        {:error, :invalid_hooks_destroy}
+
+      not is_binary(config.hooks_trusted_refs) ->
+        {:error, :invalid_hooks_trusted_refs}
+
       true ->
         {:ok, config}
     end
@@ -271,7 +295,13 @@ defmodule Gitspace.Config do
       "git" => %{"minimum_version" => config.git_minimum},
       "status" => %{"max_age_seconds" => config.status_max_age},
       "log" => %{"max_commits" => config.log_max_commits},
-      "direnv" => %{"enabled" => config.direnv}
+      "direnv" => %{"enabled" => config.direnv},
+      "hooks" => %{
+        "auto" => config.hooks_auto,
+        "ref" => config.hooks_ref,
+        "trusted_refs" => config.hooks_trusted_refs,
+        "destroy" => config.hooks_destroy
+      }
     }
   end
 
