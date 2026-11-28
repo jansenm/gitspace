@@ -654,7 +654,9 @@ and
 the destroy policy defaults to
 .BR manual .
 A feature or pull-request branch therefore does not run a hook automatically
-unless its ref is trusted or the hook is run explicitly.
+unless its ref is trusted or the hook is run explicitly. The
+.B always
+policy allows every ref, but the hook hash must still be trusted.
 .PP
 Hooks inherit the resolved workspace environment, secrets,
 .BR GITSPACE_* ,
