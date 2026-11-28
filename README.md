@@ -510,6 +510,7 @@ gitspace workspace setup demo@4711
 gitspace workspace destroy demo@4711
 gitspace checkout ... --setup
 gitspace workspace rm demo@4711 --destroy
+gitspace workspace rm demo@4711 --no-destroy
 ```
 
 Hooks run with the resolved workspace environment, secrets, `GITSPACE_*` and
