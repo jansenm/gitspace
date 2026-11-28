@@ -32,7 +32,7 @@ Product scope, CLI contract and acceptance plan live in the planning repository:
 | Recovery | `doctor reindex` — rediscover mirrors from disk, rebuild workspaces from markers |
 | Machine surface | `--json` on every command, exit codes 0–7, `--verbose` prints git argv |
 
-341 checks (337 tests, 3 properties, 1 doctest) in ~67 s.
+344 checks (340 tests, 3 properties, 1 doctest) in ~67 s.
 
 ## Commands
 
@@ -374,6 +374,12 @@ Generated files start with a marker and are refreshed by later `--write` runs.
 Direnv uses the nearest `.envrc`, so `--members` writes one per checkout to get
 that checkout's repository layers. Gitspace does not add `.envrc` to
 `.gitignore`; add it to your global ignore if you do not want to commit it.
+
+Set `direnv.enabled = true` in the config, or run
+`gitspace config set direnv.enabled true`, to write a topic-level `.envrc`
+automatically when `checkout` or `workspace new` creates a workspace. The
+generated file resolves the workspace itself and watches the project `.env` and
+`.env.secrets`; repo-specific `.env` files still need `--members`.
 
 ## Changing remote URLs
 

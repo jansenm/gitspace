@@ -422,6 +422,14 @@ defmodule Gitspace.CLI.Workspace do
     IO.puts("  path:     #{result.path}")
     IO.puts("  marker:   #{result.marker_path}")
 
+    if result.direnv do
+      IO.puts("  direnv:   #{result.direnv}")
+    end
+
+    if result.direnv_error do
+      IO.puts(:stderr, "warning: direnv: #{result.direnv_error}")
+    end
+
     IO.puts(
       "  labels:   #{if result.labels == [], do: "-", else: Enum.join(result.labels, ", ")}"
     )

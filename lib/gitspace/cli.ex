@@ -533,6 +533,7 @@ defmodule Gitspace.CLI do
           git.minimum_version
           status.max_age_seconds
           log.max_commits
+          direnv.enabled
         """
 
       "completion" ->

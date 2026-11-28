@@ -85,6 +85,21 @@ defmodule Gitspace.CLI.ConfigTest do
     assert reloaded.status_max_age == config.status_max_age
   end
 
+  test "config set stores the direnv default", %{config: config} do
+    {output, 0} = cli(["config", "set", "direnv.enabled", "true", "--json"])
+    data = Jason.decode!(output)["data"]
+
+    assert data["key"] == "direnv.enabled"
+    assert data["value"] == true
+
+    assert {:ok, reloaded} = Config.load_file()
+    assert reloaded.direnv
+    assert reloaded.projects_root == config.projects_root
+
+    {output, 2} = cli(["config", "set", "direnv.enabled", "maybe", "--json"])
+    assert Jason.decode!(output)["error"]["code"] == "usage"
+  end
+
   test "config set rejects a non-positive commit limit", _context do
     {output, 2} = cli(["config", "set", "log.max_commits", "0", "--json"])
     assert Jason.decode!(output)["error"]["code"] == "usage"

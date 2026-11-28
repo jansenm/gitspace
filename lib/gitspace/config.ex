@@ -19,7 +19,8 @@ defmodule Gitspace.Config do
             branch_template: "feature/{topic}",
             git_minimum: "2.42",
             status_max_age: 3600,
-            log_max_commits: 10
+            log_max_commits: 10,
+            direnv: false
 
   @type t :: %__MODULE__{
           path: Path.t() | nil,
@@ -28,7 +29,8 @@ defmodule Gitspace.Config do
           branch_template: String.t(),
           git_minimum: String.t(),
           status_max_age: pos_integer(),
-          log_max_commits: pos_integer()
+          log_max_commits: pos_integer(),
+          direnv: boolean()
         }
 
   @spec load() :: {:ok, t()} | {:error, term()}
@@ -212,7 +214,8 @@ defmodule Gitspace.Config do
          branch_template: get_in_map(data, ["branch", "template"], "feature/{topic}"),
          git_minimum: get_in_map(data, ["git", "minimum_version"], "2.42"),
          status_max_age: get_in_map(data, ["status", "max_age_seconds"], 3600),
-         log_max_commits: get_in_map(data, ["log", "max_commits"], 10)
+         log_max_commits: get_in_map(data, ["log", "max_commits"], 10),
+         direnv: get_in_map(data, ["direnv", "enabled"], false)
        }}
     end
   end
@@ -251,6 +254,9 @@ defmodule Gitspace.Config do
       not is_integer(config.log_max_commits) or config.log_max_commits <= 0 ->
         {:error, :invalid_log_max_commits}
 
+      not is_boolean(config.direnv) ->
+        {:error, :invalid_direnv_enabled}
+
       true ->
         {:ok, config}
     end
@@ -264,7 +270,8 @@ defmodule Gitspace.Config do
       "branch" => %{"template" => config.branch_template},
       "git" => %{"minimum_version" => config.git_minimum},
       "status" => %{"max_age_seconds" => config.status_max_age},
-      "log" => %{"max_commits" => config.log_max_commits}
+      "log" => %{"max_commits" => config.log_max_commits},
+      "direnv" => %{"enabled" => config.direnv}
     }
   end
 

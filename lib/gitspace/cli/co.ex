@@ -93,6 +93,8 @@ defmodule Gitspace.CLI.Co do
       marker: result.marker_path,
       ref: ref,
       labels: result.labels,
+      direnv: result.direnv,
+      direnv_error: result.direnv_error,
       members: Enum.map(result.members, &member_map/1),
       name: first[:name],
       repo: first[:repo],
@@ -147,6 +149,14 @@ defmodule Gitspace.CLI.Co do
     IO.puts("  ref:      #{data.ref || "(each repository default)"}")
 
     IO.puts("  labels:   #{if data.labels == [], do: "-", else: Enum.join(data.labels, ", ")}")
+
+    if data.direnv do
+      IO.puts("  direnv:   #{data.direnv}")
+    end
+
+    if data.direnv_error do
+      IO.puts(:stderr, "warning: direnv: #{data.direnv_error}")
+    end
 
     IO.puts("")
 

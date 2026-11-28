@@ -26,6 +26,45 @@ defmodule Gitspace.Direnv do
     end
   end
 
+  @doc "An `.envrc` body watching the given files."
+  @spec body_for([Path.t()]) :: String.t()
+  def body_for(watch) do
+    lines =
+      Enum.map(watch, fn path ->
+        "watch_file #{shell_quote(path)}"
+      end)
+
+    Enum.join(
+      [
+        @marker,
+        "# Environment for this directory, resolved by gitspace.",
+        "eval \"$(gitspace env --shell)\""
+      ] ++ lines ++ [""],
+      "\n"
+    )
+  end
+
+  @doc """
+  Writes a topic-level `.envrc` for a workspace.
+
+  The file resolves the workspace itself, so it does not need member `.envrc`
+  files. A hand-written `.envrc` is left untouched.
+  """
+  @spec ensure_topic(Path.t(), Path.t()) :: {:ok, Path.t()} | {:error, Error.t()}
+  def ensure_topic(project_path, workspace_path) do
+    path = Path.join(workspace_path, ".envrc")
+
+    if File.exists?(path) and not generated?(path) do
+      {:ok, path}
+    else
+      watch = [Path.join(project_path, ".env"), Path.join(project_path, ".env.secrets")]
+
+      with :ok <- maybe_write(path, body_for(watch), []) do
+        {:ok, path}
+      end
+    end
+  end
+
   @doc "Writes a generated `.envrc`, respecting the marker and `--force`."
   @spec write(plan(), keyword()) :: {:ok, plan()} | {:error, Error.t()}
   def write(%{path: path, body: body} = plan, opts \\ []) do
@@ -86,7 +125,7 @@ defmodule Gitspace.Direnv do
           plan = %{
             target: target,
             path: Path.join(resolved.path, ".envrc"),
-            body: body(resolved)
+            body: body_for(resolved.watch)
           }
 
           {:cont, {:ok, [plan | plans]}}
@@ -95,22 +134,6 @@ defmodule Gitspace.Direnv do
           {:halt, {:error, error}}
       end
     end)
-  end
-
-  defp body(resolved) do
-    watch =
-      Enum.map(resolved.watch, fn path ->
-        "watch_file #{shell_quote(path)}"
-      end)
-
-    Enum.join(
-      [
-        @marker,
-        "# Environment for this directory, resolved by gitspace.",
-        "eval \"$(gitspace env --shell)\""
-      ] ++ watch ++ [""],
-      "\n"
-    )
   end
 
   defp member_name(member) do

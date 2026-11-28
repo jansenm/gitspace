@@ -8,7 +8,19 @@ defmodule Gitspace.Create do
   completes it.
   """
 
-  alias Gitspace.{Checkouts, Config, Error, Layout, Marker, Projects, Repo, Repos, Workspaces}
+  alias Gitspace.{
+    Checkouts,
+    Config,
+    Direnv,
+    Error,
+    Layout,
+    Marker,
+    Projects,
+    Repo,
+    Repos,
+    Workspaces
+  }
+
   alias Gitspace.Git.{Mirror, Refs, Worktree}
   alias Gitspace.Index.Repository
 
@@ -34,6 +46,8 @@ defmodule Gitspace.Create do
           dry_run: boolean(),
           labels: [String.t()],
           description: String.t() | nil,
+          direnv: Path.t() | nil,
+          direnv_error: String.t() | nil,
           members: [member()]
         }
 
@@ -283,6 +297,7 @@ defmodule Gitspace.Create do
          opts =
            Keyword.merge(opts,
              project: project.name,
+             project_path: project.path,
              topic: topic,
              workspace: full_name,
              branch_template: project.branch_template,
@@ -1511,8 +1526,6 @@ defmodule Gitspace.Create do
     results = Enum.reverse(results)
     failures = plan_failures ++ Enum.reverse(run_failures)
 
-    result = result_from_results(name, work_dir, existing, results, false, opts)
-
     cond do
       failures != [] and results == [] ->
         {:error, first_error(failures)}
@@ -1520,7 +1533,11 @@ defmodule Gitspace.Create do
       failures == [] ->
         case write_workspace(config, name, work_dir, existing, results, opts) do
           :ok ->
-            {:ok, result_from_results(name, work_dir, existing, results, false, opts)}
+            result =
+              result_from_results(name, work_dir, existing, results, false, opts)
+              |> attach_direnv(config, work_dir, opts)
+
+            {:ok, result}
 
           {:error, error} ->
             result = result_from_results(name, work_dir, existing, results, false, opts)
@@ -1530,6 +1547,10 @@ defmodule Gitspace.Create do
       true ->
         case write_workspace(config, name, work_dir, existing, results, opts) do
           :ok ->
+            result =
+              result_from_results(name, work_dir, existing, results, false, opts)
+              |> attach_direnv(config, work_dir, opts)
+
             {:partial, result, failures}
 
           {:error, error} ->
@@ -1986,8 +2007,19 @@ defmodule Gitspace.Create do
       description: description,
       members: members,
       changed: Enum.any?(results, &(&1.action in ["created", "borrowed", "create", "borrow"])),
+      direnv: nil,
+      direnv_error: nil,
       failures: []
     }
+  end
+
+  defp attach_direnv(result, %Config{direnv: false}, _work_dir, _opts), do: result
+
+  defp attach_direnv(result, %Config{direnv: true}, work_dir, opts) do
+    case Direnv.ensure_topic(opts[:project_path], work_dir) do
+      {:ok, path} -> %{result | direnv: path}
+      {:error, error} -> %{result | direnv_error: error.message}
+    end
   end
 
   defp first_error([%{error: %Error{} = error} | _]), do: error

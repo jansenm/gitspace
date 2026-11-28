@@ -34,6 +34,23 @@ defmodule Gitspace.ConfigTest do
     assert loaded.projects_root == config.projects_root
     assert loaded.branch_template == "feature/{topic}"
     assert loaded.git_minimum == "2.42"
+    refute loaded.direnv
+  end
+
+  test "direnv.enabled survives a save and reload", %{root: root, path: path} do
+    config = %Config{
+      path: path,
+      data_dir: Path.join(root, "data"),
+      projects_root: Path.join(root, "work"),
+      direnv: true
+    }
+
+    assert :ok = Config.save(config)
+    assert File.read!(path) =~ "[direnv]"
+    assert File.read!(path) =~ "enabled = true"
+
+    assert {:ok, loaded} = Config.load()
+    assert loaded.direnv
   end
 
   test "ENV-1 environment overrides take precedence", %{root: root, path: path} do

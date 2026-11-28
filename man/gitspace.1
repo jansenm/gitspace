@@ -179,6 +179,21 @@ Write an
 for every project, workspace and indexed checkout. Run
 .B direnv allow
 in each directory before direnv loads it.
+.PP
+Set
+.B direnv.enabled
+in the configuration, or run
+.BR "gitspace config set direnv.enabled true" ,
+to write a topic-level
+.I .envrc
+automatically when
+.B checkout
+or
+.B workspace new
+creates a workspace. It resolves the workspace itself and watches the project
+.I .env
+and
+.IR .env.secrets .
 .SS Create and change
 .TP
 .B gitspace checkout PROJECT[@REF] [\-\-topic T]

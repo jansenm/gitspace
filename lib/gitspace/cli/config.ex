@@ -4,7 +4,7 @@ defmodule Gitspace.CLI.Config do
   alias Gitspace.{Bundle, Config, Error, Layout}
   alias Gitspace.CLI.{Helpers, Output}
 
-  @keys ~w(paths.data projects.root branch.template git.minimum_version status.max_age_seconds log.max_commits)
+  @keys ~w(paths.data projects.root branch.template git.minimum_version status.max_age_seconds log.max_commits direnv.enabled)
 
   def run(global, args) do
     case args do
@@ -270,6 +270,14 @@ defmodule Gitspace.CLI.Config do
     end
   end
 
+  defp apply_setting(%Config{} = config, "direnv.enabled", value, _opts) do
+    case String.downcase(String.trim(value)) do
+      "true" -> {:ok, %Config{config | direnv: true}, nil}
+      "false" -> {:ok, %Config{config | direnv: false}, nil}
+      _ -> {:error, Error.new(:usage, "direnv.enabled must be true or false")}
+    end
+  end
+
   defp apply_setting(_config, key, _value, _opts) do
     {:error,
      Error.new(:usage, "unknown configuration key: #{key}",
@@ -295,7 +303,8 @@ defmodule Gitspace.CLI.Config do
       "branch.template" => config.branch_template,
       "git.minimum_version" => config.git_minimum,
       "status.max_age_seconds" => config.status_max_age,
-      "log.max_commits" => config.log_max_commits
+      "log.max_commits" => config.log_max_commits,
+      "direnv.enabled" => config.direnv
     }
   end
 
@@ -469,6 +478,7 @@ defmodule Gitspace.CLI.Config do
       git.minimum_version
       status.max_age_seconds
       log.max_commits
+      direnv.enabled
     """
   end
 end
