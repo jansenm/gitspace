@@ -32,7 +32,7 @@ Product scope, CLI contract and acceptance plan live in the planning repository:
 | Recovery | `doctor reindex` — rediscover mirrors from disk, rebuild workspaces from markers |
 | Machine surface | `--json` on every command, exit codes 0–7, `--verbose` prints git argv |
 
-344 checks (340 tests, 3 properties, 1 doctest) in ~67 s.
+345 checks (341 tests, 3 properties, 1 doctest) in ~66 s.
 
 ## Commands
 
@@ -153,7 +153,8 @@ gitspace co vemags@feature/MT4711 --topic MT4711 --exclude legacy
 
 | Flags | Result |
 |---|---|
-| no `--topic`/`--name` | check out the ref as-is (branch, or detached for tag/SHA) |
+| no ref at all | check out the project default ref (or the common default branch) as-is; the topic is derived from it (`main`, or `default` when defaults differ) |
+| no `--topic`/`--name` with a ref | check out the ref as-is and use it as the topic (branch, or detached for tag/SHA) |
 | `--topic T` with a ref | derive an owned branch from `feature/{topic}`, starting at the ref |
 | `--topic T` without a ref | derive an owned branch from `feature/{topic}`, starting at **each repository's default ref** (`main`, `master`, `devel`, …) |
 | `--branch B` | create the explicit owned branch `B` from the ref or default |

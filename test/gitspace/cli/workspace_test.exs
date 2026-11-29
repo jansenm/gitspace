@@ -183,9 +183,14 @@ defmodule Gitspace.CLI.WorkspaceTest do
     assert File.read!(Path.join(path, "keep.txt")) == "do not overwrite"
   end
 
-  test "co requires a ref and rejects --branch with --detach" do
-    {output, 2} = cli(["co", "a", "--json"])
-    assert Jason.decode!(output)["error"]["code"] == "usage"
+  test "co without a ref checks out the default branch and rejects --branch with --detach" do
+    {output, 0} = cli(["co", "a", "--json"])
+    data = Jason.decode!(output)["data"]
+
+    assert data["workspace"] == "a@main"
+    assert data["topic"] == "main"
+    assert data["branch"] == "main"
+    assert data["ref"] == nil
 
     {output, 2} = cli(["co", "a@main", "--branch", "x", "--detach", "--json"])
     assert Jason.decode!(output)["error"]["code"] == "usage"

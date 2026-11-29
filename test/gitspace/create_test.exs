@@ -57,6 +57,18 @@ defmodule Gitspace.CreateTest do
     assert File.read!(path) == "# hand-written\n"
   end
 
+  test "co without a ref checks out the default branch", %{config: config} do
+    assert {:ok, result} = Create.co(config, "a", nil)
+
+    assert result.workspace == "a@main"
+    assert result.path == Path.join([config.projects_root, "a", "main"])
+
+    assert [member] = result.members
+    assert member.branch == "main"
+    assert member.action == "created"
+    assert File.dir?(member.path)
+  end
+
   test "CREATE-2 refs with slashes derive a sanitized work name", %{config: config} do
     assert {:ok, result} = Create.co(config, "a", "hotfix/timeout")
     assert result.workspace == "a@hotfix-timeout"

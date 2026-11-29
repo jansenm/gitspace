@@ -59,7 +59,7 @@ defmodule Gitspace.Create do
          {:ok, project} <- resolve_project_target(config, target),
          {:ok, members} <- Projects.resolve_members(config, project),
          {:ok, selected} <- select_members(members, opts),
-         {:ok, topic} <- co_topic(ref, opts),
+         {:ok, topic} <- co_topic(ref, opts, project, selected),
          :ok <- validate_co_options(opts, topic),
          {:ok, branch_mode} <- co_branch_mode(opts, ref) do
       specs =
@@ -212,7 +212,7 @@ defmodule Gitspace.Create do
   defp single_member_name([_repo], opts), do: opts[:as]
   defp single_member_name(_members, _opts), do: nil
 
-  defp co_topic(ref, opts) do
+  defp co_topic(ref, opts, project, selected) do
     cond do
       is_binary(opts[:name]) and not is_binary(opts[:topic]) ->
         normalize_topic(opts[:name])
@@ -236,10 +236,40 @@ defmodule Gitspace.Create do
         end
 
       true ->
-        {:error,
-         Error.new(:usage, "--topic is required when no ref names the work",
-           hint: "for example: gitspace co vemags --topic MT4711"
-         )}
+        default_topic(project, selected)
+    end
+  end
+
+  defp default_topic(project, selected) do
+    ref = project.default_ref || common_default_branch(selected)
+
+    case ref do
+      nil ->
+        {:ok, "default"}
+
+      ref ->
+        case Layout.ref_slug(ref) do
+          {:ok, slug} -> {:ok, slug}
+          {:error, _} -> {:ok, "default"}
+        end
+    end
+  end
+
+  defp common_default_branch(selected) do
+    branches = Enum.map(selected, & &1.default_branch)
+
+    cond do
+      branches == [] ->
+        nil
+
+      not Enum.all?(branches, &is_binary/1) ->
+        nil
+
+      length(Enum.uniq(branches)) == 1 ->
+        hd(branches)
+
+      true ->
+        nil
     end
   end
 
@@ -260,6 +290,7 @@ defmodule Gitspace.Create do
       is_binary(opts[:branch]) -> {:ok, {:create, opts[:branch]}}
       opts[:as_is] -> {:ok, if(is_nil(ref), do: :default, else: :ref)}
       explicit_topic?(opts) -> {:ok, :derive}
+      is_nil(ref) -> {:ok, :default}
       true -> {:ok, :ref}
     end
   end

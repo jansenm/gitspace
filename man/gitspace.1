@@ -197,12 +197,14 @@ and
 .SS Create and change
 .TP
 .B gitspace checkout PROJECT[@REF] [\-\-topic T]
-Check out a project topic. Without an explicit topic the ref is checked out
-as-is. A topic derives an owned branch from the branch template (default
+Check out a project topic. Without a ref, the project default ref or the
+common default branch across members is checked out as-is and names the topic.
+Without an explicit topic, a ref is checked out as-is and names the topic.
+A topic derives an owned branch from the branch template (default
 .IR feature/{topic} ).
 The topic is used verbatim in the branch, including
 .BR / ;
-only the workspace directory is slugged. Without a ref the branch starts at
+only the workspace directory is slugged. Without a ref the topic starts at
 each repository's default ref.
 .B \-\-as\-is
 checks the ref out unchanged;

@@ -429,13 +429,15 @@ defmodule Gitspace.CLI do
                                       [--as-is] [--branch B] [--detach]
                                       [--as DIR] [--label L]... [--fetch] [--json]
 
-        @<ref> is the starting point. Without an explicit --topic/--name the
-        ref is checked out as-is. A topic derives an owned branch from the
-        template (default feature/{topic}); without a ref it starts at each
-        repository's default ref. The topic is used verbatim, including '/';
-        only the workspace directory is slugged. --branch creates that explicit
-        branch instead. --as-is checks the ref or default out unchanged;
-        --detach checks it out without a branch.
+        @<ref> is the starting point. Without a ref the project default ref
+        (or the common default branch across members) is checked out as-is and
+        names the topic. Without an explicit --topic/--name, a ref is checked
+        out as-is and names the topic too. A topic derives an owned branch from
+        the template (default feature/{topic}) starting at the ref or default.
+        The topic is used verbatim, including '/'; only the workspace directory
+        is slugged. --branch creates that explicit branch instead. --as-is
+        checks the ref or default out unchanged; --detach checks it out without
+        a branch.
 
         --only and --exclude are mutually exclusive. By default every member
         of the project is checked out.
