@@ -9,7 +9,7 @@ defmodule Gitspace.Projects do
   the parent of that directory. Defaults are created under `projects.root`.
   """
 
-  alias Gitspace.{Config, Error, Layout, Repo}
+  alias Gitspace.{Config, Error, Layout, Marker, Repo}
   alias Gitspace.Index.Repository
 
   @projects_file "projects.toml"
@@ -119,6 +119,104 @@ defmodule Gitspace.Projects do
       :error ->
         {:error,
          Error.new(:not_found, "project not found: #{name}", hint: "run `gitspace project ls`")}
+    end
+  end
+
+  @doc """
+  Finds the project that contains a directory.
+
+  A workspace marker or project-directory marker names the project directly.
+  Without a marker, the nearest registered project path containing the
+  directory wins. The current directory is used by default.
+  """
+  @spec current(Config.t(), Path.t()) :: {:ok, t()} | {:error, Error.t()}
+  def current(%Config{} = config, path \\ File.cwd!()) do
+    path = Path.expand(path)
+    projects = load!(config)
+
+    case marker_project(path, projects) do
+      {:ok, project} -> {:ok, project}
+      :none -> containing_project(path, projects)
+    end
+  end
+
+  defp marker_project(path, projects) do
+    case marker_name(path) do
+      {:ok, name} ->
+        find_project(projects, name)
+
+      :none ->
+        parent = Path.dirname(path)
+        if parent == path, do: :none, else: marker_project(parent, projects)
+    end
+  end
+
+  defp marker_name(path) do
+    project_name =
+      case read_marker(path) do
+        {:ok, %{"project" => name}} when is_binary(name) and name != "" -> name
+        _ -> nil
+      end
+
+    workspace_name =
+      case Marker.read(path) do
+        {:ok, marker} ->
+          case marker["project"] do
+            name when is_binary(name) and name != "" ->
+              name
+
+            _ ->
+              marker
+              |> Map.get("workspace")
+              |> workspace_project_name()
+          end
+
+        _ ->
+          nil
+      end
+
+    case project_name || workspace_name do
+      nil -> :none
+      name -> {:ok, name}
+    end
+  end
+
+  defp workspace_project_name(workspace) when is_binary(workspace) do
+    case String.split(workspace, "@", parts: 2) do
+      [project, topic] when project != "" and topic != "" -> project
+      _ -> nil
+    end
+  end
+
+  defp workspace_project_name(_workspace), do: nil
+
+  defp find_project(projects, name) do
+    case Map.fetch(projects, name) do
+      {:ok, project} -> {:ok, project}
+      :error -> :none
+    end
+  end
+
+  defp containing_project(path, projects) do
+    project =
+      projects
+      |> Enum.filter(fn {_name, project} ->
+        is_binary(project.path) and within?(path, Path.expand(project.path))
+      end)
+      |> Enum.max_by(
+        fn {_name, project} -> byte_size(Path.expand(project.path)) end,
+        fn -> nil end
+      )
+
+    case project do
+      nil ->
+        {:error,
+         Error.new(:not_found, "no gitspace project for #{path}",
+           hint: "run from a project or workspace directory, or pass a project name"
+         )}
+
+      {_name, project} ->
+        {:ok, project}
     end
   end
 

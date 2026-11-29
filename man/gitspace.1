@@ -293,8 +293,9 @@ set the derivation defaults.
 .B gitspace project ls
 List projects.
 .TP
-.B gitspace project edit NAME [\-\-description D|--clear-description]
-Change the project description.
+.B gitspace project edit [NAME] [\-\-description D|--clear-description]
+Change the project description. Without NAME, the project containing the
+current directory is used.
 .TP
 .B gitspace project add NAME REPO...
 Add future project members.
@@ -352,7 +353,7 @@ Change the fetch URL, or the push URL with
 .BR \-\-push .
 The identity and mirror directory never change.
 .TP
-.B gitspace project env edit <project>
+.B gitspace project env edit [<project>]
 Open
 .IR <project.path>/.env
 in
@@ -362,24 +363,28 @@ or
 .BR vi .
 Fails without a terminal.
 .TP
-.B gitspace project env ls <project>
+.B gitspace project env ls [<project>]
 List keys and values from the project env file.
 .TP
-.B gitspace project env path <project>
+.B gitspace project env path [<project>]
 Print the project env file path.
 .TP
-.B gitspace project secret edit <project>
+.B gitspace project secret edit [<project>]
 Open
 .IR <project.path>/.env.secrets
 with mode 600. Fails without a terminal.
 .TP
-.B gitspace project secret ls <project> [\-\-values]
+.B gitspace project secret ls [<project>] [\-\-values]
 List project secret keys; values are hidden unless
 .B \-\-values
 is given.
 .TP
-.B gitspace project secret path <project>
+.B gitspace project secret path [<project>]
 Print the project secret file path.
+.PP
+Without a project, the env and secret commands use the project containing
+the current directory. The project is found through the project or workspace
+marker, or through its registered path.
 .PP
 Repo
 .I .env

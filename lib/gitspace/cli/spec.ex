@@ -442,7 +442,7 @@ defmodule Gitspace.CLI.Spec do
           aliases: [],
           summary: "change the description",
           usage: [
-            "gitspace project edit <name> [--description D] [--clear-description]"
+            "gitspace project edit [<name>] [--description D] [--clear-description]"
           ],
           flags: [description: :string, clear_description: :boolean],
           subcommands: [],
@@ -453,9 +453,9 @@ defmodule Gitspace.CLI.Spec do
           aliases: [],
           summary: "edit or list project environment",
           usage: [
-            "gitspace project env edit <project>",
-            "gitspace project env ls <project> [--json]",
-            "gitspace project env path <project>"
+            "gitspace project env edit [<project>]",
+            "gitspace project env ls [<project>] [--json]",
+            "gitspace project env path [<project>]"
           ],
           flags: [],
           subcommands: [
@@ -494,9 +494,9 @@ defmodule Gitspace.CLI.Spec do
           aliases: [],
           summary: "edit or list project secrets",
           usage: [
-            "gitspace project secret edit <project>",
-            "gitspace project secret ls <project> [--values] [--json]",
-            "gitspace project secret path <project>"
+            "gitspace project secret edit [<project>]",
+            "gitspace project secret ls [<project>] [--values] [--json]",
+            "gitspace project secret path [<project>]"
           ],
           flags: [],
           subcommands: [
@@ -561,7 +561,7 @@ defmodule Gitspace.CLI.Spec do
           name: "show",
           aliases: [],
           summary: "hidden alias for show project:<name>",
-          usage: ["gitspace project show <name> [--json]"],
+          usage: ["gitspace project show [<name>] [--json]"],
           flags: [],
           subcommands: [],
           hidden: true

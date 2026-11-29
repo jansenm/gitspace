@@ -75,10 +75,9 @@ defmodule Gitspace.CLI.Project do
 
   defp show(_global, args) do
     with {:ok, _opts, rest} <- Helpers.parse(args, Helpers.global_strict()),
-         {:ok, name} <- one_arg(rest, "gitspace project show <name>"),
          {:ok, config} <- Helpers.load_config(),
          :ok <- Helpers.start_index(config),
-         {:ok, project} <- Projects.get(config, name) do
+         {:ok, project} <- project_arg(rest, config, "gitspace project show [<name>]") do
       {:ok, project_map(config, project), &render_show/1}
     end
   end
@@ -88,7 +87,7 @@ defmodule Gitspace.CLI.Project do
       ["edit" | rest] -> edit_file(global, rest, :env)
       ["ls" | rest] -> list_file(global, rest, :env)
       ["path" | rest] -> path_file(global, rest, :env)
-      [] -> {:error, Error.new(:usage, "usage: gitspace project env edit|ls|path <project>")}
+      [] -> {:error, Error.new(:usage, "usage: gitspace project env edit|ls|path [<project>]")}
       [other | _] -> {:error, Error.new(:usage, "unknown project env command: #{other}")}
     end
   end
@@ -98,17 +97,17 @@ defmodule Gitspace.CLI.Project do
       ["edit" | rest] -> edit_file(global, rest, :secret)
       ["ls" | rest] -> list_file(global, rest, :secret)
       ["path" | rest] -> path_file(global, rest, :secret)
-      [] -> {:error, Error.new(:usage, "usage: gitspace project secret edit|ls|path <project>")}
+      [] -> {:error, Error.new(:usage, "usage: gitspace project secret edit|ls|path [<project>]")}
       [other | _] -> {:error, Error.new(:usage, "unknown project secret command: #{other}")}
     end
   end
 
   defp edit_file(_global, args, kind) do
     with {:ok, _opts, rest} <- Helpers.parse(args, Helpers.global_strict()),
-         {:ok, name} <- one_arg(rest, "gitspace project #{kind} edit <project>"),
          {:ok, config} <- Helpers.load_config(),
          :ok <- Helpers.start_index(config),
-         {:ok, paths} <- Env.project_paths(config, name),
+         {:ok, project} <- project_arg(rest, config, "gitspace project #{kind} edit [<project>]"),
+         {:ok, paths} <- Env.project_paths(config, project.name),
          path = file_path(paths, kind),
          :ok <- ensure_tty(path),
          :ok <- ensure_file(path, kind),
@@ -121,10 +120,10 @@ defmodule Gitspace.CLI.Project do
 
   defp list_file(_global, args, kind) do
     with {:ok, opts, rest} <- Helpers.parse(args, [values: :boolean] ++ Helpers.global_strict()),
-         {:ok, name} <- one_arg(rest, "gitspace project #{kind} ls <project>"),
          {:ok, config} <- Helpers.load_config(),
          :ok <- Helpers.start_index(config),
-         {:ok, paths} <- Env.project_paths(config, name),
+         {:ok, project} <- project_arg(rest, config, "gitspace project #{kind} ls [<project>]"),
+         {:ok, paths} <- Env.project_paths(config, project.name),
          path = file_path(paths, kind),
          {:ok, entries} <- Env.file_entries(path) do
       show_values = kind == :env or !!opts[:values]
@@ -135,10 +134,10 @@ defmodule Gitspace.CLI.Project do
 
   defp path_file(_global, args, kind) do
     with {:ok, _opts, rest} <- Helpers.parse(args, Helpers.global_strict()),
-         {:ok, name} <- one_arg(rest, "gitspace project #{kind} path <project>"),
          {:ok, config} <- Helpers.load_config(),
          :ok <- Helpers.start_index(config),
-         {:ok, paths} <- Env.project_paths(config, name) do
+         {:ok, project} <- project_arg(rest, config, "gitspace project #{kind} path [<project>]"),
+         {:ok, paths} <- Env.project_paths(config, project.name) do
       {:ok, %{kind: kind, path: file_path(paths, kind)}, &render_path/1}
     end
   end
@@ -218,13 +217,16 @@ defmodule Gitspace.CLI.Project do
 
   defp edit(_global, args) do
     with {:ok, opts, rest} <- Helpers.parse(args, edit_strict()),
-         {:ok, name} <-
-           one_arg(rest, "gitspace project edit <name> [--description D] [--clear-description]"),
          {:ok, config} <- Helpers.load_config(),
          :ok <- Helpers.start_index(config),
-         {:ok, project} <- Projects.get(config, name),
+         {:ok, project} <-
+           project_arg(
+             rest,
+             config,
+             "gitspace project edit [<name>] [--description D] [--clear-description]"
+           ),
          {:ok, description} <- edited_description(project.description, opts),
-         {:ok, project} <- Projects.update(config, name, %{description: description}) do
+         {:ok, project} <- Projects.update(config, project.name, %{description: description}) do
       {:ok, %{project: project.name, path: project.path, description: project.description},
        &render_edit/1}
     end
@@ -369,6 +371,12 @@ defmodule Gitspace.CLI.Project do
   defp one_arg([arg], _usage), do: {:ok, arg}
   defp one_arg(_rest, usage), do: {:error, Error.new(:usage, "usage: #{usage}")}
 
+  defp project_arg([name], config, _usage), do: Projects.get(config, name)
+  defp project_arg([], config, _usage), do: Projects.current(config)
+
+  defp project_arg(_rest, _config, usage),
+    do: {:error, Error.new(:usage, "usage: #{usage}")}
+
   defp render_list(%{projects: projects}) do
     Output.table(
       ["NAME", "MEMBERS", "WORKSPACES", "PATH"],
@@ -444,20 +452,21 @@ defmodule Gitspace.CLI.Project do
       gitspace project new <name> [--repo <alias>]... [--at <path>]
                                 [--description D] [--branch-template T]
                                 [--default-ref REF] [--json]
-      gitspace project ls [--json]
-      gitspace project edit <name> [--description D] [--clear-description] [--json]
+      gitspace project show [<name>] [--json]
+      gitspace project edit [<name>] [--description D] [--clear-description] [--json]
       gitspace project add <name> <repo>...
       gitspace project remove <name> <repo>...
       gitspace project rm <name> [--force] [--json]
-      gitspace project env edit|ls|path <name>
-      gitspace project secret edit|ls|path <name> [--values]
+      gitspace project env edit|ls|path [<name>]
+      gitspace project secret edit|ls|path [<name>] [--values]
 
     ENVIRONMENT
       Project env lives in <project.path>/.env; project secrets live in
       <project.path>/.env.secrets (mode 600). `edit` opens $VISUAL/$EDITOR,
       falling back to vi, and requires a terminal. `ls` shows values for env;
       secrets show keys only unless --values is given. `path` prints the file
-      path for scripts.
+      path for scripts. Without <name>, the project containing the current
+      directory is used.
 
     PATHS
       By default a project lives at projects.root/<name>. --at names the

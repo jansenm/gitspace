@@ -317,9 +317,9 @@ Layer order, lowest to highest: project `.env`, repo `.env`, project
 override same-named non-secrets; the process environment wins over files.
 
 ```sh
-gitspace project env edit demo          # $VISUAL/$EDITOR, else vi; needs a TTY
+gitspace project env edit               # current project; $VISUAL/$EDITOR, needs a TTY
 gitspace project env ls demo            # keys and values
-gitspace project env path demo          # print the .env path
+gitspace project env path                # print the current project's .env path
 
 gitspace project secret edit demo       # .env.secrets, mode 600
 gitspace project secret ls demo         # keys only
@@ -332,6 +332,9 @@ gitspace env demo@4711:api --shell      # export lines
 gitspace shell demo@4711:api            # interactive shell
 gitspace shell demo@4711:api -c "mix test"
 ```
+
+`project env` and `project secret` accept a project name; without one they use the project
+containing the current directory, whether that is the project root, a workspace or a checkout.
 
 `env` and `shell` use the same resolver; no shell is needed to inspect the
 resolved values. `${VAR}` interpolation uses the process environment and the

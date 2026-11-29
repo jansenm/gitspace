@@ -166,6 +166,35 @@ defmodule Gitspace.EnvTest do
     assert 5 == Gitspace.CLI.run(["project", "env", "edit", "demo"])
   end
 
+  test "project env and secret commands infer the project from the current directory", %{
+    project_path: project_path,
+    workspace_path: workspace_path,
+    checkout_path: checkout_path
+  } do
+    env_path = Path.join(project_path, ".env")
+    secret_path = Path.join(project_path, ".env.secrets")
+    subdir = Path.join(workspace_path, "nested/dir")
+    File.mkdir_p!(subdir)
+
+    for dir <- [project_path, workspace_path, checkout_path, subdir] do
+      assert {output, 0} = File.cd!(dir, fn -> cli(["project", "env", "path"]) end)
+      assert String.trim(output) == env_path
+
+      assert {output, 0} = File.cd!(dir, fn -> cli(["project", "secret", "path"]) end)
+      assert String.trim(output) == secret_path
+    end
+
+    assert {output, 0} =
+             File.cd!(workspace_path, fn -> cli(["project", "env", "ls", "--json"]) end)
+
+    entries = Jason.decode!(output)["data"]["entries"]
+    assert Enum.any?(entries, &(&1["key"] == "FOO" and &1["value"] == "project"))
+
+    outside = Fixtures.tmp_dir!("outside-project")
+    assert {output, 3} = File.cd!(outside, fn -> cli(["project", "env", "path", "--json"]) end)
+    assert Jason.decode!(output)["error"]["code"] == "not_found"
+  end
+
   test "ls and workspace ls can print paths", %{config: config} do
     {output, 0} = cli(["ls", "--paths"])
     assert output =~ Path.join([config.projects_root, "demo", "dev", "a"])
