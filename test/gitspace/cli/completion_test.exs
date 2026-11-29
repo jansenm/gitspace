@@ -75,6 +75,17 @@ defmodule Gitspace.CLI.CompletionTest do
     {env_projects, 0} = cli(["__complete", "3", "project", "env", "edit", ""])
     assert "vemags" in lines(env_projects)
 
+    {workspace_env_subcommands, 0} = cli(["__complete", "2", "workspace", "env", ""])
+    assert lines(workspace_env_subcommands) == ["edit", "ls", "path"]
+
+    {workspace_env_workspaces, 0} =
+      cli(["__complete", "3", "workspace", "env", "path", ""])
+
+    assert "vemags@dev" in lines(workspace_env_workspaces)
+
+    {workspace_env_flags, 0} = cli(["__complete", "3", "workspace", "env", "path", "--l"])
+    assert "--local" in lines(workspace_env_flags)
+
     {direnv_targets, 0} = cli(["__complete", "1", "direnv", ""])
     assert "vemags@dev" in lines(direnv_targets)
 

@@ -253,6 +253,12 @@ defmodule Gitspace.CLI.Completion do
     end
   end
 
+  defp positional_values("workspace", "env", []),
+    do: {:static, ["edit", "ls", "path"]}
+
+  defp positional_values("workspace", "env", [_sub]),
+    do: {:data, [:workspaces]}
+
   defp positional_values("workspace", sub, []) when sub in ["new", "add"],
     do: {:data, [:projects]}
 

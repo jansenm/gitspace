@@ -1,14 +1,15 @@
 defmodule Gitspace.CLI.Workspace do
   @moduledoc false
 
-  alias Gitspace.{Create, Error, Teardown, Workspaces}
-  alias Gitspace.CLI.{Helpers, Inventory, Label, Output, Prompt}
+  alias Gitspace.{Create, Env, Error, Teardown, Workspaces}
+  alias Gitspace.CLI.{EnvFile, Helpers, Inventory, Label, Output, Prompt}
 
   def run(global, args) do
     case args do
       ["new" | rest] -> new(global, rest, :new)
       ["add" | rest] -> new(global, rest, :add)
       ["label" | rest] -> Label.run(global, rest)
+      ["env" | rest] -> env(global, rest)
       ["status" | rest] -> status(global, rest)
       ["ls" | rest] -> list(global, rest)
       ["edit" | rest] -> edit(global, rest)
@@ -376,6 +377,81 @@ defmodule Gitspace.CLI.Workspace do
     )
   end
 
+  defp env(global, args) do
+    case args do
+      ["edit" | rest] ->
+        edit_env(global, rest)
+
+      ["ls" | rest] ->
+        list_env(global, rest)
+
+      ["path" | rest] ->
+        path_env(global, rest)
+
+      [] ->
+        {:error,
+         Error.new(
+           :usage,
+           "usage: gitspace workspace env edit|ls|path [<workspace>] [--local]"
+         )}
+
+      [other | _] ->
+        {:error, Error.new(:usage, "unknown workspace env command: #{other}")}
+    end
+  end
+
+  defp edit_env(_global, args) do
+    with {:ok, opts, rest} <- Helpers.parse(args, [local: :boolean] ++ Helpers.global_strict()),
+         {:ok, config} <- Helpers.load_config(),
+         :ok <- Helpers.start_index(config),
+         {:ok, workspace} <-
+           env_workspace(rest, config, "gitspace workspace env edit [<workspace>] [--local]"),
+         {:ok, paths} <- Env.workspace_paths(workspace),
+         {kind, path, mode} = env_file(paths, opts),
+         {:ok, entries} <- EnvFile.edit(path, mode: mode) do
+      {:ok, %{kind: kind, path: path, values: true, entries: entries}, &EnvFile.render_file/1}
+    end
+  end
+
+  defp list_env(_global, args) do
+    with {:ok, opts, rest} <- Helpers.parse(args, [local: :boolean] ++ Helpers.global_strict()),
+         {:ok, config} <- Helpers.load_config(),
+         :ok <- Helpers.start_index(config),
+         {:ok, workspace} <-
+           env_workspace(rest, config, "gitspace workspace env ls [<workspace>] [--local]"),
+         {:ok, paths} <- Env.workspace_paths(workspace),
+         {kind, path, _mode} = env_file(paths, opts),
+         {:ok, entries} <- Env.file_entries(path) do
+      {:ok, %{kind: kind, path: path, values: true, entries: entries}, &EnvFile.render_file/1}
+    end
+  end
+
+  defp path_env(_global, args) do
+    with {:ok, opts, rest} <- Helpers.parse(args, [local: :boolean] ++ Helpers.global_strict()),
+         {:ok, config} <- Helpers.load_config(),
+         :ok <- Helpers.start_index(config),
+         {:ok, workspace} <-
+           env_workspace(rest, config, "gitspace workspace env path [<workspace>] [--local]"),
+         {:ok, paths} <- Env.workspace_paths(workspace) do
+      {_kind, path, _mode} = env_file(paths, opts)
+      {:ok, %{path: path}, &EnvFile.render_path/1}
+    end
+  end
+
+  defp env_file(paths, opts) do
+    if opts[:local] do
+      {:local, Env.workspace_local_path(paths), 0o600}
+    else
+      {:env, Env.workspace_env_path(paths), nil}
+    end
+  end
+
+  defp env_workspace([], config, _usage), do: Workspaces.current(config)
+  defp env_workspace([name], config, _usage), do: Workspaces.get(config, name)
+
+  defp env_workspace(_rest, _config, usage),
+    do: {:error, Error.new(:usage, "usage: #{usage}")}
+
   defp edit(_global, args) do
     with {:ok, opts, rest} <- Helpers.parse(args, edit_strict()),
          {:ok, name} <- one_arg(rest, "gitspace workspace edit <workspace> [--description D]"),
@@ -599,9 +675,17 @@ defmodule Gitspace.CLI.Workspace do
                                     [--as <repo>=<dir>]... [--fetch] [--dry-run] [--json]
       gitspace workspace ls [--project P] [--label L] [--all] [--paths] [--json]
       gitspace workspace label add|rm|set|ls <workspace> ...
+      gitspace workspace env edit|ls|path [<workspace>] [--local]
       gitspace workspace edit <workspace> [--description D] [--clear-description]
       gitspace workspace rm <workspace>[:<member>] [--force] [--delete-branch]
                                   [--dry-run] [--yes] [--json]
+
+    ENVIRONMENT
+      Workspace env lives in <workspace>/.env; --local selects
+      <workspace>/.env.local (mode 600). `edit` opens $VISUAL/$EDITOR,
+      falling back to vi, and requires a terminal. `ls` shows keys and values;
+      `path` prints the file path for scripts. Without <workspace>, the
+      workspace containing the current directory is used.
 
     TARGET
       `vemags@4711` names project and topic; `4711` is a topic whose project is

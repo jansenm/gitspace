@@ -79,6 +79,21 @@ defmodule Gitspace.Env do
     end
   end
 
+  @doc "The env and local file paths for a workspace."
+  @spec workspace_paths(Workspace.t()) :: {:ok, map()} | {:error, Error.t()}
+  def workspace_paths(%Workspace{} = workspace) do
+    case workspace_dir(workspace) do
+      nil ->
+        {:error,
+         Error.new(:error, "workspace #{workspace.name} has no recorded path",
+           hint: "run `gitspace doctor reindex`"
+         )}
+
+      path ->
+        {:ok, %{env: Path.join(path, ".env"), local: Path.join(path, ".env.local")}}
+    end
+  end
+
   @doc "Reads one project env or secret file for display."
   @spec file_entries(Path.t()) ::
           {:ok, [%{key: String.t(), value: String.t()}]} | {:error, Error.t()}
@@ -127,6 +142,14 @@ defmodule Gitspace.Env do
   @doc "Path used for project secret display."
   @spec project_secret_path(map()) :: Path.t()
   def project_secret_path(paths), do: paths.secrets
+
+  @doc "Path used for workspace env display."
+  @spec workspace_env_path(map()) :: Path.t()
+  def workspace_env_path(paths), do: paths.env
+
+  @doc "Path used for workspace local env display."
+  @spec workspace_local_path(map()) :: Path.t()
+  def workspace_local_path(paths), do: paths.local
 
   defp context(_config, {:project, project}) do
     {:ok, %{project: project, workspace: nil, member: nil, checkout: nil, path: project.path}}

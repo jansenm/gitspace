@@ -495,7 +495,7 @@ defmodule Gitspace.CLI.WorkspaceTest do
   test "help covers co and workspace" do
     {top, 0} = cli(["--help"])
     assert top =~ "checkout <project>[@<ref>]"
-    assert top =~ "workspace new|add|label|ls|edit|rm"
+    assert top =~ "workspace new|add|env|label|ls|edit|rm"
 
     {co, 0} = cli(["co", "--help"])
     assert co =~ "gitspace checkout <project>[@<ref>]"
@@ -506,6 +506,7 @@ defmodule Gitspace.CLI.WorkspaceTest do
     assert workspace =~ "gitspace workspace new [<project>@]<topic>"
     assert workspace =~ "gitspace workspace add <workspace>"
     assert workspace =~ "gitspace workspace label add|rm|set|ls"
+    assert workspace =~ "gitspace workspace env edit|ls|path"
     assert workspace =~ "BORROWED MEMBERS"
   end
 

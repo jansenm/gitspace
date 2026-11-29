@@ -200,6 +200,51 @@ defmodule Gitspace.EnvTest do
     assert Jason.decode!(output)["error"]["code"] == "not_found"
   end
 
+  test "workspace env commands resolve the current workspace and --local", %{
+    workspace_path: workspace_path,
+    checkout_path: checkout_path
+  } do
+    env_path = Path.join(workspace_path, ".env")
+    local_path = Path.join(workspace_path, ".env.local")
+    File.write!(env_path, "WS_ENV=yes\n")
+    File.write!(local_path, "WS_LOCAL=secret\n")
+
+    assert {output, 0} = cli(["workspace", "env", "path", "demo@dev"])
+    assert String.trim(output) == env_path
+
+    assert {output, 0} = cli(["workspace", "env", "path", "demo@dev", "--local"])
+    assert String.trim(output) == local_path
+
+    assert {output, 0} = cli(["workspace", "env", "ls", "demo@dev", "--json"])
+    entries = Jason.decode!(output)["data"]["entries"]
+    assert Enum.any?(entries, &(&1["key"] == "WS_ENV" and &1["value"] == "yes"))
+
+    assert {output, 0} =
+             cli(["workspace", "env", "ls", "demo@dev", "--local", "--json"])
+
+    entries = Jason.decode!(output)["data"]["entries"]
+    assert Enum.any?(entries, &(&1["key"] == "WS_LOCAL" and &1["value"] == "secret"))
+
+    nested = Path.join(workspace_path, "nested/dir")
+    File.mkdir_p!(nested)
+
+    for dir <- [workspace_path, checkout_path, nested] do
+      assert {output, 0} = File.cd!(dir, fn -> cli(["workspace", "env", "path"]) end)
+      assert String.trim(output) == env_path
+    end
+
+    assert {output, 0} =
+             File.cd!(workspace_path, fn -> cli(["workspace", "env", "path", "--local"]) end)
+
+    assert String.trim(output) == local_path
+
+    outside = Fixtures.tmp_dir!("outside-workspace")
+    assert {output, 3} = File.cd!(outside, fn -> cli(["workspace", "env", "path", "--json"]) end)
+    assert Jason.decode!(output)["error"]["code"] == "not_found"
+
+    assert 5 == Gitspace.CLI.run(["workspace", "env", "edit", "demo@dev", "--local"])
+  end
+
   test "ls and workspace ls can print paths", %{config: config} do
     {output, 0} = cli(["ls", "--paths"])
     assert output =~ Path.join([config.projects_root, "demo", "dev", "a"])

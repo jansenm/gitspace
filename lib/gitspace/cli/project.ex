@@ -2,7 +2,7 @@ defmodule Gitspace.CLI.Project do
   @moduledoc false
 
   alias Gitspace.{Env, Error, Projects, Repo, Workspaces}
-  alias Gitspace.CLI.{Helpers, Output, Terminal}
+  alias Gitspace.CLI.{EnvFile, Helpers, Output}
 
   def run(global, args) do
     case args do
@@ -109,12 +109,9 @@ defmodule Gitspace.CLI.Project do
          {:ok, project} <- project_arg(rest, config, "gitspace project #{kind} edit [<project>]"),
          {:ok, paths} <- Env.project_paths(config, project.name),
          path = file_path(paths, kind),
-         :ok <- ensure_tty(path),
-         :ok <- ensure_file(path, kind),
-         {:ok, status} <- run_editor(path),
-         :ok <- editor_status(status),
-         {:ok, entries} <- Env.file_entries(path) do
-      {:ok, %{kind: kind, path: path, entries: entries}, &render_file/1}
+         {:ok, entries} <- EnvFile.edit(path, mode: file_mode(kind)) do
+      {:ok, %{kind: kind, path: path, values: kind == :env, entries: entries},
+       &EnvFile.render_file/1}
     end
   end
 
@@ -128,7 +125,9 @@ defmodule Gitspace.CLI.Project do
          {:ok, entries} <- Env.file_entries(path) do
       show_values = kind == :env or !!opts[:values]
       entries = if show_values, do: entries, else: Enum.map(entries, &%{key: &1.key})
-      {:ok, %{kind: kind, path: path, values: show_values, entries: entries}, &render_file/1}
+
+      {:ok, %{kind: kind, path: path, values: show_values, entries: entries},
+       &EnvFile.render_file/1}
     end
   end
 
@@ -138,82 +137,15 @@ defmodule Gitspace.CLI.Project do
          :ok <- Helpers.start_index(config),
          {:ok, project} <- project_arg(rest, config, "gitspace project #{kind} path [<project>]"),
          {:ok, paths} <- Env.project_paths(config, project.name) do
-      {:ok, %{kind: kind, path: file_path(paths, kind)}, &render_path/1}
+      {:ok, %{kind: kind, path: file_path(paths, kind)}, &EnvFile.render_path/1}
     end
   end
 
   defp file_path(paths, :env), do: Env.project_env_path(paths)
   defp file_path(paths, :secret), do: Env.project_secret_path(paths)
 
-  defp ensure_tty(path) do
-    if Output.tty?() do
-      :ok
-    else
-      {:error,
-       Error.new(:refused, "cannot open an editor without a terminal",
-         hint: "edit #{path} with your editor"
-       )}
-    end
-  end
-
-  defp ensure_file(path, kind) do
-    File.mkdir_p!(Path.dirname(path))
-    _ = File.write(path, "", [:append])
-
-    if kind == :secret do
-      File.chmod!(path, 0o600)
-    end
-
-    :ok
-  rescue
-    error ->
-      {:error, Error.new(:error, "cannot create #{path}", hint: Exception.message(error))}
-  end
-
-  defp run_editor(path) do
-    editor =
-      [System.get_env("VISUAL"), System.get_env("EDITOR"), "vi"]
-      |> Enum.find(fn value -> is_binary(value) and String.trim(value) != "" end)
-      |> String.trim()
-
-    [executable | args] = OptionParser.split(editor)
-
-    case Terminal.run(executable, args ++ [path], cd: Path.dirname(path)) do
-      {:ok, status} ->
-        {:ok, status}
-
-      {:error, {:not_found, executable}} ->
-        {:error, Error.new(:error, "editor not found: #{executable}")}
-
-      {:error, error} ->
-        {:error, Error.new(:error, "cannot start editor", hint: inspect(error))}
-    end
-  end
-
-  defp editor_status(0), do: :ok
-
-  defp editor_status(status) do
-    {:error, Error.new(:error, "editor exited with status #{status}")}
-  end
-
-  defp render_file(data) do
-    IO.puts("#{data.kind} #{data.path}")
-
-    if data.entries == [] do
-      IO.puts("  (empty)")
-    else
-      headers = if data.values, do: ["KEY", "VALUE"], else: ["KEY"]
-
-      rows =
-        Enum.map(data.entries, fn entry ->
-          if data.values, do: [entry.key, entry.value], else: [entry.key]
-        end)
-
-      Output.table(headers, rows)
-    end
-  end
-
-  defp render_path(%{path: path}), do: IO.puts(path)
+  defp file_mode(:secret), do: 0o600
+  defp file_mode(:env), do: nil
 
   defp edit(_global, args) do
     with {:ok, opts, rest} <- Helpers.parse(args, edit_strict()),

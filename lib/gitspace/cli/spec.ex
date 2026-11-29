@@ -45,7 +45,7 @@ defmodule Gitspace.CLI.Spec do
     "push" => "push <target>",
     "rebase" => "rebase [target]",
     "base" => "base <target> [<ref>]",
-    "workspace" => "workspace new|add|label|ls|edit|rm",
+    "workspace" => "workspace new|add|env|label|ls|edit|rm",
     "project" => "project new|env|secret|ls|edit|add|remove|rm",
     "repo" => "repo init|import|add|ls|branches|fetch|rm|alias|set-url",
     "doctor" => "doctor check|fix|reindex|keep",
@@ -376,6 +376,47 @@ defmodule Gitspace.CLI.Spec do
           ],
           flags: [description: :string, clear_description: :boolean],
           subcommands: [],
+          hidden: false
+        },
+        %{
+          name: "env",
+          aliases: [],
+          summary: "edit or list workspace environment",
+          usage: [
+            "gitspace workspace env edit [<workspace>] [--local]",
+            "gitspace workspace env ls [<workspace>] [--local] [--json]",
+            "gitspace workspace env path [<workspace>] [--local]"
+          ],
+          flags: [local: :boolean],
+          subcommands: [
+            %{
+              name: "edit",
+              aliases: [],
+              summary: "edit the env file",
+              usage: [],
+              flags: [local: :boolean],
+              subcommands: [],
+              hidden: false
+            },
+            %{
+              name: "ls",
+              aliases: [],
+              summary: "list env keys and values",
+              usage: [],
+              flags: [local: :boolean],
+              subcommands: [],
+              hidden: false
+            },
+            %{
+              name: "path",
+              aliases: [],
+              summary: "print the env file path",
+              usage: [],
+              flags: [local: :boolean],
+              subcommands: [],
+              hidden: false
+            }
+          ],
           hidden: false
         },
         %{

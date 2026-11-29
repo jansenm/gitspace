@@ -146,6 +146,59 @@ defmodule Gitspace.Workspaces do
   end
 
   @doc """
+  Finds the active workspace that contains a directory.
+
+  A workspace marker in the directory or one of its parents names the
+  workspace directly. Without a marker, the nearest registered workspace path
+  wins. The current directory is used by default.
+  """
+  @spec current(Config.t(), Path.t()) :: {:ok, Workspace.t()} | {:error, Error.t()}
+  def current(%Config{} = config, path \\ File.cwd!()) do
+    path = Path.expand(path)
+
+    case marker_workspace(path) do
+      {:ok, name} -> get(config, name)
+      :none -> containing_workspace(config, path)
+    end
+  end
+
+  defp marker_workspace(path) do
+    case Marker.read(path) do
+      {:ok, %{"workspace" => name}} when is_binary(name) and name != "" ->
+        {:ok, name}
+
+      _ ->
+        parent = Path.dirname(path)
+        if parent == path, do: :none, else: marker_workspace(parent)
+    end
+  end
+
+  defp containing_workspace(config, path) do
+    workspace =
+      config
+      |> list()
+      |> Enum.filter(fn workspace ->
+        is_binary(workspace.marker_path) and
+          within?(path, Path.dirname(workspace.marker_path))
+      end)
+      |> Enum.max_by(
+        fn workspace -> byte_size(Path.dirname(workspace.marker_path)) end,
+        fn -> nil end
+      )
+
+    case workspace do
+      nil ->
+        {:error,
+         Error.new(:not_found, "no gitspace workspace for #{path}",
+           hint: "run from a workspace or checkout directory, or pass a workspace name"
+         )}
+
+      workspace ->
+        {:ok, workspace}
+    end
+  end
+
+  @doc """
   Updates a workspace's description.
 
   The marker is the durable record, so it is written first; the SQLite row is

@@ -254,6 +254,27 @@ Labels live in the workspace marker and survive a reindex.
 .B gitspace workspace edit WORKSPACE [\-\-description D|--clear-description]
 Change the workspace description.
 .TP
+.B gitspace workspace env edit [WORKSPACE] [\-\-local]
+Open
+.I <workspace>/.env
+in
+.BR $VISUAL ,
+.BR $EDITOR
+or
+.BR vi .
+.B \-\-local
+opens
+.I <workspace>/.env.local
+instead; it is created with mode 600. Fails without a terminal.
+.TP
+.B gitspace workspace env ls [WORKSPACE] [\-\-local]
+List keys and values from the workspace env file.
+.TP
+.B gitspace workspace env path [WORKSPACE] [\-\-local]
+Print the workspace env file path.
+.PP
+Without WORKSPACE, the workspace containing the current directory is used.
+.TP
 .B gitspace workspace ls
 List workspaces.
 .B \-\-project

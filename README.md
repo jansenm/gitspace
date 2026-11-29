@@ -326,6 +326,11 @@ gitspace project secret ls demo         # keys only
 gitspace project secret ls demo --values
 gitspace project secret path demo
 
+gitspace workspace env edit demo@4711          # <workspace>/.env
+gitspace workspace env edit demo@4711 --local  # <workspace>/.env.local, mode 600
+gitspace workspace env ls demo@4711
+gitspace workspace env path demo@4711 --local
+
 gitspace env demo@4711:api              # keys and sources, no values
 gitspace env demo@4711:api --values     # resolved values
 gitspace env demo@4711:api --shell      # export lines
@@ -335,6 +340,9 @@ gitspace shell demo@4711:api -c "mix test"
 
 `project env` and `project secret` accept a project name; without one they use the project
 containing the current directory, whether that is the project root, a workspace or a checkout.
+`workspace env` works the same for a workspace: without a name it uses the workspace containing
+the current directory. `--local` selects `<workspace>/.env.local`, which is created with mode
+600.
 
 `env` and `shell` use the same resolver; no shell is needed to inspect the
 resolved values. `${VAR}` interpolation uses the process environment and the
