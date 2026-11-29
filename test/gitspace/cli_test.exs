@@ -755,8 +755,17 @@ defmodule Gitspace.CLITest do
   end
 
   test "repo fetch --all reports each repository inline", %{} do
-    {_, 2} = cli(["repo", "fetch"])
-    {_, 2} = cli(["repo", "fetch", "--all", "demo"])
+    {2, usage} =
+      ExUnit.CaptureIO.with_io(:stderr, fn -> Gitspace.CLI.run(["repo", "fetch"]) end)
+
+    assert usage =~ "usage: gitspace repo fetch"
+
+    {2, all} =
+      ExUnit.CaptureIO.with_io(:stderr, fn ->
+        Gitspace.CLI.run(["repo", "fetch", "--all", "demo"])
+      end)
+
+    assert all =~ "--all does not take a repository"
 
     {output, 0} = cli(["repo", "fetch", "--all"])
     assert output =~ "fetching 1/1 demo ... ok"

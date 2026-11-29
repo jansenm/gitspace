@@ -163,7 +163,12 @@ defmodule Gitspace.EnvTest do
     entries = Jason.decode!(output)["data"]["entries"]
     assert Enum.any?(entries, &(&1["key"] == "TOKEN" and &1["value"] == "shh"))
 
-    assert 5 == Gitspace.CLI.run(["project", "env", "edit", "demo"])
+    {5, error} =
+      ExUnit.CaptureIO.with_io(:stderr, fn ->
+        Gitspace.CLI.run(["project", "env", "edit", "demo"])
+      end)
+
+    assert error =~ "cannot open an editor without a terminal"
   end
 
   test "project env and secret commands infer the project from the current directory", %{
