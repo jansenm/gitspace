@@ -349,13 +349,58 @@ command's exit status.
 writes `.env` and `.env.secrets.example` for new projects. Repo files are never
 part of a bundle.
 
-For many checkouts, `ls --paths` and `workspace ls --paths` print one path per
-line, ready for fzf:
+## fzf
+
+`ls --paths` and `workspace ls --paths` print one path per line, and
+`project ls --json` exposes project names and paths. That is enough to build
+small navigation helpers. These bash/zsh functions pick a project, workspace
+or checkout and either change into it or start a shell with the gitspace
+environment loaded:
 
 ```sh
-gitspace shell "$(gitspace ls --paths | fzf)"
-cd "$(gitspace ls --paths | fzf)"
-gitspace shell "$(gitspace workspace ls --paths | fzf)"
+# ~/.bashrc or ~/.zshrc
+_gs_pick() {
+  case ${1:-repo} in
+    project)
+      gitspace project ls --json |
+        jq -r '"project:" + .data.projects[].name' |
+        fzf --prompt='project> '
+      ;;
+    workspace)
+      gitspace workspace ls --paths | fzf --prompt='workspace> '
+      ;;
+    repo)
+      gitspace ls --paths | fzf --prompt='checkout> '
+      ;;
+  esac
+}
+
+# change into the selected project, workspace or checkout
+gsd() {
+  local target dir
+  target=$(_gs_pick "${1:-repo}") || return
+  [ -n "$target" ] || return
+  dir=$(gitspace path "$target") || return
+  cd "$dir"
+}
+
+# open a shell in the selected project, workspace or checkout
+gsh() {
+  local target
+  target=$(_gs_pick "${1:-repo}") || return
+  [ -n "$target" ] || return
+  gitspace shell "$target"
+}
+```
+
+`gsd project`, `gsd workspace` and `gsd repo` change directory; `gsh` takes
+the same arguments and opens a shell. An empty fzf selection cancels. The
+project branch uses `jq`; any command that prints `project:<name>` lines works
+as well. Filters keep long lists manageable:
+
+```sh
+gitspace ls --paths --project demo | fzf
+gitspace workspace ls --paths --label review | fzf
 ```
 
 ## direnv

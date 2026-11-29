@@ -608,6 +608,76 @@ and
 .B GITSPACE_IDENTITY
 for the child process. These names are reserved; dotenv files must not assign
 them.
+.SH SHELL INTEGRATION
+The path listings are designed to be composed with
+.BR fzf .
+These bash and zsh functions pick a project, workspace or checkout and then
+change into it or start a shell with the gitspace environment loaded. The
+project branch reads the JSON output with
+.BR jq (1);
+any command that prints
+.B project:NAME
+lines works as well.
+.PP
+.nf
+# ~/.bashrc or ~/.zshrc
+_gs_pick() {
+  case ${1:-repo} in
+    project)
+      gitspace project ls \-\-json |
+        jq \-r '"project:" + .data.projects[].name' |
+        fzf \-\-prompt='project> '
+      ;;
+    workspace)
+      gitspace workspace ls \-\-paths | fzf \-\-prompt='workspace> '
+      ;;
+    repo)
+      gitspace ls \-\-paths | fzf \-\-prompt='checkout> '
+      ;;
+  esac
+}
+
+# change into the selected project, workspace or checkout
+gsd() {
+  local target dir
+  target=$(_gs_pick "${1:-repo}") || return
+  [ -n "$target" ] || return
+  dir=$(gitspace path "$target") || return
+  cd "$dir"
+}
+
+# open a shell in the selected project, workspace or checkout
+gsh() {
+  local target
+  target=$(_gs_pick "${1:-repo}") || return
+  [ -n "$target" ] || return
+  gitspace shell "$target"
+}
+.fi
+.PP
+Call
+.B gsd
+with
+.BR project ,
+.B workspace
+or
+.B repo
+to change directory, and use the same arguments with
+.B gsh
+to start a shell. An empty fzf selection cancels. The helpers work from any
+directory because the gitspace index, not the current directory, decides what
+exists.
+.PP
+Filters keep long lists manageable:
+.nf
+gitspace ls \-\-paths \-\-project demo | fzf
+gitspace workspace ls \-\-paths \-\-label review | fzf
+.fi
+.PP
+The
+.B \-\-paths
+listings print one target per line and nothing else, so they are also safe in
+scripts.
 .SH EXAMPLES
 Start a topic from main:
 .nf
@@ -640,24 +710,15 @@ gitspace doctor fix
 gitspace doctor reindex
 .fi
 .PP
-Pick a checkout with
-.BR fzf :
-.nf
-gitspace shell "$(gitspace ls \-\-paths | fzf)"
-cd "$(gitspace ls \-\-paths | fzf)"
-.fi
-.PP
-Pick a workspace directory with
-.BR fzf :
-.nf
-cd "$(gitspace workspace ls \-\-paths | fzf)"
-.fi
-.PP
 Load a directory with direnv:
 .nf
 gitspace direnv . \-\-write
 direnv allow .
 .fi
+.PP
+See
+.B SHELL INTEGRATION
+for fzf-based directory and shell helpers.
 .SH SEE ALSO
 .BR git (1),
 .BR git-worktree (1),
