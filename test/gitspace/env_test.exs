@@ -69,7 +69,6 @@ defmodule Gitspace.EnvTest do
     assert values["GITSPACE_PATH"] == data.path
     assert values["GITSPACE_PROJECT_PATH"] == Path.join(config.projects_root, "demo")
     assert values["GITSPACE_WORKSPACE_PATH"] == Path.join([config.projects_root, "demo", "dev"])
-    assert values["GITSPACE_TOPIC_PATH"] == Path.join([config.projects_root, "demo", "dev"])
     assert sources["GITSPACE_MEMBER"] == "gitspace"
 
     assert data.path == Path.join([config.projects_root, "demo", "dev", "a"])
@@ -115,7 +114,7 @@ defmodule Gitspace.EnvTest do
   } do
     File.write!(
       Path.join(workspace_path, ".env"),
-      "PATHS=${GITSPACE_PROJECT_PATH}|${GITSPACE_TOPIC_PATH}\nWITH_PATH=${PATH}\n"
+      "PATHS=${GITSPACE_PROJECT_PATH}|${GITSPACE_WORKSPACE_PATH}\nWITH_PATH=${PATH}\n"
     )
 
     context = Env.context_vars(config, "demo@dev")
@@ -129,7 +128,7 @@ defmodule Gitspace.EnvTest do
     assert {:ok, raw} = Env.file_entries(Path.join(workspace_path, ".env"))
 
     assert Map.new(raw, &{&1.key, &1.value})["PATHS"] ==
-             "${GITSPACE_PROJECT_PATH}|${GITSPACE_TOPIC_PATH}"
+             "${GITSPACE_PROJECT_PATH}|${GITSPACE_WORKSPACE_PATH}"
   end
 
   test "workspace env ls resolves the workspace context", %{
@@ -138,7 +137,7 @@ defmodule Gitspace.EnvTest do
   } do
     File.write!(
       Path.join(workspace_path, ".env"),
-      "PATHS=${GITSPACE_PROJECT_PATH}|${GITSPACE_TOPIC_PATH}\n"
+      "PATHS=${GITSPACE_PROJECT_PATH}|${GITSPACE_WORKSPACE_PATH}\n"
     )
 
     {output, 0} = cli(["workspace", "env", "ls", "demo@dev", "--json"])
@@ -178,7 +177,6 @@ defmodule Gitspace.EnvTest do
     assert values["GITSPACE_PROJECT_PATH"] == Path.join(config.projects_root, "demo")
     refute Map.has_key?(values, "GITSPACE_TOPIC")
     refute Map.has_key?(values, "GITSPACE_WORKSPACE_PATH")
-    refute Map.has_key?(values, "GITSPACE_TOPIC_PATH")
   end
 
   test "workspace env layer and context variables", %{
@@ -191,7 +189,7 @@ defmodule Gitspace.EnvTest do
 
     File.write!(
       Path.join(workspace_path, ".env"),
-      "LAYER=workspace\nWS_ONLY=yes\nPATHS=${GITSPACE_PROJECT_PATH}|${GITSPACE_TOPIC_PATH}\n"
+      "LAYER=workspace\nWS_ONLY=yes\nPATHS=${GITSPACE_PROJECT_PATH}|${GITSPACE_WORKSPACE_PATH}\n"
     )
 
     File.write!(Path.join(workspace_path, ".env.local"), "WS_LOCAL=yes\n")
@@ -207,7 +205,6 @@ defmodule Gitspace.EnvTest do
     assert String.length(values["GITSPACE_ID"]) == 10
     assert values["GITSPACE_PROJECT_PATH"] == project_path
     assert values["GITSPACE_WORKSPACE_PATH"] == workspace_path
-    assert values["GITSPACE_TOPIC_PATH"] == workspace_path
 
     assert Path.join(workspace_path, ".env") in data.watch
     assert Path.join(workspace_path, ".env.local") in data.watch
@@ -423,7 +420,7 @@ defmodule Gitspace.EnvTest do
     assert workspace_by_key["WORKSPACE_ONLY"].value == "yes"
     assert workspace_by_key["LOCAL_TOKEN"].source == "workspace .env.local"
     assert workspace_by_key["LOCAL_TOKEN"].value == "<hidden>"
-    assert workspace_by_key["GITSPACE_TOPIC_PATH"].value == workspace_path
+    assert workspace_by_key["GITSPACE_WORKSPACE_PATH"].value == workspace_path
   end
 
   test "editor context block is marked and replaces an existing block" do

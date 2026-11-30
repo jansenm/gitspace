@@ -671,15 +671,18 @@ commands also set
 .BR GITSPACE_PATH ,
 .BR GITSPACE_PROJECT_PATH ,
 .BR GITSPACE_WORKSPACE_PATH ,
-.BR GITSPACE_TOPIC_PATH ,
 .BR GITSPACE_IDENTITY ,
 .B GITSPACE_BASE
 and
 .B GITSPACE_ID
-for the child process. The project, workspace and topic paths are absolute;
-the workspace and topic paths name the same
-.IR <project.path>/<topic>
-directory. These names are reserved; dotenv files must not assign them.
+for the child process. The project and workspace paths are absolute; the
+workspace path is
+.IR <project.path>/<slug(topic)> ,
+so topic
+.I feature/x
+lives in
+.IR <project.path>/feature-x .
+These names are reserved; dotenv files must not assign them.
 .SH SHELL INTEGRATION
 The path listings are designed to be composed with
 .BR fzf .

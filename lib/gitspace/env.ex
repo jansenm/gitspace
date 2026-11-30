@@ -417,7 +417,6 @@ defmodule Gitspace.Env do
       "GITSPACE_PATH" => abs_path(ctx.path),
       "GITSPACE_PROJECT_PATH" => project_path(ctx.project),
       "GITSPACE_WORKSPACE_PATH" => workspace_dir(ctx.workspace),
-      "GITSPACE_TOPIC_PATH" => workspace_dir(ctx.workspace),
       "GITSPACE_IDENTITY" => repo && repo.remote_key,
       "GITSPACE_BASE" => workspace_base(ctx.workspace),
       "GITSPACE_ID" => workspace_id(ctx.workspace)
@@ -486,7 +485,6 @@ defmodule Gitspace.Env do
           "GITSPACE_PATH",
           "GITSPACE_PROJECT_PATH",
           "GITSPACE_WORKSPACE_PATH",
-          "GITSPACE_TOPIC_PATH",
           "GITSPACE_IDENTITY",
           "GITSPACE_BASE",
           "GITSPACE_ID"

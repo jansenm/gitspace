@@ -364,13 +364,13 @@ through `script(1)` so job control works; `-c` runs directly and returns the
 command's exit status.
 
 `GITSPACE_*` values set for children: `PROJECT`, `TOPIC`, `WORKSPACE`, `MEMBER`,
-`REPO`, `BRANCH`, `PATH`, `PROJECT_PATH`, `WORKSPACE_PATH`, `TOPIC_PATH`,
-`IDENTITY`, `BASE`, `ID`.
+`REPO`, `BRANCH`, `PATH`, `PROJECT_PATH`, `WORKSPACE_PATH`, `IDENTITY`, `BASE`,
+`ID`.
 
-`GITSPACE_PROJECT_PATH`, `GITSPACE_WORKSPACE_PATH` and `GITSPACE_TOPIC_PATH` are
-absolute paths. The workspace path and the topic path are the same directory:
-`<project.path>/<topic>`. `GITSPACE_PATH` is the path of the resolved target
-(a checkout, a workspace or a project).
+`GITSPACE_PROJECT_PATH` and `GITSPACE_WORKSPACE_PATH` are absolute paths. The
+workspace path is `<project.path>/<slug(topic)>`, so a topic `feature/x` lives
+in `<project.path>/feature-x`. `GITSPACE_PATH` is the path of the resolved
+target (a checkout, a workspace or a project).
 
 `GITSPACE_BASE` is the ref the workspace was created from, not the feature
 branch name. `GITSPACE_ID` is a stable short workspace id. Both are generic
