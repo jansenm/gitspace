@@ -25,6 +25,27 @@ defmodule Gitspace.Git.HistoryTest do
     assert history.incoming.total == 0
   end
 
+  test "branch commits stay visible after a push", %{bare: bare} do
+    path = Fixtures.worktree!(bare, "origin/main", detach: false, branch: "feature")
+    Git.run!(["config", "branch.feature.gitspace-base", "origin/main"], cd: path)
+
+    Fixtures.write(path, "work.txt", "work\n")
+    Fixtures.commit!(path, "feature work")
+
+    # Simulate a push: the upstream now points at the branch head.
+    Git.run!(["update-ref", "refs/remotes/origin/feature", "HEAD"], cd: path)
+    Git.run!(["config", "branch.feature.remote", "origin"], cd: path)
+    Git.run!(["config", "branch.feature.merge", "refs/heads/feature"], cd: path)
+
+    assert {:ok, history} = History.read(path, directions: [:branch_commits, :outgoing])
+
+    assert history.upstream == "origin/feature"
+    assert history.outgoing.total == 0
+    assert history.branch_commits.base == "origin/main"
+    assert history.branch_commits.total == 1
+    assert [%{subject: "feature work"}] = history.branch_commits.commits
+  end
+
   test "incoming commits are behind the upstream", %{source: source, bare: bare} do
     path = Fixtures.worktree!(bare, "origin/main", detach: false, branch: "main")
 
@@ -100,6 +121,7 @@ defmodule Gitspace.Git.HistoryTest do
     assert {:ok, history} = History.read(path, default_branch: "main")
 
     assert history.upstream == nil
+    assert history.branch_commits.base == "origin/main"
     assert history.incoming.base == "origin/main"
   end
 end

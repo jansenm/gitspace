@@ -1,11 +1,13 @@
 defmodule Gitspace.Git.History do
   @moduledoc """
-  Outgoing and incoming commits between a checkout and its upstream.
+  Commits on the branch, outgoing to upstream and incoming from it.
 
-  `outgoing` is what a push would send. `incoming` is what a rebase would
-  integrate: the branch's recorded base when it has one, otherwise its
-  upstream, otherwise `origin/<default>` when that ref exists. A branch whose
-  configured upstream does not exist yet is reported as not comparable.
+  `branch_commits` is everything since the branch's base, including commits
+  that have already been pushed. `outgoing` is what a push would send.
+  `incoming` is what a rebase would integrate: the branch's recorded base when
+  it has one, otherwise its upstream, otherwise `origin/<default>` when that
+  ref exists. A branch whose configured upstream does not exist yet is
+  reported as not comparable.
   """
 
   alias Gitspace.Git
@@ -33,6 +35,7 @@ defmodule Gitspace.Git.History do
           branch: String.t() | nil,
           detached: boolean(),
           upstream: String.t() | nil,
+          branch_commits: side(),
           outgoing: side(),
           incoming: side()
         }
@@ -42,7 +45,7 @@ defmodule Gitspace.Git.History do
 
   Options: `:limit` (positive integer or nil for all), `:directions`
   (`[:outgoing, :incoming]` by default) and `:default_branch` (used for the
-  incoming side when no upstream is configured).
+  branch and incoming sides when no recorded base or upstream is configured).
   """
   @spec read(Path.t(), keyword()) :: {:ok, t()} | {:error, term()}
   def read(worktree, opts \\ []) do
@@ -51,6 +54,16 @@ defmodule Gitspace.Git.History do
       directions = Keyword.get(opts, :directions, [:outgoing, :incoming])
       default_branch = Keyword.get(opts, :default_branch)
       upstream = Refs.upstream_ref(worktree, status)
+      branch_base = branch_base(worktree, status, default_branch)
+
+      branch_commits =
+        read_side(
+          worktree,
+          if(branch_base, do: ["#{branch_base}..HEAD"], else: nil),
+          branch_base,
+          limit,
+          :branch_commits in directions
+        )
 
       outgoing =
         read_side(
@@ -77,6 +90,7 @@ defmodule Gitspace.Git.History do
          branch: status.branch,
          detached: status.detached,
          upstream: upstream,
+         branch_commits: branch_commits,
          outgoing: outgoing,
          incoming: incoming
        }}
@@ -102,6 +116,22 @@ defmodule Gitspace.Git.History do
       commits: commits,
       truncated: total > length(commits)
     }
+  end
+
+  # The branch's own commits start at the recorded base. Without one, compare
+  # with origin/<default>: a pushed branch still shows its commits there,
+  # unlike the upstream range used by the outgoing side.
+  defp branch_base(worktree, status, default_branch) do
+    case Refs.recorded_base(worktree, status) do
+      {:ok, base} ->
+        base
+
+      _ ->
+        case default_remote_ref(worktree, default_branch) do
+          nil -> Refs.upstream_ref(worktree, status)
+          base -> base
+        end
+    end
   end
 
   defp incoming_ref(worktree, status, default_branch) do

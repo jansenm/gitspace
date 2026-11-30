@@ -597,17 +597,20 @@ subdirectories, and prints `project`, `workspace` and `repo`; `--json` exposes t
 `gitspace log <target>` shows both sides of a checkout's divergence:
 
 ```sh
-gitspace log vemags@JENKINS-123:api            # outgoing and incoming
-gitspace log vemags@JENKINS-123:api --outgoing # what a push would send
-gitspace log vemags@JENKINS-123:api --incoming # what a rebase would integrate
-gitspace log repo:api --fetch --json           # refresh the mirror first
+gitspace log vemags@JENKINS-123:api                   # outgoing and incoming
+gitspace log vemags@JENKINS-123:api --branch-commits  # commits on the branch
+gitspace log vemags@JENKINS-123:api --branch          # alias for --branch-commits
+gitspace log vemags@JENKINS-123:api --outgoing        # what a push would send
+gitspace log vemags@JENKINS-123:api --incoming        # what a rebase would integrate
+gitspace log repo:api --fetch --json                  # refresh the mirror first
 ```
 
-Outgoing commits use the same range as `unpushed`: `@{u}..HEAD`, or "not on any remote or
-tag" when no upstream exists. Incoming uses `HEAD..@{u}`; without an upstream it falls back
-to `origin/<default>` and labels that base. The default limit is `log.max_commits` (10) per
-direction and member; `--limit N` overrides it and `--all` shows everything. Counts remain
-visible when a list is truncated.
+Branch commits run from the recorded `gitspace-base` (or `origin/<default>`) to `HEAD`, so
+they stay visible after a push. Outgoing commits use the same range as `unpushed`:
+`@{u}..HEAD`, or "not on any remote or tag" when no upstream exists. Incoming uses
+`HEAD..@{u}`; without an upstream it falls back to `origin/<default>` and labels that base.
+The default limit is `log.max_commits` (10) per direction and member; `--limit N` overrides it
+and `--all` shows everything. Counts remain visible when a list is truncated.
 
 For a single member or checkout, `status` can show the working tree:
 

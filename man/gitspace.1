@@ -115,8 +115,16 @@ Print the target's path and nothing else. A repository target needs exactly
 one checkout.
 .TP
 .B gitspace log TARGET
-Show outgoing and incoming commits. Outgoing is what a push would send;
+Show commits on the branch plus the outgoing and incoming sides. Branch commits
+run from the recorded base (or
+.IR origin/<default> )
+to
+.BR HEAD ,
+so they remain visible after a push. Outgoing is what a push would send;
 incoming is what a rebase would integrate.
+.BR \-\-branch\-commits
+(or its alias
+.BR \-\-branch ),
 .BR \-\-outgoing ,
 .BR \-\-incoming ,
 .BR \-\-both ,

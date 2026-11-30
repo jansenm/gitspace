@@ -295,6 +295,22 @@ defmodule Gitspace.CLITest do
     assert commit["subject"] == "outgoing work"
     assert entry["incoming"]["total"] == 0
 
+    {branch, 0} = cli(["log", "demo@JENKINS-123:demo", "--branch-commits", "--json"])
+    branch_data = Jason.decode!(branch)["data"]
+    assert branch_data["directions"] == ["branch_commits"]
+    [branch_entry] = branch_data["entries"]
+    assert branch_entry["branch_commits"]["base"] == "origin/main"
+    assert branch_entry["branch_commits"]["total"] == 1
+    assert [%{"subject" => "outgoing work"}] = branch_entry["branch_commits"]["commits"]
+
+    {alias_output, 0} = cli(["log", "demo@JENKINS-123:demo", "--branch", "--json"])
+    assert Jason.decode!(alias_output)["data"]["directions"] == ["branch_commits"]
+
+    {branch_text, 0} = cli(["log", "demo@JENKINS-123:demo", "--branch"])
+    assert branch_text =~ "branch commits 1"
+    assert branch_text =~ "outgoing work"
+    refute branch_text =~ "incoming"
+
     Fixtures.write(source, "upstream.txt", "up\n")
     Fixtures.commit!(source, "upstream work")
     Gitspace.Git.Mirror.fetch!(repo.bare_path)

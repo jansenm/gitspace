@@ -23,6 +23,8 @@ defmodule Gitspace.CLI.Log do
 
   defp strict do
     [
+      branch_commits: :boolean,
+      branch: :boolean,
       outgoing: :boolean,
       incoming: :boolean,
       both: :boolean,
@@ -52,10 +54,18 @@ defmodule Gitspace.CLI.Log do
   end
 
   defp directions(opts) do
-    cond do
-      opts[:outgoing] && !opts[:incoming] -> [:outgoing]
-      opts[:incoming] && !opts[:outgoing] -> [:incoming]
-      true -> [:outgoing, :incoming]
+    selected =
+      [
+        {:branch_commits, opts[:branch_commits] || opts[:branch]},
+        {:outgoing, opts[:outgoing]},
+        {:incoming, opts[:incoming]}
+      ]
+      |> Enum.filter(fn {_direction, enabled} -> !!enabled end)
+      |> Enum.map(fn {direction, _enabled} -> direction end)
+
+    case selected do
+      [] -> [:outgoing, :incoming]
+      directions -> directions
     end
   end
 
@@ -184,6 +194,7 @@ defmodule Gitspace.CLI.Log do
   defp render_entry(entry, directions) do
     IO.puts("  branch:   #{entry.branch || "(detached)"}")
     IO.puts("  upstream: #{entry.upstream || "(none)"}")
+    render_side(:branch_commits, entry.branch_commits, directions)
     render_side(:outgoing, entry.outgoing, directions)
     render_side(:incoming, entry.incoming, directions)
   end
@@ -207,6 +218,7 @@ defmodule Gitspace.CLI.Log do
     end
   end
 
+  defp side_label(:branch_commits), do: "branch commits"
   defp side_label(:outgoing), do: "outgoing"
   defp side_label(:incoming), do: "incoming"
 end

@@ -166,12 +166,15 @@ defmodule Gitspace.CLI.Spec do
       name: "log",
       aliases: [],
       group: :inspect,
-      summary: "outgoing and incoming commits",
+      summary: "branch, outgoing and incoming commits",
       usage: [
         "gitspace log <workspace|workspace:member|checkout|repo>",
-        "            [--outgoing|--incoming|--both] [--limit N|--all] [--fetch]"
+        "            [--branch-commits|--outgoing|--incoming|--both]",
+        "            [--limit N|--all] [--fetch]"
       ],
       flags: [
+        branch_commits: :boolean,
+        branch: :boolean,
         outgoing: :boolean,
         incoming: :boolean,
         both: :boolean,

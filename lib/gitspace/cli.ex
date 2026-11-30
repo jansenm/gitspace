@@ -412,9 +412,12 @@ defmodule Gitspace.CLI do
         """
         USAGE
           gitspace log <workspace|workspace:member|checkout|repo>
-                      [--outgoing|--incoming|--both] [--limit N|--all] [--fetch]
+                      [--branch-commits|--outgoing|--incoming|--both]
+                      [--limit N|--all] [--fetch]
 
-        Shows commits between the checkout and its upstream. outgoing is what a
+        Shows commits on the branch and the two divergence sides. branch
+        commits runs from the recorded base (or origin/<default>) to HEAD and
+        still appears after a push; --branch is an alias. outgoing is what a
         push would send; incoming is what a rebase or pull would integrate.
         Without an upstream, outgoing means "not on any remote or tag" and
         incoming compares with origin/<default> when that ref exists.
