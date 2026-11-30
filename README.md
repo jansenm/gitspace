@@ -24,7 +24,7 @@ Product scope, CLI contract and acceptance plan live in the planning repository:
 | Creation | `checkout` (`co`), `workspace new|add`, `project new|env|secret|add|remove`, `repo init|import|add` |
 | Setup, config and health | `setup`, `config list|get|set|export|import`, `doctor check|fix|reindex|keep` |
 | Completion | `completion bash|zsh|fish` |
-| Mirrors | `repo init`, `repo import`, `repo add`, `repo ls`, `repo branches`, `repo fetch <repo>|--all`, `repo alias`, `repo set-url`, `repo rm` |
+| Mirrors | `repo init`, `repo import`, `repo add`, `repo ls`, `repo branches`, `repo fetch <repo\|project>\|--all`, `repo alias`, `repo set-url`, `repo rm` |
 | Discovery | `scan` (read-only), `link`, `unlink` |
 | Inventory | `gitspace`, `ls`, `show`, `status`, `path`, `env`, `shell`, `direnv`, `log` |
 | Publishing | `push`, `rebase`, `base` |
@@ -572,9 +572,10 @@ gitspace ls --json         # full rows, including path and mirror metadata
 A `?` in a count means the cached status is missing or older than
 `status.max_age_seconds` (default 3600). `gitspace ls --refresh` recomputes the listed
 checkouts; `gitspace --refresh` recomputes every indexed checkout before rendering the inbox.
-`repo fetch --all` prints one progress line per repository (`fetching 1/2 demo ... ok`) as it
-completes; `--json` remains a single document. `repo fetch` is not a status refresh: fetching
-invalidates `last_status_at` and can make more `?` appear until a `status`/`ls --refresh` runs.
+`repo fetch --all` and `repo fetch <project>` print one progress line per repository
+(`fetching 1/2 demo ... ok`) as it completes; `--json` remains a single document. `repo fetch`
+is not a status refresh: fetching invalidates `last_status_at` and can make more `?` appear
+until a `status`/`ls --refresh` runs.
 
 Long local operations report progress inline in text mode: `gitspace --refresh`,
 `gitspace ls --refresh`, `gitspace status <workspace|project|repo> --refresh`, and

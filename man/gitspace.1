@@ -394,9 +394,12 @@ takes a glob;
 .B \-\-regex
 an Elixir regular expression.
 .TP
-.B gitspace repo fetch REPO|--all
-Fetch one repository or every repository. One progress line is printed per
-repository as it completes. Without a target and without
+.B gitspace repo fetch REPO|PROJECT|--all
+Fetch one repository, every repository in a project, or every repository. One
+progress line is printed per repository as it completes. A repository name
+wins over a project with the same name; use
+.B project:NAME
+to force a project. Without a target and without
 .BR \-\-all ,
 the command is a usage error.
 .TP

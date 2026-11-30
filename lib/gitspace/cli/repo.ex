@@ -168,11 +168,12 @@ defmodule Gitspace.CLI.Repo do
     with {:ok, opts, rest} <- Helpers.parse(args, fetch_strict()),
          {:ok, selector} <- selector(opts, rest),
          {:ok, config} <- Helpers.load_config(),
-         :ok <- Helpers.start_index(config) do
+         :ok <- Helpers.start_index(config),
+         {:ok, target, inline?} <- fetch_target(config, selector) do
       progress = progress(global)
-      inline = selector == :all and not is_nil(progress)
+      inline = inline? and not is_nil(progress)
 
-      case Repos.fetch_selector(config, selector, on_progress: progress) do
+      case fetch_repos(config, target, progress) do
         {:ok, repos} ->
           data = %{fetched: Enum.map(repos, & &1.slug), failed: [], inline: inline}
           {:ok, data, &render_fetch/1}
@@ -195,6 +196,36 @@ defmodule Gitspace.CLI.Repo do
       end
     end
   end
+
+  defp fetch_target(_config, :all), do: {:ok, :all, true}
+
+  defp fetch_target(config, "project:" <> name) do
+    with {:ok, project} <- Projects.get(config, name) do
+      {:ok, {:project, project}, true}
+    end
+  end
+
+  defp fetch_target(config, selector) do
+    case Repos.get(config, selector) do
+      {:ok, _repo} ->
+        {:ok, selector, false}
+
+      {:error, _} ->
+        case Projects.get(config, selector) do
+          {:ok, project} -> {:ok, {:project, project}, true}
+          {:error, _} -> {:ok, selector, false}
+        end
+    end
+  end
+
+  defp fetch_repos(config, :all, progress),
+    do: Repos.fetch_selector(config, :all, on_progress: progress)
+
+  defp fetch_repos(config, {:project, project}, progress),
+    do: Repos.fetch_project(config, project, on_progress: progress)
+
+  defp fetch_repos(config, selector, progress),
+    do: Repos.fetch_selector(config, selector, on_progress: progress)
 
   defp remove(global, args) do
     with {:ok, opts, rest} <- Helpers.parse(args, rm_strict()),
@@ -226,19 +257,19 @@ defmodule Gitspace.CLI.Repo do
   defp selector(opts, []) do
     if opts[:all],
       do: {:ok, :all},
-      else: {:error, Error.new(:usage, "usage: gitspace repo fetch <repo>|--all")}
+      else: {:error, Error.new(:usage, "usage: gitspace repo fetch <repo|project>|--all")}
   end
 
   defp selector(opts, [selector]) do
     if opts[:all] do
-      {:error, Error.new(:usage, "--all does not take a repository")}
+      {:error, Error.new(:usage, "--all does not take a target")}
     else
       {:ok, selector}
     end
   end
 
   defp selector(_opts, _rest) do
-    {:error, Error.new(:usage, "usage: gitspace repo fetch <repo>|--all")}
+    {:error, Error.new(:usage, "usage: gitspace repo fetch <repo|project>|--all")}
   end
 
   defp one_arg([arg], _usage), do: {:ok, arg}

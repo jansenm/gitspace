@@ -781,7 +781,7 @@ defmodule Gitspace.CLITest do
         Gitspace.CLI.run(["repo", "fetch", "--all", "demo"])
       end)
 
-    assert all =~ "--all does not take a repository"
+    assert all =~ "--all does not take a target"
 
     {output, 0} = cli(["repo", "fetch", "--all"])
     assert output =~ "fetching 1/1 demo ... ok"
@@ -791,6 +791,20 @@ defmodule Gitspace.CLITest do
     refute json =~ "fetching"
     assert Jason.decode!(json)["data"]["fetched"] == ["demo"]
     assert Jason.decode!(json)["data"]["inline"] == false
+  end
+
+  test "repo fetch accepts a project", %{config: config} do
+    {:ok, _project} = Projects.create(config, "extra", repo: ["demo"])
+
+    {output, 0} = cli(["repo", "fetch", "extra"])
+    assert output =~ "fetching 1/1 demo ... ok"
+    assert output =~ "fetched 1 repositories"
+
+    {json, 0} = cli(["repo", "fetch", "extra", "--json"])
+    assert Jason.decode!(json)["data"]["fetched"] == ["demo"]
+
+    {explicit, 0} = cli(["repo", "fetch", "project:extra", "--json"])
+    assert Jason.decode!(explicit)["data"]["fetched"] == ["demo"]
   end
 
   test "repo shows help and repo ls includes the remote URI", %{source: source, repo: repo} do

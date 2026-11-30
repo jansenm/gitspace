@@ -481,15 +481,16 @@ defmodule Gitspace.CLI do
           gitspace repo import <path> [--name N] [--no-link]
           gitspace repo add <url-or-path> [--name N] [--remote NAME] [--project P] [--no-fetch]
           gitspace repo ls
-          gitspace repo fetch [<repo>|--all] [--prune]
+          gitspace repo fetch [<repo|project>|--all]
           gitspace repo rm <repo> [--force] [--dry-run] [--yes]
           gitspace repo alias <repo> <name>
           gitspace repo set-url <repo> <url> [--push]
 
         `repo init` creates an empty local repository with its first checkout;
         `repo import` adopts an existing clone without a remote.
-        `repo fetch --all` prints one progress line per repository as it
-        completes; `--json` stays a single document.
+        `repo fetch <project>` fetches every mirror in the project;
+        `repo fetch --all` fetches every mirror. Both print one progress line
+        per repository as it completes; `--json` stays a single document.
         `set-url` changes the fetch URL, or the push URL with `--push`; the
         repository keeps its identity and mirror directory.
         """
