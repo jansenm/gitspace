@@ -293,11 +293,18 @@ defmodule Gitspace.Targets do
         :none ->
           case resolve_workspace_dir(config, path) do
             {:ok, _} = resolved -> resolved
-            nil -> :none
+            nil -> resolve_project_dir(config, path)
           end
       end
     else
       :none
+    end
+  end
+
+  defp resolve_project_dir(config, path) do
+    case Projects.current(config, path) do
+      {:ok, project} -> {:ok, {:project, project}}
+      {:error, _} -> :none
     end
   end
 

@@ -315,6 +315,21 @@ defmodule Gitspace.EnvTest do
     assert Jason.decode!(output)["error"]["code"] == "not_found"
   end
 
+  test "env resolves the containing project and shows absolute paths", %{
+    project_path: project_path
+  } do
+    assert {output, 0} =
+             File.cd!(project_path, fn -> cli(["env", "--values", "--json"]) end)
+
+    data = Jason.decode!(output)["data"]
+
+    assert data["path"] == project_path
+    assert data["context"]["GITSPACE_PATH"] == project_path
+    assert data["context"]["GITSPACE_PROJECT_PATH"] == project_path
+    assert Path.type(data["context"]["GITSPACE_PATH"]) == :absolute
+    refute Map.has_key?(data["context"], "GITSPACE_WORKSPACE_PATH")
+  end
+
   test "workspace env commands resolve the current workspace and --local", %{
     workspace_path: workspace_path,
     checkout_path: checkout_path
