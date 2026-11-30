@@ -24,16 +24,20 @@ defmodule Gitspace.CLI.EnvCommand do
           end
         end)
 
-      {:ok, data, &render/1}
+      {:ok, data, fn data -> render(data, opts) end}
     end
   end
 
-  defp strict, do: [values: :boolean, shell: :boolean] ++ Helpers.global_strict()
+  defp strict,
+    do: [values: :boolean, shell: :boolean, no_source: :boolean] ++ Helpers.global_strict()
 
   defp validate(opts, global) do
     cond do
       !!opts[:values] and !!opts[:shell] ->
         {:error, Error.new(:usage, "--values and --shell are mutually exclusive")}
+
+      opts[:no_source] && !opts[:values] ->
+        {:error, Error.new(:usage, "--no-source requires --values")}
 
       opts[:shell] && global.json ->
         {:error, Error.new(:usage, "--shell cannot be combined with --json")}
@@ -55,24 +59,28 @@ defmodule Gitspace.CLI.EnvCommand do
     end
   end
 
-  defp render(%{mode: :shell, entries: entries}) do
+  defp render(%{mode: :shell, entries: entries}, _opts) do
     Enum.each(entries, fn entry ->
       IO.puts("export #{entry.key}=#{shell_quote(entry.value)}")
     end)
   end
 
-  defp render(%{mode: :values, entries: entries}) do
+  defp render(%{mode: :values, entries: entries}, opts) do
     if entries == [] do
       IO.puts("(no variables)")
     else
-      table(
-        ["KEY", "VALUE", "SOURCE"],
-        Enum.map(entries, fn entry -> [entry.key, entry.value, entry.source] end)
-      )
+      if opts[:no_source] do
+        table(["KEY", "VALUE"], Enum.map(entries, fn entry -> [entry.key, entry.value] end))
+      else
+        table(
+          ["KEY", "SOURCE", "VALUE"],
+          Enum.map(entries, fn entry -> [entry.key, entry.source, entry.value] end)
+        )
+      end
     end
   end
 
-  defp render(%{entries: entries}) do
+  defp render(%{entries: entries}, _opts) do
     if entries == [] do
       IO.puts("(no variables)")
     else

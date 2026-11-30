@@ -330,6 +330,22 @@ defmodule Gitspace.EnvTest do
     refute Map.has_key?(data["context"], "GITSPACE_WORKSPACE_PATH")
   end
 
+  test "env --values puts source second and can omit it", %{workspace_path: workspace_path} do
+    assert {output, 0} = File.cd!(workspace_path, fn -> cli(["env", "--values"]) end)
+    assert output =~ ~r/^KEY\s+SOURCE\s+VALUE\s*$/m
+
+    assert {output, 0} =
+             File.cd!(workspace_path, fn -> cli(["env", "--values", "--no-source"]) end)
+
+    assert output =~ ~r/^KEY\s+VALUE\s*$/m
+    refute output =~ ~r/^KEY\s+SOURCE/m
+
+    assert {output, 2} =
+             File.cd!(workspace_path, fn -> cli(["env", "--no-source", "--json"]) end)
+
+    assert Jason.decode!(output)["error"]["code"] == "usage"
+  end
+
   test "workspace env commands resolve the current workspace and --local", %{
     workspace_path: workspace_path,
     checkout_path: checkout_path

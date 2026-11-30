@@ -134,11 +134,18 @@ and
 .B \-\-fetch
 control the view.
 .TP
-.B gitspace env [TARGET] [\-\-values|\-\-shell]
+.B gitspace env [TARGET] [\-\-values|\-\-shell] [\-\-no\-source]
 Show the effective project and repository environment for a target. The default
 lists keys and sources without values.
 .B \-\-values
-shows resolved values;
+shows
+.BR KEY ,
+.B SOURCE
+and
+.BR VALUE ;
+.B \-\-no\-source
+omits the source column and requires
+.BR \-\-values .
 .B \-\-shell
 prints export lines for evaluation. No shell is needed to inspect values.
 Dotenv files override the process environment;

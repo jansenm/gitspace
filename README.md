@@ -334,9 +334,10 @@ gitspace workspace env edit demo@4711 --local  # <workspace>/.env.local, mode 60
 gitspace workspace env ls demo@4711
 gitspace workspace env path demo@4711 --local
 
-gitspace env demo@4711:api              # keys and sources, no values
-gitspace env demo@4711:api --values     # resolved values
-gitspace env demo@4711:api --shell      # export lines
+gitspace env demo@4711:api                # keys and sources, no values
+gitspace env demo@4711:api --values       # KEY, SOURCE, VALUE
+gitspace env demo@4711:api --values --no-source # KEY, VALUE
+gitspace env demo@4711:api --shell        # export lines
 gitspace shell demo@4711:api            # interactive shell
 gitspace shell demo@4711:api -c "mix test"
 ```
@@ -356,8 +357,9 @@ copying an env file with a block from another project is safe. GUI editors that 
 immediately are fine because there is nothing to remove.
 
 `env` and `shell` use the same resolver; no shell is needed to inspect the
-resolved values. `${VAR}` interpolation uses the process environment and the
-`GITSPACE_*` context. Command substitution is rejected. Interactive shells run
+resolved values. `env --values` prints `KEY`, `SOURCE`, `VALUE`; `--no-source`
+omits the source column. `${VAR}` interpolation uses the process environment and
+the `GITSPACE_*` context. Command substitution is rejected. Interactive shells run
 through `script(1)` so job control works; `-c` runs directly and returns the
 command's exit status.
 

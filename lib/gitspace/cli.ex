@@ -368,15 +368,16 @@ defmodule Gitspace.CLI do
       "env" ->
         """
         USAGE
-          gitspace env [target] [--values|--shell]
+          gitspace env [target] [--values|--shell] [--no-source]
 
         Resolve the effective environment for a project, workspace,
         workspace:member, checkout or repo target. The default output lists
-        keys and sources without values. --values prints the resolved values;
-        --shell prints export lines for evaluation. The shell is not needed to
-        inspect values; the same resolver is used by `gitspace shell`. Dotenv
-        files override the process environment, GITSPACE_* always win, and
-        Burrito runtime directories are removed from PATH.
+        keys and sources without values. --values prints KEY, SOURCE and VALUE;
+        --no-source omits the SOURCE column and needs --values. --shell prints
+        export lines for evaluation. The shell is not needed to inspect values;
+        the same resolver is used by `gitspace shell`. Dotenv files override the
+        process environment, GITSPACE_* always win, and Burrito runtime
+        directories are removed from PATH.
         """
 
       "shell" ->

@@ -122,8 +122,8 @@ defmodule Gitspace.CLI.Spec do
       aliases: [],
       group: :inspect,
       summary: "resolved project and repo environment",
-      usage: ["gitspace env [target] [--values|--shell]"],
-      flags: [values: :boolean, shell: :boolean],
+      usage: ["gitspace env [target] [--values|--shell] [--no-source]"],
+      flags: [values: :boolean, shell: :boolean, no_source: :boolean],
       subcommands: [],
       hidden: false
     },
