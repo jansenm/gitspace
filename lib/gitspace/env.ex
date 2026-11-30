@@ -4,24 +4,36 @@ defmodule Gitspace.Env do
 
   Layer order, lowest to highest:
 
+    * the process environment
     * `<project.path>/.env`
     * `<checkout.path>/.env`
+    * `<workspace>/.env`
     * `<project.path>/.env.secrets`
     * `<checkout.path>/.env.local`
-    * the process environment
+    * `<workspace>/.env.local`
     * `GITSPACE_*` context variables
 
-  Secrets therefore override same-named non-secrets, and the process
-  environment wins over files. `GITSPACE_*` are reserved and always win.
+  Secrets therefore override same-named non-secrets, files override the
+  process environment, and `GITSPACE_*` are reserved and always win.
   """
 
   import Ecto.Query
 
-  alias Gitspace.{Checkouts, Config, Error, Projects, Repo, Targets, Workspaces}
+  alias Gitspace.{Checkouts, Config, Error, Marker, Projects, Repo, Targets, Workspaces}
   alias Gitspace.Index.{Checkout, Repository, Workspace, WorkspaceMember}
 
   @key_regex ~r/^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=/m
   @reserved "GITSPACE_"
+  @context_sources [
+    "project .env",
+    "repo .env",
+    "workspace .env",
+    "project .env.secrets",
+    "repo .env.local",
+    "workspace .env.local",
+    "gitspace"
+  ]
+  @secret_sources ["project .env.secrets", "repo .env.local", "workspace .env.local"]
 
   @type entry :: %{key: String.t(), value: String.t(), source: String.t()}
   @type resolved :: %{
@@ -29,6 +41,7 @@ defmodule Gitspace.Env do
           context: %{String.t() => String.t()},
           entries: [entry()],
           files: [Path.t()],
+          layers: [Path.t()],
           watch: [Path.t()],
           warnings: [String.t()]
         }
@@ -39,19 +52,29 @@ defmodule Gitspace.Env do
          {:ok, ctx} <- context(config, resolved) do
       project_files = project_files(ctx.project)
       checkout_files = checkout_files(ctx.checkout)
+      workspace_files = workspace_files(ctx.workspace)
+
+      layer_entries = [
+        {"project .env", project_files[:env]},
+        {"repo .env", checkout_files[:env]},
+        {"workspace .env", workspace_files[:env]},
+        {"project .env.secrets", project_files[:secrets]},
+        {"repo .env.local", checkout_files[:local]},
+        {"workspace .env.local", workspace_files[:local]}
+      ]
+
+      layer_paths =
+        layer_entries
+        |> Enum.map(fn {_label, path} -> path end)
+        |> Enum.filter(&is_binary/1)
 
       layers =
-        [
-          {"project .env", project_files[:env]},
-          {"repo .env", checkout_files[:env]},
-          {"project .env.secrets", project_files[:secrets]},
-          {"repo .env.local", checkout_files[:local]}
-        ]
+        layer_entries
         |> Enum.filter(fn {_label, path} -> is_binary(path) and File.exists?(path) end)
 
       layers = if opts[:no_env], do: [], else: layers
       context = gitspace_vars(ctx)
-      process = System.get_env()
+      process = process_env()
       # A project target has no topic, member or repo. Keep those references
       # literal instead of failing so the project environment stays inspectable.
       base = Map.merge(interpolation_base(), context)
@@ -64,7 +87,8 @@ defmodule Gitspace.Env do
            context: context,
            entries: entries,
            files: files,
-           watch: watch_files(ctx, project_files, checkout_files),
+           layers: layer_paths,
+           watch: watch_files(ctx, project_files, checkout_files, workspace_files),
            warnings: []
          }}
       end
@@ -94,10 +118,47 @@ defmodule Gitspace.Env do
     end
   end
 
+  @doc """
+  Returns the file-layer and `GITSPACE_*` entries shown above an env file in
+  the editor.
+
+  Secret values are replaced by `<hidden>`. The process environment is not
+  included.
+  """
+  @spec edit_context(Config.t(), String.t()) :: [entry()]
+  def edit_context(%Config{} = config, target) do
+    case resolve(config, target) do
+      {:ok, data} ->
+        data.entries
+        |> Enum.filter(&(&1.source in @context_sources))
+        |> Enum.map(fn entry ->
+          if entry.source in @secret_sources do
+            %{entry | value: "<hidden>"}
+          else
+            entry
+          end
+        end)
+
+      {:error, _} ->
+        []
+    end
+  end
+
+  @doc "Returns the `GITSPACE_*` context values for a target, or an empty map."
+  @spec context_vars(Config.t(), String.t()) :: %{String.t() => String.t()}
+  def context_vars(%Config{} = config, target) do
+    with {:ok, resolved} <- Targets.resolve(config, target),
+         {:ok, ctx} <- context(config, resolved) do
+      gitspace_vars(ctx)
+    else
+      _ -> %{}
+    end
+  end
+
   @doc "Reads one project env or secret file for display."
-  @spec file_entries(Path.t()) ::
+  @spec file_entries(Path.t(), map() | nil) ::
           {:ok, [%{key: String.t(), value: String.t()}]} | {:error, Error.t()}
-  def file_entries(path) do
+  def file_entries(path, context \\ nil) do
     case File.read(path) do
       {:ok, body} ->
         keys = keys_defined(body)
@@ -108,7 +169,7 @@ defmodule Gitspace.Env do
              hint: "remove GITSPACE_* assignments from #{path}"
            )}
         else
-          display(path, body, keys)
+          display(path, body, keys, context)
         end
 
       {:error, :enoent} ->
@@ -120,8 +181,8 @@ defmodule Gitspace.Env do
     end
   end
 
-  defp display(path, body, keys) do
-    case parse(body, interpolation_base()) do
+  defp display(path, body, keys, context) do
+    case parse(body, interpolation_base(context)) do
       {:ok, parsed} ->
         entries =
           keys
@@ -258,9 +319,17 @@ defmodule Gitspace.Env do
   end
 
   defp workspace_dir(%Workspace{marker_path: marker}) when is_binary(marker),
-    do: Path.dirname(marker)
+    do: Path.expand(Path.dirname(marker))
 
   defp workspace_dir(_workspace), do: nil
+
+  defp project_path(%Projects{path: path}) when is_binary(path), do: Path.expand(path)
+
+  defp project_path(_project), do: nil
+
+  defp abs_path(path) when is_binary(path), do: Path.expand(path)
+
+  defp abs_path(_path), do: nil
 
   defp memberships(checkout_id) do
     from(m in WorkspaceMember,
@@ -284,7 +353,14 @@ defmodule Gitspace.Env do
     %{env: Path.join(path, ".env"), local: Path.join(path, ".env.local")}
   end
 
-  defp watch_files(ctx, project_files, checkout_files) do
+  defp workspace_files(nil), do: %{}
+
+  defp workspace_files(%Workspace{marker_path: marker}) when is_binary(marker) do
+    path = Path.dirname(marker)
+    %{env: Path.join(path, ".env"), local: Path.join(path, ".env.local")}
+  end
+
+  defp watch_files(ctx, project_files, checkout_files, workspace_files) do
     project = Map.values(project_files)
 
     repo =
@@ -301,7 +377,7 @@ defmodule Gitspace.Env do
           []
       end
 
-    (project ++ repo)
+    (project ++ repo ++ Map.values(workspace_files))
     |> Enum.reject(&is_nil/1)
     |> Enum.uniq()
     |> Enum.sort()
@@ -338,14 +414,66 @@ defmodule Gitspace.Env do
       "GITSPACE_MEMBER" => member_name,
       "GITSPACE_REPO" => repo && repo.slug,
       "GITSPACE_BRANCH" => ctx.checkout && ctx.checkout.branch,
-      "GITSPACE_PATH" => ctx.path,
-      "GITSPACE_IDENTITY" => repo && repo.remote_key
+      "GITSPACE_PATH" => abs_path(ctx.path),
+      "GITSPACE_PROJECT_PATH" => project_path(ctx.project),
+      "GITSPACE_WORKSPACE_PATH" => workspace_dir(ctx.workspace),
+      "GITSPACE_TOPIC_PATH" => workspace_dir(ctx.workspace),
+      "GITSPACE_IDENTITY" => repo && repo.remote_key,
+      "GITSPACE_BASE" => workspace_base(ctx.workspace),
+      "GITSPACE_ID" => workspace_id(ctx.workspace)
     }
     |> Enum.reject(fn {_key, value} -> is_nil(value) or value == "" end)
     |> Map.new(fn {key, value} -> {key, to_string(value)} end)
   end
 
-  defp interpolation_base do
+  defp workspace_base(%Workspace{marker_path: marker_path}) when is_binary(marker_path) do
+    case Marker.read(Path.dirname(marker_path)) do
+      {:ok, %{"members" => members}} ->
+        members
+        |> Enum.map(& &1["ref"])
+        |> Enum.reject(&is_nil/1)
+        |> Enum.uniq()
+        |> case do
+          [ref] -> ref
+          _ -> nil
+        end
+
+      _ ->
+        nil
+    end
+  end
+
+  defp workspace_base(_workspace), do: nil
+
+  defp workspace_id(%Workspace{name: name}) when is_binary(name) do
+    :crypto.hash(:sha256, name)
+    |> Base.encode16(case: :lower)
+    |> binary_part(0, 10)
+  end
+
+  defp workspace_id(_workspace), do: nil
+
+  @doc false
+  @spec process_env() :: %{String.t() => String.t()}
+  def process_env do
+    env = System.get_env()
+
+    case env["PATH"] do
+      nil ->
+        env
+
+      path ->
+        cleaned =
+          path
+          |> String.split(":")
+          |> Enum.reject(&String.contains?(&1, "/.burrito/"))
+          |> Enum.join(":")
+
+        Map.put(env, "PATH", cleaned)
+    end
+  end
+
+  defp interpolation_base(context \\ nil) do
     placeholders =
       Map.new(
         [
@@ -356,12 +484,22 @@ defmodule Gitspace.Env do
           "GITSPACE_REPO",
           "GITSPACE_BRANCH",
           "GITSPACE_PATH",
-          "GITSPACE_IDENTITY"
+          "GITSPACE_PROJECT_PATH",
+          "GITSPACE_WORKSPACE_PATH",
+          "GITSPACE_TOPIC_PATH",
+          "GITSPACE_IDENTITY",
+          "GITSPACE_BASE",
+          "GITSPACE_ID"
         ],
         fn key -> {key, "${#{key}}"} end
       )
 
-    Map.merge(System.get_env(), placeholders)
+    base = Map.merge(process_env(), placeholders)
+
+    case context do
+      %{} = context -> Map.merge(base, context)
+      _ -> base
+    end
   end
 
   defp load_layers(layers, base) do
@@ -439,11 +577,14 @@ defmodule Gitspace.Env do
         Map.has_key?(context, key) ->
           %{key: key, value: context[key], source: "gitspace"}
 
+        Map.has_key?(values, key) ->
+          %{key: key, value: Map.get(values, key, ""), source: Map.get(sources, key, "?")}
+
         Map.has_key?(process, key) ->
           %{key: key, value: process[key], source: "process"}
 
         true ->
-          %{key: key, value: Map.get(values, key, ""), source: Map.get(sources, key, "?")}
+          %{key: key, value: "", source: "?"}
       end
     end)
     |> Enum.sort_by(& &1.key)

@@ -2,10 +2,11 @@ defmodule Gitspace.Direnv do
   @moduledoc """
   Generates `.envrc` files that let direnv load a gitspace environment.
 
-  The generated file evaluates `gitspace env --shell`, so the resolved values
-  are never copied into the repository. A marker comment distinguishes
-  generated files from user-written `.envrc` files; only generated files are
-  overwritten without `--force`.
+  The generated file exports the `GITSPACE_*` context and loads each dotenv
+  layer with direnv's `dotenv_if_exists`, so values are resolved by direnv in
+  the shell rather than copied into the repository. A marker comment
+  distinguishes generated files from user-written `.envrc` files; only
+  generated files are overwritten without `--force`.
   """
 
   alias Gitspace.{Checkouts, Config, Env, Error, Projects, Targets, Workspaces}
@@ -26,40 +27,59 @@ defmodule Gitspace.Direnv do
     end
   end
 
-  @doc "An `.envrc` body watching the given files."
-  @spec body_for([Path.t()]) :: String.t()
-  def body_for(watch) do
-    lines =
-      Enum.map(watch, fn path ->
-        "watch_file #{shell_quote(path)}"
+  @doc "An `.envrc` body that injects the gitspace context and loads the dotenv layers."
+  @spec body_for(map(), Path.t() | nil) :: String.t()
+  def body_for(resolved, local \\ nil) do
+    exports =
+      resolved.context
+      |> Enum.sort_by(fn {key, _value} -> key end)
+      |> Enum.map_join("\n", fn {key, value} ->
+        "export #{key}=#{shell_quote(value)}"
       end)
 
-    Enum.join(
-      [
-        @marker,
-        "# Environment for this directory, resolved by gitspace.",
-        "eval \"$(gitspace env --shell)\""
-      ] ++ lines ++ [""],
-      "\n"
-    )
+    layers =
+      resolved.layers
+      |> Enum.map_join("\n", fn path ->
+        "dotenv_if_exists #{shell_quote(path)}"
+      end)
+
+    local_lines =
+      case local do
+        nil -> []
+        path -> ["source_env_if_exists #{shell_quote(path)}", "watch_file #{shell_quote(path)}"]
+      end
+
+    [
+      @marker,
+      "# Environment for this directory, loaded by direnv.",
+      exports,
+      layers
+    ]
+    |> Enum.reject(&(&1 == ""))
+    |> Kernel.++(local_lines)
+    |> Kernel.++([""])
+    |> Enum.join("\n")
   end
 
   @doc """
   Writes a topic-level `.envrc` for a workspace.
 
-  The file resolves the workspace itself, so it does not need member `.envrc`
-  files. A hand-written `.envrc` is left untouched.
+  The file exports the workspace `GITSPACE_*` context and lets direnv load the
+  project and workspace dotenv layers in that context. A hand-written `.envrc`
+  is left untouched.
   """
-  @spec ensure_topic(Path.t(), Path.t()) :: {:ok, Path.t()} | {:error, Error.t()}
-  def ensure_topic(project_path, workspace_path) do
+  @spec ensure_topic(Config.t(), String.t(), Path.t()) ::
+          {:ok, Path.t()} | {:error, Error.t()}
+  def ensure_topic(%Config{} = config, target, workspace_path) do
     path = Path.join(workspace_path, ".envrc")
 
     if File.exists?(path) and not generated?(path) do
       {:ok, path}
     else
-      watch = [Path.join(project_path, ".env"), Path.join(project_path, ".env.secrets")]
+      local = Path.join(workspace_path, ".envrc.local")
 
-      with :ok <- maybe_write(path, body_for(watch), []) do
+      with {:ok, resolved} <- Env.resolve(config, target, no_env: true),
+           :ok <- maybe_write(path, body_for(resolved, local), []) do
         {:ok, path}
       end
     end
@@ -120,12 +140,12 @@ defmodule Gitspace.Direnv do
 
   defp build(config, targets) do
     Enum.reduce_while(targets, {:ok, []}, fn target, {:ok, plans} ->
-      case Env.resolve(config, target) do
+      case Env.resolve(config, target, no_env: true) do
         {:ok, resolved} ->
           plan = %{
             target: target,
             path: Path.join(resolved.path, ".envrc"),
-            body: body_for(resolved.watch)
+            body: body_for(resolved, Path.join(resolved.path, ".envrc.local"))
           }
 
           {:cont, {:ok, [plan | plans]}}

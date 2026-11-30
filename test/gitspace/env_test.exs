@@ -67,18 +67,23 @@ defmodule Gitspace.EnvTest do
     assert values["GITSPACE_MEMBER"] == "a"
     assert values["GITSPACE_REPO"] == "a"
     assert values["GITSPACE_PATH"] == data.path
+    assert values["GITSPACE_PROJECT_PATH"] == Path.join(config.projects_root, "demo")
+    assert values["GITSPACE_WORKSPACE_PATH"] == Path.join([config.projects_root, "demo", "dev"])
+    assert values["GITSPACE_TOPIC_PATH"] == Path.join([config.projects_root, "demo", "dev"])
     assert sources["GITSPACE_MEMBER"] == "gitspace"
 
     assert data.path == Path.join([config.projects_root, "demo", "dev", "a"])
   end
 
-  test "process environment wins, and --no-env keeps GITSPACE_* only", %{config: config} do
+  test "file layers win over the process environment, and --no-env keeps GITSPACE_* only", %{
+    config: config
+  } do
     System.put_env("FOO", "process")
     on_exit(fn -> System.delete_env("FOO") end)
 
     assert {:ok, data} = Env.resolve(config, "demo@dev:a")
-    assert Map.new(data.entries, &{&1.key, &1.value})["FOO"] == "process"
-    assert Map.new(data.entries, &{&1.key, &1.source})["FOO"] == "process"
+    assert Map.new(data.entries, &{&1.key, &1.value})["FOO"] == "local"
+    assert Map.new(data.entries, &{&1.key, &1.source})["FOO"] == "repo .env.local"
 
     assert {:ok, bare} = Env.resolve(config, "demo@dev:a", no_env: true)
     keys = Enum.map(bare.entries, & &1.key)
@@ -88,6 +93,81 @@ defmodule Gitspace.EnvTest do
     refute "TOKEN" in keys
   end
 
+  test "process_env removes burrito runtime paths from PATH" do
+    previous = System.get_env("PATH")
+    System.put_env("PATH", "/usr/bin:/home/u/.local/share/.burrito/app_erts-1/bin:/bin")
+
+    on_exit(fn ->
+      if previous do
+        System.put_env("PATH", previous)
+      else
+        System.delete_env("PATH")
+      end
+    end)
+
+    assert Env.process_env()["PATH"] == "/usr/bin:/bin"
+  end
+
+  test "file entries resolve GITSPACE and shell variables when given context", %{
+    config: config,
+    project_path: project_path,
+    workspace_path: workspace_path
+  } do
+    File.write!(
+      Path.join(workspace_path, ".env"),
+      "PATHS=${GITSPACE_PROJECT_PATH}|${GITSPACE_TOPIC_PATH}\nWITH_PATH=${PATH}\n"
+    )
+
+    context = Env.context_vars(config, "demo@dev")
+
+    assert {:ok, entries} = Env.file_entries(Path.join(workspace_path, ".env"), context)
+    values = Map.new(entries, &{&1.key, &1.value})
+
+    assert values["PATHS"] == "#{project_path}|#{workspace_path}"
+    assert values["WITH_PATH"] == Env.process_env()["PATH"]
+
+    assert {:ok, raw} = Env.file_entries(Path.join(workspace_path, ".env"))
+
+    assert Map.new(raw, &{&1.key, &1.value})["PATHS"] ==
+             "${GITSPACE_PROJECT_PATH}|${GITSPACE_TOPIC_PATH}"
+  end
+
+  test "workspace env ls resolves the workspace context", %{
+    project_path: project_path,
+    workspace_path: workspace_path
+  } do
+    File.write!(
+      Path.join(workspace_path, ".env"),
+      "PATHS=${GITSPACE_PROJECT_PATH}|${GITSPACE_TOPIC_PATH}\n"
+    )
+
+    {output, 0} = cli(["workspace", "env", "ls", "demo@dev", "--json"])
+    entries = Jason.decode!(output)["data"]["entries"]
+
+    assert Enum.any?(
+             entries,
+             &(&1["key"] == "PATHS" and
+                 &1["value"] == "#{project_path}|#{workspace_path}")
+           )
+  end
+
+  test "file PATH wins over the process environment", %{
+    config: config,
+    workspace_path: workspace_path
+  } do
+    File.write!(
+      Path.join(workspace_path, ".env"),
+      "PATH=\"#{workspace_path}/bin:${PATH}\"\n"
+    )
+
+    assert {:ok, data} = Env.resolve(config, "demo@dev:a")
+    entry = Enum.find(data.entries, &(&1.key == "PATH"))
+
+    assert entry.source == "workspace .env"
+    assert String.starts_with?(entry.value, "#{workspace_path}/bin:")
+    assert String.ends_with?(entry.value, Env.process_env()["PATH"])
+  end
+
   test "project targets keep unresolved GITSPACE placeholders", %{config: config} do
     assert {:ok, data} = Env.resolve(config, "project:demo")
     values = Map.new(data.entries, &{&1.key, &1.value})
@@ -95,7 +175,42 @@ defmodule Gitspace.EnvTest do
     assert values["FOO"] == "secret"
     assert values["DB"] == "demo_${GITSPACE_TOPIC}"
     assert values["GITSPACE_PROJECT"] == "demo"
+    assert values["GITSPACE_PROJECT_PATH"] == Path.join(config.projects_root, "demo")
     refute Map.has_key?(values, "GITSPACE_TOPIC")
+    refute Map.has_key?(values, "GITSPACE_WORKSPACE_PATH")
+    refute Map.has_key?(values, "GITSPACE_TOPIC_PATH")
+  end
+
+  test "workspace env layer and context variables", %{
+    config: config,
+    project_path: project_path,
+    workspace_path: workspace_path,
+    checkout_path: checkout_path
+  } do
+    File.write!(Path.join(checkout_path, ".env"), "FOO=repo\nBAR=repo\nLAYER=repo\n")
+
+    File.write!(
+      Path.join(workspace_path, ".env"),
+      "LAYER=workspace\nWS_ONLY=yes\nPATHS=${GITSPACE_PROJECT_PATH}|${GITSPACE_TOPIC_PATH}\n"
+    )
+
+    File.write!(Path.join(workspace_path, ".env.local"), "WS_LOCAL=yes\n")
+
+    assert {:ok, data} = Env.resolve(config, "demo@dev:a")
+    values = Map.new(data.entries, &{&1.key, &1.value})
+
+    assert values["LAYER"] == "workspace"
+    assert values["WS_ONLY"] == "yes"
+    assert values["WS_LOCAL"] == "yes"
+    assert values["PATHS"] == "#{project_path}|#{workspace_path}"
+    assert values["GITSPACE_BASE"] == "main"
+    assert String.length(values["GITSPACE_ID"]) == 10
+    assert values["GITSPACE_PROJECT_PATH"] == project_path
+    assert values["GITSPACE_WORKSPACE_PATH"] == workspace_path
+    assert values["GITSPACE_TOPIC_PATH"] == workspace_path
+
+    assert Path.join(workspace_path, ".env") in data.watch
+    assert Path.join(workspace_path, ".env.local") in data.watch
   end
 
   test "file listing keeps GITSPACE placeholders", %{project_path: project_path} do
@@ -243,6 +358,77 @@ defmodule Gitspace.EnvTest do
     assert Jason.decode!(output)["error"]["code"] == "not_found"
 
     assert 5 == Gitspace.CLI.run(["workspace", "env", "edit", "demo@dev", "--local"])
+  end
+
+  test "editor context includes file layers and hides secrets", %{
+    config: config,
+    workspace_path: workspace_path
+  } do
+    File.write!(Path.join(workspace_path, ".env"), "WORKSPACE_ONLY=yes\n")
+    File.write!(Path.join(workspace_path, ".env.local"), "LOCAL_TOKEN=secret\n")
+
+    project_entries = Env.edit_context(config, "project:demo")
+    project_by_key = Map.new(project_entries, &{&1.key, &1})
+
+    assert project_by_key["DB"].source == "project .env"
+    assert project_by_key["FOO"].source == "project .env.secrets"
+    assert project_by_key["FOO"].value == "<hidden>"
+    refute Enum.any?(project_entries, &(&1.source == "process"))
+
+    assert Enum.any?(
+             project_entries,
+             &(&1.source == "gitspace" and &1.key == "GITSPACE_PROJECT_PATH")
+           )
+
+    workspace_entries = Env.edit_context(config, "demo@dev")
+    workspace_by_key = Map.new(workspace_entries, &{&1.key, &1})
+
+    assert workspace_by_key["WORKSPACE_ONLY"].source == "workspace .env"
+    assert workspace_by_key["WORKSPACE_ONLY"].value == "yes"
+    assert workspace_by_key["LOCAL_TOKEN"].source == "workspace .env.local"
+    assert workspace_by_key["LOCAL_TOKEN"].value == "<hidden>"
+    assert workspace_by_key["GITSPACE_TOPIC_PATH"].value == workspace_path
+  end
+
+  test "editor context block is marked and replaces an existing block" do
+    entries = [
+      %{key: "FOO", value: "project", source: "project .env"},
+      %{key: "TOKEN", value: "<hidden>", source: "project .env.secrets"},
+      %{key: "MULTI", value: "a\nb", source: "workspace .env"}
+    ]
+
+    block = Gitspace.CLI.EnvFile.context_block(entries)
+
+    assert block =~ "# >>> gitspace env context >>>"
+    assert block =~ "# [project .env] FOO=project"
+    assert block =~ "# [project .env.secrets] TOKEN=<hidden>"
+    assert block =~ "# [workspace .env] MULTI=a\\nb"
+    assert block =~ "# <<< gitspace env context <<<"
+
+    body = block <> "FOO=edited\n"
+    assert Gitspace.CLI.EnvFile.strip_context(body) == "FOO=edited\n"
+    assert Gitspace.CLI.EnvFile.strip_context("FOO=edited\n") == "FOO=edited\n"
+    assert block <> Gitspace.CLI.EnvFile.strip_context(body) == body
+    assert Gitspace.CLI.EnvFile.context_block([]) == nil
+  end
+
+  test "editor preparation replaces an existing context block" do
+    path = Path.join(Fixtures.tmp_dir!("env-file"), ".env")
+    File.write!(path, "FOO=old\n")
+    entries = [%{key: "BAR", value: "new", source: "workspace .env"}]
+
+    assert :ok = Gitspace.CLI.EnvFile.prepare_context(path, entries)
+    body = File.read!(path)
+
+    assert body =~ "# [workspace .env] BAR=new"
+    assert body =~ "FOO=old"
+    assert body =~ "# >>> gitspace env context >>>"
+
+    assert :ok = Gitspace.CLI.EnvFile.prepare_context(path, entries)
+    assert File.read!(path) == body
+
+    assert :ok = Gitspace.CLI.EnvFile.prepare_context(path, [])
+    assert File.read!(path) == "FOO=old\n"
   end
 
   test "ls and workspace ls can print paths", %{config: config} do

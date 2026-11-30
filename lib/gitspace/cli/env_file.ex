@@ -4,14 +4,48 @@ defmodule Gitspace.CLI.EnvFile do
   alias Gitspace.{Env, Error}
   alias Gitspace.CLI.{Output, Terminal}
 
+  @context_start "# >>> gitspace env context >>>"
+  @context_end "# <<< gitspace env context <<<"
+
   @spec edit(Path.t(), keyword()) :: {:ok, [map()]} | {:error, Error.t()}
   def edit(path, opts \\ []) do
     with :ok <- ensure_tty(path),
          :ok <- ensure_file(path, opts[:mode]),
+         :ok <- prepare_context(path, opts[:context]),
          {:ok, status} <- run_editor(path),
          :ok <- editor_status(status),
-         {:ok, entries} <- Env.file_entries(path) do
+         {:ok, entries} <- Env.file_entries(path, opts[:context_vars]) do
       {:ok, entries}
+    end
+  end
+
+  @doc false
+  def context_block(entries) when is_list(entries) and entries != [] do
+    lines =
+      entries
+      |> Enum.sort_by(&{&1.source, &1.key})
+      |> Enum.map_join("\n", fn entry ->
+        "# [#{entry.source}] #{entry.key}=#{comment_value(entry.value)}"
+      end)
+
+    @context_start <> "\n" <> lines <> "\n" <> @context_end <> "\n"
+  end
+
+  def context_block(_entries), do: nil
+
+  @doc false
+  def strip_context(body) when is_binary(body) do
+    lines = String.split(body, "\n", trim: false)
+
+    with start when is_integer(start) <- Enum.find_index(lines, &(&1 == @context_start)),
+         tail = Enum.drop(lines, start + 1),
+         offset when is_integer(offset) <- Enum.find_index(tail, &(&1 == @context_end)) do
+      end_index = start + 1 + offset
+      {before, _rest} = Enum.split(lines, start)
+      {_through_end, after_end} = Enum.split(lines, end_index + 1)
+      Enum.join(before ++ after_end, "\n")
+    else
+      _ -> body
     end
   end
 
@@ -34,6 +68,39 @@ defmodule Gitspace.CLI.EnvFile do
   end
 
   def render_path(%{path: path}), do: IO.puts(path)
+
+  @doc false
+  def prepare_context(path, entries) do
+    case context_block(entries) do
+      nil ->
+        strip_context_file(path)
+
+      block ->
+        with {:ok, original} <- File.read(path),
+             :ok <- File.write(path, block <> strip_context(original)) do
+          :ok
+        end
+    end
+  end
+
+  defp strip_context_file(path) do
+    case File.read(path) do
+      {:ok, body} ->
+        stripped = strip_context(body)
+        if stripped == body, do: :ok, else: File.write(path, stripped)
+
+      {:error, _} ->
+        :ok
+    end
+  end
+
+  defp comment_value(value) do
+    value
+    |> to_string()
+    |> String.replace("\r\n", "\\n")
+    |> String.replace("\n", "\\n")
+    |> String.replace("\r", "\\r")
+  end
 
   defp ensure_tty(path) do
     if Output.tty?() do

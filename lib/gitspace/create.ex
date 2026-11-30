@@ -2046,8 +2046,8 @@ defmodule Gitspace.Create do
 
   defp attach_direnv(result, %Config{direnv: false}, _work_dir, _opts), do: result
 
-  defp attach_direnv(result, %Config{direnv: true}, work_dir, opts) do
-    case Direnv.ensure_topic(opts[:project_path], work_dir) do
+  defp attach_direnv(result, %Config{direnv: true} = config, work_dir, _opts) do
+    case Direnv.ensure_topic(config, result.workspace, work_dir) do
       {:ok, path} -> %{result | direnv: path}
       {:error, error} -> %{result | direnv_error: error.message}
     end

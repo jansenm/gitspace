@@ -75,7 +75,7 @@ defmodule Gitspace.CLI.ShellCommand do
 
   defp child_env(entries) do
     overrides = Map.new(entries, fn entry -> {entry.key, entry.value} end)
-    Map.merge(System.get_env(), overrides)
+    Map.merge(Env.process_env(), overrides)
   end
 
   defp reject_json(%{json: true}) do

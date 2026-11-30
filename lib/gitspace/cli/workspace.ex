@@ -408,7 +408,10 @@ defmodule Gitspace.CLI.Workspace do
            env_workspace(rest, config, "gitspace workspace env edit [<workspace>] [--local]"),
          {:ok, paths} <- Env.workspace_paths(workspace),
          {kind, path, mode} = env_file(paths, opts),
-         {:ok, entries} <- EnvFile.edit(path, mode: mode) do
+         context = Env.edit_context(config, workspace.name),
+         context_vars = Env.context_vars(config, workspace.name),
+         {:ok, entries} <-
+           EnvFile.edit(path, mode: mode, context: context, context_vars: context_vars) do
       {:ok, %{kind: kind, path: path, values: true, entries: entries}, &EnvFile.render_file/1}
     end
   end
@@ -421,7 +424,8 @@ defmodule Gitspace.CLI.Workspace do
            env_workspace(rest, config, "gitspace workspace env ls [<workspace>] [--local]"),
          {:ok, paths} <- Env.workspace_paths(workspace),
          {kind, path, _mode} = env_file(paths, opts),
-         {:ok, entries} <- Env.file_entries(path) do
+         context_vars = Env.context_vars(config, workspace.name),
+         {:ok, entries} <- Env.file_entries(path, context_vars) do
       {:ok, %{kind: kind, path: path, values: true, entries: entries}, &EnvFile.render_file/1}
     end
   end
@@ -683,9 +687,12 @@ defmodule Gitspace.CLI.Workspace do
     ENVIRONMENT
       Workspace env lives in <workspace>/.env; --local selects
       <workspace>/.env.local (mode 600). `edit` opens $VISUAL/$EDITOR,
-      falling back to vi, and requires a terminal. `ls` shows keys and values;
-      `path` prints the file path for scripts. Without <workspace>, the
-      workspace containing the current directory is used.
+      falling back to vi, and requires a terminal. `ls` shows keys and values
+      resolved in the current workspace context; `path` prints the file path
+      for scripts. Without <workspace>, the workspace containing the current
+      directory is used. Before editing, a generated context block with the
+      current file-layer and GITSPACE_* values is prepended; secret values are
+      hidden and the next edit replaces the block.
 
     TARGET
       `vemags@4711` names project and topic; `4711` is a topic whose project is

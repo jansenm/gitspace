@@ -109,7 +109,14 @@ defmodule Gitspace.CLI.Project do
          {:ok, project} <- project_arg(rest, config, "gitspace project #{kind} edit [<project>]"),
          {:ok, paths} <- Env.project_paths(config, project.name),
          path = file_path(paths, kind),
-         {:ok, entries} <- EnvFile.edit(path, mode: file_mode(kind)) do
+         context = edit_context(config, project, kind),
+         context_vars = edit_context_vars(config, project, kind),
+         {:ok, entries} <-
+           EnvFile.edit(path,
+             mode: file_mode(kind),
+             context: context,
+             context_vars: context_vars
+           ) do
       {:ok, %{kind: kind, path: path, values: kind == :env, entries: entries},
        &EnvFile.render_file/1}
     end
@@ -122,7 +129,8 @@ defmodule Gitspace.CLI.Project do
          {:ok, project} <- project_arg(rest, config, "gitspace project #{kind} ls [<project>]"),
          {:ok, paths} <- Env.project_paths(config, project.name),
          path = file_path(paths, kind),
-         {:ok, entries} <- Env.file_entries(path) do
+         context_vars = Env.context_vars(config, "project:#{project.name}"),
+         {:ok, entries} <- Env.file_entries(path, context_vars) do
       show_values = kind == :env or !!opts[:values]
       entries = if show_values, do: entries, else: Enum.map(entries, &%{key: &1.key})
 
@@ -146,6 +154,16 @@ defmodule Gitspace.CLI.Project do
 
   defp file_mode(:secret), do: 0o600
   defp file_mode(:env), do: nil
+
+  defp edit_context(_config, _project, :secret), do: []
+
+  defp edit_context(config, project, :env),
+    do: Env.edit_context(config, "project:#{project.name}")
+
+  defp edit_context_vars(_config, _project, :secret), do: nil
+
+  defp edit_context_vars(config, project, :env),
+    do: Env.context_vars(config, "project:#{project.name}")
 
   defp edit(_global, args) do
     with {:ok, opts, rest} <- Helpers.parse(args, edit_strict()),
@@ -395,10 +413,12 @@ defmodule Gitspace.CLI.Project do
     ENVIRONMENT
       Project env lives in <project.path>/.env; project secrets live in
       <project.path>/.env.secrets (mode 600). `edit` opens $VISUAL/$EDITOR,
-      falling back to vi, and requires a terminal. `ls` shows values for env;
-      secrets show keys only unless --values is given. `path` prints the file
-      path for scripts. Without <name>, the project containing the current
-      directory is used.
+      falling back to vi, and requires a terminal. `ls` shows values for env,
+      resolved in the project context; secrets show keys only unless --values
+      is given. `path` prints the file path for scripts. Without <name>, the
+      project containing the current directory is used. Before editing, a generated context block with the
+      current file-layer and GITSPACE_* values is prepended; secret values are
+      hidden and the next edit replaces the block.
 
     PATHS
       By default a project lives at projects.root/<name>. --at names the

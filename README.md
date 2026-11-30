@@ -312,9 +312,12 @@ Project and repo environment is plain dotenv. It is loaded explicitly by `env`,
 <checkout.path>/.env.local       repo-local secrets, gitignored
 ```
 
-Layer order, lowest to highest: project `.env`, repo `.env`, project
-`.env.secrets`, repo `.env.local`, process environment, `GITSPACE_*`. Secrets
-override same-named non-secrets; the process environment wins over files.
+Layer order, lowest to highest: process environment, project `.env`, repo `.env`,
+workspace `.env`, project `.env.secrets`, repo `.env.local`, workspace `.env.local`,
+`GITSPACE_*`. Secrets override same-named non-secrets, files override the process
+environment, and `GITSPACE_*` always win. Burrito's internal runtime directories are
+removed from the exported `PATH`, so a packaged `gitspace` does not leak its extracted
+ERTS into the shell.
 
 ```sh
 gitspace project env edit               # current project; $VISUAL/$EDITOR, needs a TTY
@@ -342,7 +345,15 @@ gitspace shell demo@4711:api -c "mix test"
 containing the current directory, whether that is the project root, a workspace or a checkout.
 `workspace env` works the same for a workspace: without a name it uses the workspace containing
 the current directory. `--local` selects `<workspace>/.env.local`, which is created with mode
-600.
+600. `workspace env ls` resolves `${GITSPACE_*}` and shell variables in the workspace context;
+`project env ls` does the same for the project context. Bundle export keeps the placeholders.
+
+Both `project env edit` and `workspace env edit` prepend a generated
+`# >>> gitspace env context >>>` block with the currently resolved file-layer and
+`GITSPACE_*` values. Secret values are shown as `<hidden>`; the process environment is not
+included. The block is only comments and stays in the file; the next edit replaces it, so
+copying an env file with a block from another project is safe. GUI editors that return
+immediately are fine because there is nothing to remove.
 
 `env` and `shell` use the same resolver; no shell is needed to inspect the
 resolved values. `${VAR}` interpolation uses the process environment and the
@@ -351,7 +362,17 @@ through `script(1)` so job control works; `-c` runs directly and returns the
 command's exit status.
 
 `GITSPACE_*` values set for children: `PROJECT`, `TOPIC`, `WORKSPACE`, `MEMBER`,
-`REPO`, `BRANCH`, `PATH`, `IDENTITY`.
+`REPO`, `BRANCH`, `PATH`, `PROJECT_PATH`, `WORKSPACE_PATH`, `TOPIC_PATH`,
+`IDENTITY`, `BASE`, `ID`.
+
+`GITSPACE_PROJECT_PATH`, `GITSPACE_WORKSPACE_PATH` and `GITSPACE_TOPIC_PATH` are
+absolute paths. The workspace path and the topic path are the same directory:
+`<project.path>/<topic>`. `GITSPACE_PATH` is the path of the resolved target
+(a checkout, a workspace or a project).
+
+`GITSPACE_BASE` is the ref the workspace was created from, not the feature
+branch name. `GITSPACE_ID` is a stable short workspace id. Both are generic
+context; gitspace does not interpret them.
 
 `config export` includes project `.env` values and secret **keys only**; import
 writes `.env` and `.env.secrets.example` for new projects. Repo files are never
@@ -413,10 +434,10 @@ gitspace workspace ls --paths --label review | fzf
 
 ## direnv
 
-`gitspace direnv` turns the resolver into an `.envrc` for direnv. The generated
-file evaluates `gitspace env --shell`, so values stay in the dotenv files and
-secrets keep their existing permissions. It also watches the project and repo
-files that feed the environment.
+`gitspace direnv` writes an `.envrc` for direnv. The generated file exports the
+`GITSPACE_*` context and then lets direnv load each dotenv layer with
+`dotenv_if_exists` in that context, so `${GITSPACE_*}` and `${PATH}` resolve in the
+shell. Values stay in the dotenv files and secrets keep their existing permissions.
 
 ```sh
 gitspace direnv demo@4711:api                  # print the .envrc
@@ -435,8 +456,9 @@ that checkout's repository layers. Gitspace does not add `.envrc` to
 Set `direnv.enabled = true` in the config, or run
 `gitspace config set direnv.enabled true`, to write a topic-level `.envrc`
 automatically when `checkout` or `workspace new` creates a workspace. The
-generated file resolves the workspace itself and watches the project `.env` and
-`.env.secrets`; repo-specific `.env` files still need `--members`.
+generated file exports the workspace context, loads the project and workspace
+dotenv layers, and sources `<workspace>/.envrc.local` when present. Repo-specific
+`.env` files still need `--members`.
 
 ## Changing remote URLs
 

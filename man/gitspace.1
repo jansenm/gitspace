@@ -133,6 +133,10 @@ lists keys and sources without values.
 shows resolved values;
 .B \-\-shell
 prints export lines for evaluation. No shell is needed to inspect values.
+Dotenv files override the process environment;
+.B GITSPACE_*
+always win. Burrito runtime directories are removed from the exported
+.BR PATH .
 .TP
 .B gitspace shell [TARGET] [\-c COMMAND] [\-\-shell PATH] [\-\-no\-env]
 Open an interactive shell in the target with its environment, or run
@@ -152,8 +156,11 @@ so job control works.
 .B gitspace direnv [TARGET]
 Print an
 .I .envrc
-that evaluates
-.BR "gitspace env \-\-shell" .
+that exports the
+.B GITSPACE_*
+context and loads the dotenv layers with
+.B dotenv_if_exists
+so direnv resolves them in the shell.
 The file also watches the project and repository dotenv files.
 .TP
 .B gitspace direnv [TARGET] \-\-write [\-\-force] [\-\-dry\-run]
@@ -268,12 +275,29 @@ opens
 instead; it is created with mode 600. Fails without a terminal.
 .TP
 .B gitspace workspace env ls [WORKSPACE] [\-\-local]
-List keys and values from the workspace env file.
+List keys and values from the workspace env file, resolved in the workspace
+context.
 .TP
 .B gitspace workspace env path [WORKSPACE] [\-\-local]
 Print the workspace env file path.
 .PP
 Without WORKSPACE, the workspace containing the current directory is used.
+.PP
+Both
+.B project env edit
+and
+.B workspace env edit
+prepend a generated context block with the current file-layer and
+.B GITSPACE_*
+values. The
+block starts with
+.B "# >>> gitspace env context >>>"
+and ends with
+.BR "# <<< gitspace env context <<<" .
+Secret values are shown as
+.BR <hidden> .
+The block is only comments and stays in the file; the next edit replaces it.
+GUI editors that return immediately are therefore fine.
 .TP
 .B gitspace workspace ls
 List workspaces.
@@ -382,10 +406,15 @@ in
 .BR $EDITOR
 or
 .BR vi .
-Fails without a terminal.
+Fails without a terminal. A generated context block with the current
+file-layer and
+.B GITSPACE_*
+values is prepended; secret values are hidden and the next edit replaces the
+block.
 .TP
 .B gitspace project env ls [<project>]
-List keys and values from the project env file.
+List keys and values from the project env file, resolved in the project
+context.
 .TP
 .B gitspace project env path [<project>]
 Print the project env file path.
@@ -624,11 +653,18 @@ commands also set
 .BR GITSPACE_MEMBER ,
 .BR GITSPACE_REPO ,
 .BR GITSPACE_BRANCH ,
-.B GITSPACE_PATH
+.BR GITSPACE_PATH ,
+.BR GITSPACE_PROJECT_PATH ,
+.BR GITSPACE_WORKSPACE_PATH ,
+.BR GITSPACE_TOPIC_PATH ,
+.BR GITSPACE_IDENTITY ,
+.B GITSPACE_BASE
 and
-.B GITSPACE_IDENTITY
-for the child process. These names are reserved; dotenv files must not assign
-them.
+.B GITSPACE_ID
+for the child process. The project, workspace and topic paths are absolute;
+the workspace and topic paths name the same
+.IR <project.path>/<topic>
+directory. These names are reserved; dotenv files must not assign them.
 .SH SHELL INTEGRATION
 The path listings are designed to be composed with
 .BR fzf .
