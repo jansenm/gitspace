@@ -357,7 +357,12 @@ defmodule Gitspace.EnvTest do
     assert {output, 3} = File.cd!(outside, fn -> cli(["workspace", "env", "path", "--json"]) end)
     assert Jason.decode!(output)["error"]["code"] == "not_found"
 
-    assert 5 == Gitspace.CLI.run(["workspace", "env", "edit", "demo@dev", "--local"])
+    {5, error} =
+      ExUnit.CaptureIO.with_io(:stderr, fn ->
+        Gitspace.CLI.run(["workspace", "env", "edit", "demo@dev", "--local"])
+      end)
+
+    assert error =~ "cannot open an editor without a terminal"
   end
 
   test "editor context includes file layers and hides secrets", %{
