@@ -26,7 +26,7 @@ defmodule Gitspace.Tasks do
   @task_dir ".gitspace/tasks"
   @toml_file ".gitspace/tasks.toml"
   @trust_path ".gitspace/tasks"
-  @name ~r/^[A-Za-z0-9._-]+$/
+  @name ~r/^[A-Za-z0-9_-]+$/
 
   defstruct [
     :name,
@@ -176,64 +176,189 @@ defmodule Gitspace.Tasks do
 
   The caller renders the summary and decides the exit code. Execution stops at
   the first failure unless `keep_going: true`; tasks that depend on a failed
-  task are skipped.
+  task are skipped. With `jobs > 1`, independent tasks of one dependency level
+  run concurrently.
   """
   @spec run(Config.t(), plan(), keyword()) :: map()
   def run(%Config{} = config, plan, opts \\ []) do
+    jobs = max(opts[:jobs] || 1, 1)
     args = opts[:args] || []
     keep_going = !!opts[:keep_going]
+    print = Keyword.get(opts, :print, true)
+    capture? = opts[:output] == :capture or jobs > 1
 
     result =
-      Enum.reduce_while(
-        plan.order,
-        %{
-          ran: [],
-          failed: [],
-          skipped: Enum.reverse(plan.skipped),
-          failed_keys: MapSet.new()
-        },
-        fn key, acc ->
-          task = Map.fetch!(plan.nodes, key)
-
-          cond do
-            failed_dependency?(plan, key, acc.failed_keys) ->
-              failure = %{task: task, reason: "dependency failed"}
-
-              acc = %{
-                acc
-                | failed: [failure | acc.failed],
-                  failed_keys: MapSet.put(acc.failed_keys, key)
-              }
-
-              if keep_going, do: {:cont, acc}, else: {:halt, acc}
-
-            true ->
-              task_args = if key in plan.roots, do: args, else: []
-
-              case execute(config, plan.workspace, task, task_args) do
-                :ok ->
-                  {:cont, %{acc | ran: [task | acc.ran]}}
-
-                {:failure, reason} ->
-                  failure = %{task: task, reason: reason}
-
-                  acc = %{
-                    acc
-                    | failed: [failure | acc.failed],
-                      failed_keys: MapSet.put(acc.failed_keys, key)
-                  }
-
-                  if keep_going, do: {:cont, acc}, else: {:halt, acc}
-              end
-          end
-        end
-      )
+      if jobs > 1 do
+        run_parallel(config, plan, args, jobs, keep_going, print)
+      else
+        run_sequential(config, plan, args, keep_going, print, capture?)
+      end
 
     %{
       ran: Enum.reverse(result.ran),
       failed: Enum.reverse(result.failed),
       skipped: Enum.reverse(result.skipped)
     }
+  end
+
+  defp run_sequential(config, plan, args, keep_going, print, capture?) do
+    mode = if capture?, do: :capture, else: :stream
+
+    Enum.reduce_while(
+      plan.order,
+      initial_state(plan),
+      fn key, acc ->
+        task = Map.fetch!(plan.nodes, key)
+
+        cond do
+          failed_dependency?(plan, key, acc.failed_keys) ->
+            acc = add_failed(acc, task, "dependency failed", nil)
+            if keep_going, do: {:cont, acc}, else: {:halt, acc}
+
+          true ->
+            if print and mode == :stream, do: IO.puts("== #{task.member}:#{task.name}")
+            task_args = if key in plan.roots, do: args, else: []
+
+            case execute(config, plan.workspace, task, task_args, mode) do
+              {:ok, output} ->
+                if print and mode == :capture, do: print_output(task, output)
+                {:cont, add_ran(acc, task, output)}
+
+              {:failure, reason, output} ->
+                if print and mode == :capture, do: print_output(task, output)
+                acc = add_failed(acc, task, reason, output)
+
+                if keep_going, do: {:cont, acc}, else: {:halt, acc}
+            end
+        end
+      end
+    )
+  end
+
+  defp run_parallel(config, plan, args, jobs, keep_going, print) do
+    plan
+    |> levels()
+    |> Enum.reduce_while(initial_state(plan), fn keys, acc ->
+      {blocked, runnable} =
+        Enum.split_with(keys, &failed_dependency?(plan, &1, acc.failed_keys))
+
+      acc =
+        Enum.reduce(blocked, acc, fn key, acc ->
+          add_failed(acc, Map.fetch!(plan.nodes, key), "dependency failed", nil)
+        end)
+
+      {acc, failed?} = run_level(config, plan, runnable, args, jobs, print, acc)
+
+      if failed? and not keep_going do
+        {:halt, acc}
+      else
+        {:cont, acc}
+      end
+    end)
+  end
+
+  defp run_level(config, plan, keys, args, jobs, print, acc) do
+    results =
+      keys
+      |> Task.async_stream(
+        fn key ->
+          task = Map.fetch!(plan.nodes, key)
+          task_args = if key in plan.roots, do: args, else: []
+
+          try do
+            {key, execute(config, plan.workspace, task, task_args, :capture)}
+          rescue
+            error -> {key, {:failure, Exception.message(error), nil}}
+          catch
+            kind, reason -> {key, {:failure, "#{kind}: #{inspect(reason)}", nil}}
+          end
+        end,
+        max_concurrency: jobs,
+        ordered: true,
+        timeout: :infinity
+      )
+      |> Enum.map(fn
+        {:ok, result} -> result
+        {:exit, reason} -> {:exit, reason}
+      end)
+
+    Enum.reduce(results, {acc, false}, fn
+      {key, {:ok, output}}, {acc, failed?} ->
+        task = Map.fetch!(plan.nodes, key)
+        if print, do: print_output(task, output)
+        {add_ran(acc, task, output), failed?}
+
+      {key, {:failure, reason, output}}, {acc, _failed?} ->
+        task = Map.fetch!(plan.nodes, key)
+        if print, do: print_output(task, output)
+        {add_failed(acc, task, reason, output), true}
+
+      {:exit, reason}, {acc, _failed?} ->
+        failure = %{
+          member: "-",
+          task: "-",
+          reason: "task process exited: #{inspect(reason)}",
+          output: nil
+        }
+
+        {%{acc | failed: [failure | acc.failed]}, true}
+    end)
+  end
+
+  defp levels(plan) do
+    levels =
+      Enum.reduce(plan.order, %{}, fn key, levels ->
+        deps = Map.get(plan.deps, key, [])
+        level = 1 + Enum.max(Enum.map(deps, &Map.get(levels, &1, 0)), fn -> 0 end)
+        Map.put(levels, key, level)
+      end)
+
+    plan.order
+    |> Enum.group_by(&Map.fetch!(levels, &1))
+    |> Enum.sort_by(&elem(&1, 0))
+    |> Enum.map(&elem(&1, 1))
+  end
+
+  defp initial_state(plan) do
+    %{ran: [], failed: [], skipped: Enum.reverse(plan.skipped), failed_keys: MapSet.new()}
+  end
+
+  defp add_ran(acc, task, output) do
+    entry = %{
+      member: task.member,
+      task: task.name,
+      source: Atom.to_string(task.source),
+      path: task.path,
+      output: output
+    }
+
+    %{acc | ran: [entry | acc.ran]}
+  end
+
+  defp add_failed(acc, task, reason, output) do
+    entry = %{
+      member: task.member,
+      task: task.name,
+      source: Atom.to_string(task.source),
+      path: task.path,
+      reason: reason,
+      output: output
+    }
+
+    %{
+      acc
+      | failed: [entry | acc.failed],
+        failed_keys: MapSet.put(acc.failed_keys, {task.member, task.name})
+    }
+  end
+
+  defp print_output(task, output) do
+    IO.puts("== #{task.member}:#{task.name}")
+
+    if is_binary(output) and output != "" do
+      IO.write(output)
+      unless String.ends_with?(output, "\n"), do: IO.write("\n")
+    end
   end
 
   defp discover_member(%Config{} = config, member) do
@@ -354,7 +479,7 @@ defmodule Gitspace.Tasks do
     else
       {:error,
        Error.new(:invalid_config, "invalid task name #{inspect(name)} in #{path}",
-         hint: "use letters, digits, dots, underscores and dashes"
+         hint: "use letters, digits, underscores and dashes"
        )}
     end
   end
@@ -424,7 +549,7 @@ defmodule Gitspace.Tasks do
               {:halt,
                {:error,
                 Error.new(:invalid_config, "invalid task script name: #{path}",
-                  hint: "use letters, digits, dots, underscores and dashes"
+                  hint: "use letters, digits, underscores and dashes"
                 )}}
 
             true ->
@@ -746,35 +871,43 @@ defmodule Gitspace.Tasks do
     |> Enum.any?(&MapSet.member?(failed_keys, &1))
   end
 
-  defp execute(config, workspace, task, args) do
+  defp execute(config, workspace, task, args, mode) do
     cond do
       task.script && not task.executable ->
-        {:failure, "script is not executable (chmod +x #{task.script})"}
+        {:failure, "script is not executable (chmod +x #{task.script})", nil}
 
       not task.trusted ->
         {:failure,
-         "task is not trusted; review it and run `gitspace tasks allow #{workspace.name}`"}
+         "task is not trusted; review it and run `gitspace tasks allow #{workspace.name}`", nil}
 
       true ->
         case Scripts.env(config, "#{workspace.name}:#{task.member}", extra_env(task)) do
           {:ok, env} ->
-            IO.puts("== #{task.member}:#{task.name}")
-
             result =
               if task.script do
-                Scripts.run_script(task.script, args, cd: task.checkout, env: env)
+                Scripts.run_script(task.script, args,
+                  cd: task.checkout,
+                  env: env,
+                  output: mode
+                )
               else
-                Scripts.run_command(task.command, args, cd: task.checkout, env: env)
+                Scripts.run_command(task.command, args,
+                  cd: task.checkout,
+                  env: env,
+                  output: mode
+                )
               end
 
             case result do
-              {:ok, 0} -> :ok
-              {:ok, status} -> {:failure, "exited with status #{status}"}
-              {:error, error} -> {:failure, error.message}
+              {:ok, 0} -> {:ok, nil}
+              {:ok, 0, output} -> {:ok, output}
+              {:ok, status} -> {:failure, "exited with status #{status}", nil}
+              {:ok, status, output} -> {:failure, "exited with status #{status}", output}
+              {:error, error} -> {:failure, error.message, nil}
             end
 
           {:error, error} ->
-            {:failure, error.message}
+            {:failure, error.message, nil}
         end
     end
   end

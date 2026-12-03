@@ -168,11 +168,13 @@ chooses the shell executable. Interactive shells run through
 .BR script (1)
 so job control works.
 .TP
-.B gitspace exec [TARGET] [\-\-only M] [\-\-exclude M] [\-\-keep-going] [\-\-dry-run] \-\- COMMAND
+.B gitspace exec [TARGET] [\-\-only M] [\-\-exclude M] [\-\-jobs N] [\-\-keep-going] [\-\-dry-run] [\-\-json] \-\- COMMAND
 Run
 .I COMMAND
 in every member checkout of the target's workspace. The command is explicit
 user input and needs no task trust.
+.B \-\-jobs
+runs members concurrently and captures each member's output.
 .TP
 .B gitspace run TASK [TARGET]
 Run a repository-defined task in every member that defines it. Repository tasks
@@ -185,6 +187,10 @@ is optional and
 is required. A bare repository name means the same task name;
 .I repo:task
 names a different task.
+.B \-\-jobs
+runs independent tasks of one dependency level concurrently.
+.B \-\-json
+returns structured results with each task's captured output.
 .TP
 .B gitspace direnv [TARGET]
 Print an
@@ -694,6 +700,13 @@ policy does not run hooks automatically on feature or pull-request branches.
 .TP
 .B gitspace tasks ls [TARGET]
 List tasks discovered in the target's member checkouts.
+.TP
+.B gitspace tasks init [TARGET] [\-\-force] [\-\-dry-run]
+Suggest a starter
+.I tasks.toml
+from package.json, pom.xml, build.gradle, mix.exs, Cargo.toml, go.mod or a
+Makefile. It never runs anything. Review the file, then trust it with
+.BR "gitspace tasks allow" .
 .TP
 .B gitspace tasks allow [TARGET]
 Trust the current content hash of every task definition in the target. Review

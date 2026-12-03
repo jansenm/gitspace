@@ -55,6 +55,23 @@ defmodule Gitspace.CLI.TasksTest do
     refute output =~ b
   end
 
+  test "exec --jobs runs in parallel and --json captures output", %{workspace: workspace} do
+    a = member_path(workspace, "a")
+    b = member_path(workspace, "b")
+
+    {output, 0} = cli(["exec", "vemags@dev", "--jobs", "2", "--", "pwd"])
+    assert output =~ a
+    assert output =~ b
+
+    {json, 0} = cli(["exec", "vemags@dev", "--jobs", "2", "--json", "--", "pwd"])
+    data = Jason.decode!(json)["data"]
+
+    assert data["workspace"] == "vemags@dev"
+    assert Enum.sort(Enum.map(data["results"], & &1["member"])) == ["a", "b"]
+    assert Enum.any?(data["results"], &String.contains?(&1["output"], a))
+    assert Enum.any?(data["results"], &String.contains?(&1["output"], b))
+  end
+
   test "run executes scripts and tasks.toml per member", %{workspace: workspace} do
     script(workspace, "a", "build", "#!/bin/sh\necho script-$GITSPACE_MEMBER\n")
 
@@ -99,6 +116,32 @@ defmodule Gitspace.CLI.TasksTest do
     assert output =~ "skip a:build -> missing"
   end
 
+  test "run --jobs keeps dependency levels and --json captures results", %{
+    workspace: workspace
+  } do
+    order = Path.join(Path.dirname(workspace.marker_path), "order")
+
+    script(workspace, "a", "build", "#!/bin/sh\necho a >> \"$GITSPACE_WORKSPACE_PATH/order\"\n")
+    script(workspace, "b", "build", "#!/bin/sh\necho b >> \"$GITSPACE_WORKSPACE_PATH/order\"\n")
+
+    toml(workspace, "a", """
+    [tasks.build]
+    wants = ["b"]
+    """)
+
+    {_, 0} = cli(["tasks", "allow", "vemags@dev", "--yes"])
+    {_output, 0} = cli(["run", "build", "vemags@dev", "--jobs", "2"])
+    assert File.read!(order) == "b\na\n"
+
+    File.rm!(order)
+    {json, 0} = cli(["run", "build", "vemags@dev", "--jobs", "2", "--json"])
+    data = Jason.decode!(json)["data"]
+
+    assert Enum.sort(Enum.map(data["ran"], & &1["member"])) == ["a", "b"]
+    assert Enum.all?(data["ran"], &(&1["task"] == "build"))
+    assert Enum.all?(data["ran"], &is_binary(&1["output"]))
+  end
+
   test "missing required dependencies are rejected", %{config: config, workspace: workspace} do
     script(workspace, "a", "build", "#!/bin/sh\ntrue\n")
 
@@ -121,6 +164,23 @@ defmodule Gitspace.CLI.TasksTest do
     assert {:error, error} = Tasks.plan(config, "vemags@dev", "build")
     assert error.code == :conflict
     assert error.message =~ "cycle"
+  end
+
+  test "tasks init suggests a starter tasks.toml", %{workspace: workspace} do
+    root = member_path(workspace, "a")
+    File.write!(Path.join(root, "pom.xml"), "<project/>\n")
+    path = Path.join(root, ".gitspace/tasks.toml")
+
+    {dry, 0} = cli(["tasks", "init", "vemags@dev:a", "--dry-run"])
+    assert dry =~ "would write"
+    assert dry =~ "mvn install"
+    refute File.exists?(path)
+
+    {written, 0} = cli(["tasks", "init", "vemags@dev:a"])
+    assert written =~ "wrote"
+    assert File.read!(path) =~ "mvn install"
+
+    {_output, 4} = cli(["tasks", "init", "vemags@dev:a"])
   end
 
   test "run --dry-run prints the plan without executing", %{workspace: workspace} do

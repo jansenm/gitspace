@@ -149,9 +149,15 @@ defmodule Gitspace.CLI.Spec do
       summary: "run a command in every workspace member",
       usage: [
         "gitspace exec [target] -- <command>",
-        "gitspace exec [target] [--only M] [--exclude M] [--keep-going] [--dry-run] -- <command>"
+        "gitspace exec [target] [--only M] [--exclude M] [--jobs N] [--keep-going] [--dry-run] [--json] -- <command>"
       ],
-      flags: [only: :string, exclude: :string, keep_going: :boolean, dry_run: :boolean],
+      flags: [
+        only: :string,
+        exclude: :string,
+        jobs: :integer,
+        keep_going: :boolean,
+        dry_run: :boolean
+      ],
       subcommands: [],
       hidden: false
     },
@@ -163,11 +169,12 @@ defmodule Gitspace.CLI.Spec do
       usage: [
         "gitspace run <task> [target]",
         "gitspace run <task> [target] [--only M] [--exclude M] [--require-all]",
-        "gitspace run <task> [target] [--no-deps] [--keep-going] [--dry-run] [-- args...]"
+        "gitspace run <task> [target] [--jobs N] [--no-deps] [--keep-going] [--dry-run] [--json] [-- args...]"
       ],
       flags: [
         only: :string,
         exclude: :string,
+        jobs: :integer,
         require_all: :boolean,
         no_deps: :boolean,
         keep_going: :boolean,
@@ -926,6 +933,7 @@ defmodule Gitspace.CLI.Spec do
       summary: "inspect and trust repository tasks",
       usage: [
         "gitspace tasks ls [target]",
+        "gitspace tasks init [target] [--force] [--dry-run]",
         "gitspace tasks allow [target]",
         "gitspace tasks revoke [target]"
       ],
@@ -937,6 +945,15 @@ defmodule Gitspace.CLI.Spec do
           summary: "list discovered tasks",
           usage: [],
           flags: [],
+          subcommands: [],
+          hidden: false
+        },
+        %{
+          name: "init",
+          aliases: [],
+          summary: "suggest tasks from build files",
+          usage: [],
+          flags: [force: :boolean, dry_run: :boolean],
           subcommands: [],
           hidden: false
         },

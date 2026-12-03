@@ -7,12 +7,30 @@ defmodule Gitspace.CLI.Output do
 
   @spec emit(
           {:ok, term(), fun()}
+          | {:result, term(), fun(), non_neg_integer()}
           | {:error, Error.t()}
           | {:partial, term(), fun(), Error.t()}
           | {:exit, non_neg_integer()},
           map()
         ) :: non_neg_integer()
   def emit({:exit, code}, _global), do: code
+
+  def emit({:result, data, _renderer, code}, %{json: true}) do
+    IO.puts(
+      Jason.encode!(%{
+        schema_version: @schema_version,
+        ok: code == 0,
+        data: json_safe(data)
+      })
+    )
+
+    code
+  end
+
+  def emit({:result, data, renderer, code}, _global) do
+    renderer.(data)
+    code
+  end
 
   def emit({:ok, data, _renderer}, %{json: true}) do
     IO.puts(
