@@ -11,6 +11,7 @@ defmodule Gitspace.CLI do
     DirenvCommand,
     Doctor,
     EnvCommand,
+    Exec,
     HooksCommand,
     Inventory,
     Log,
@@ -19,7 +20,9 @@ defmodule Gitspace.CLI do
     Push,
     Rebase,
     Repo,
+    Run,
     Scan,
+    TasksCommand,
     Setup,
     ShellCommand,
     Spec,
@@ -93,6 +96,9 @@ defmodule Gitspace.CLI do
         subcommand(args) == "ls"
 
       "project" ->
+        subcommand(args) == "ls"
+
+      "tasks" ->
         subcommand(args) == "ls"
 
       _ ->
@@ -189,6 +195,15 @@ defmodule Gitspace.CLI do
 
         "hooks" ->
           HooksCommand.run(global, command_args)
+
+        "exec" ->
+          Exec.run(global, command_args)
+
+        "run" ->
+          Run.run(global, command_args)
+
+        "tasks" ->
+          TasksCommand.run(global, command_args)
 
         "path" ->
           Inventory.path(global, command_args)
@@ -415,6 +430,45 @@ defmodule Gitspace.CLI do
         the current hash after you review the code. A changed hook requires
         another allow.
         """
+
+      "exec" ->
+        """
+        USAGE
+          gitspace exec [target] [--only M] [--exclude M] [--keep-going]
+                        [--dry-run] -- <command>
+
+        Runs the same command in every member checkout of the target's
+        workspace. Without a target the current workspace is used. --only and
+        --exclude select members by name or repository alias. The command is
+        explicit user input and needs no task trust.
+        """
+
+      "run" ->
+        """
+        USAGE
+          gitspace run <task> [target] [--only M] [--exclude M] [--require-all]
+                        [--no-deps] [--keep-going] [--dry-run] [-- args...]
+
+        Runs a repository-defined task in every member that defines it. Tasks
+        live in .gitspace/tasks/<name> (an executable script) and
+        .gitspace/tasks.toml ([tasks.<name>] run = "..."). Repository tasks are
+        executed only when their current content hash is trusted; use
+        `gitspace tasks allow`.
+
+        Dependencies are declared in the dependent task:
+
+            [tasks.build]
+            run = "mvn install"
+            wants = ["vemagshub"]      # optional: run it first when present
+            needs = ["shared-protos"]  # required: fail when absent
+
+        A bare repository name means the same task name; repo:task names a
+        different task. Dependencies run before their dependent task; cycles
+        and missing required dependencies are errors.
+        """
+
+      "tasks" ->
+        TasksCommand.help()
 
       "direnv" ->
         """

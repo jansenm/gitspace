@@ -143,6 +143,40 @@ defmodule Gitspace.CLI.Spec do
       hidden: false
     },
     %{
+      name: "exec",
+      aliases: [],
+      group: :work,
+      summary: "run a command in every workspace member",
+      usage: [
+        "gitspace exec [target] -- <command>",
+        "gitspace exec [target] [--only M] [--exclude M] [--keep-going] [--dry-run] -- <command>"
+      ],
+      flags: [only: :string, exclude: :string, keep_going: :boolean, dry_run: :boolean],
+      subcommands: [],
+      hidden: false
+    },
+    %{
+      name: "run",
+      aliases: [],
+      group: :work,
+      summary: "run a repository task across a workspace",
+      usage: [
+        "gitspace run <task> [target]",
+        "gitspace run <task> [target] [--only M] [--exclude M] [--require-all]",
+        "gitspace run <task> [target] [--no-deps] [--keep-going] [--dry-run] [-- args...]"
+      ],
+      flags: [
+        only: :string,
+        exclude: :string,
+        require_all: :boolean,
+        no_deps: :boolean,
+        keep_going: :boolean,
+        dry_run: :boolean
+      ],
+      subcommands: [],
+      hidden: false
+    },
+    %{
       name: "direnv",
       aliases: [],
       group: :work,
@@ -877,6 +911,48 @@ defmodule Gitspace.CLI.Spec do
           name: "revoke",
           aliases: [],
           summary: "drop hook trust",
+          usage: [],
+          flags: [],
+          subcommands: [],
+          hidden: false
+        }
+      ],
+      hidden: false
+    },
+    %{
+      name: "tasks",
+      aliases: [],
+      group: :maintain,
+      summary: "inspect and trust repository tasks",
+      usage: [
+        "gitspace tasks ls [target]",
+        "gitspace tasks allow [target]",
+        "gitspace tasks revoke [target]"
+      ],
+      flags: [],
+      subcommands: [
+        %{
+          name: "ls",
+          aliases: [],
+          summary: "list discovered tasks",
+          usage: [],
+          flags: [],
+          subcommands: [],
+          hidden: false
+        },
+        %{
+          name: "allow",
+          aliases: [],
+          summary: "trust the current task hash",
+          usage: [],
+          flags: [],
+          subcommands: [],
+          hidden: false
+        },
+        %{
+          name: "revoke",
+          aliases: [],
+          summary: "drop task trust",
           usage: [],
           flags: [],
           subcommands: [],

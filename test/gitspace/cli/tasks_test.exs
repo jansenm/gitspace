@@ -1,0 +1,163 @@
+defmodule Gitspace.CLI.TasksTest do
+  use Gitspace.IndexCase, async: false
+
+  alias Gitspace.{Config, Fixtures, Repos, Tasks, Workspaces}
+
+  setup %{config: config} do
+    :ok = Config.save(config)
+    previous = System.get_env("GITSPACE_CONFIG")
+    System.put_env("GITSPACE_CONFIG", config.path)
+    System.delete_env("GITSPACE_DATA")
+    System.delete_env("GITSPACE_PROJECTS_ROOT")
+
+    on_exit(fn ->
+      if previous do
+        System.put_env("GITSPACE_CONFIG", previous)
+      else
+        System.delete_env("GITSPACE_CONFIG")
+      end
+
+      System.delete_env("GITSPACE_DATA")
+      System.delete_env("GITSPACE_PROJECTS_ROOT")
+    end)
+
+    for name <- ["a", "b"] do
+      source = Fixtures.source_repo!()
+      {:ok, _} = Repos.add(config, Fixtures.repo_url(source), name: name)
+    end
+
+    {_, 0} = cli(["project", "new", "vemags", "--repo", "a", "--repo", "b"])
+    {_, 0} = cli(["co", "vemags@main", "--topic", "dev", "--json"])
+
+    {:ok, workspace} = Workspaces.get(config, "vemags@dev")
+    {:ok, config: config, workspace: workspace}
+  end
+
+  test "exec runs the same command in every member", %{workspace: workspace} do
+    a = member_path(workspace, "a")
+    b = member_path(workspace, "b")
+
+    {output, 0} = cli(["exec", "vemags@dev", "--", "pwd"])
+
+    assert output =~ "== a"
+    assert output =~ "== b"
+    assert output =~ a
+    assert output =~ b
+  end
+
+  test "exec supports --only", %{workspace: workspace} do
+    a = member_path(workspace, "a")
+    b = member_path(workspace, "b")
+
+    {output, 0} = cli(["exec", "vemags@dev", "--only", "a", "--", "pwd"])
+
+    assert output =~ a
+    refute output =~ b
+  end
+
+  test "run executes scripts and tasks.toml per member", %{workspace: workspace} do
+    script(workspace, "a", "build", "#!/bin/sh\necho script-$GITSPACE_MEMBER\n")
+
+    toml(workspace, "b", """
+    [tasks.build]
+    run = "echo toml-$GITSPACE_MEMBER"
+    """)
+
+    {_output, 1} = cli(["run", "build", "vemags@dev"])
+
+    {_output, 0} = cli(["tasks", "allow", "vemags@dev", "--yes"])
+    {output, 0} = cli(["run", "build", "vemags@dev"])
+
+    assert output =~ "== a:build"
+    assert output =~ "script-a"
+    assert output =~ "== b:build"
+    assert output =~ "toml-b"
+
+    {listing, 0} = cli(["tasks", "ls", "vemags@dev"])
+    assert listing =~ "script"
+    assert listing =~ "toml"
+    assert listing =~ "trusted"
+  end
+
+  test "wanted dependencies run first and missing optional dependencies are skipped", %{
+    workspace: workspace
+  } do
+    order = Path.join(Path.dirname(workspace.marker_path), "order")
+
+    script(workspace, "a", "build", "#!/bin/sh\necho a >> \"$GITSPACE_WORKSPACE_PATH/order\"\n")
+    script(workspace, "b", "build", "#!/bin/sh\necho b >> \"$GITSPACE_WORKSPACE_PATH/order\"\n")
+
+    toml(workspace, "a", """
+    [tasks.build]
+    wants = ["b", "missing"]
+    """)
+
+    {_, 0} = cli(["tasks", "allow", "vemags@dev", "--yes"])
+    {output, 0} = cli(["run", "build", "vemags@dev"])
+
+    assert File.read!(order) == "b\na\n"
+    assert output =~ "skip a:build -> missing"
+  end
+
+  test "missing required dependencies are rejected", %{config: config, workspace: workspace} do
+    script(workspace, "a", "build", "#!/bin/sh\ntrue\n")
+
+    toml(workspace, "a", """
+    [tasks.build]
+    needs = ["missing"]
+    """)
+
+    assert {:error, error} = Tasks.plan(config, "vemags@dev", "build")
+    assert error.code == :not_found
+    assert error.message =~ "missing"
+  end
+
+  test "dependency cycles are rejected", %{config: config, workspace: workspace} do
+    script(workspace, "a", "build", "#!/bin/sh\ntrue\n")
+    script(workspace, "b", "build", "#!/bin/sh\ntrue\n")
+    toml(workspace, "a", "[tasks.build]\nneeds = [\"b\"]\n")
+    toml(workspace, "b", "[tasks.build]\nneeds = [\"a\"]\n")
+
+    assert {:error, error} = Tasks.plan(config, "vemags@dev", "build")
+    assert error.code == :conflict
+    assert error.message =~ "cycle"
+  end
+
+  test "run --dry-run prints the plan without executing", %{workspace: workspace} do
+    marker = Path.join(Path.dirname(workspace.marker_path), "ran")
+    script(workspace, "a", "build", "#!/bin/sh\ntouch \"$GITSPACE_WORKSPACE_PATH/ran\"\n")
+
+    {_, 0} = cli(["tasks", "allow", "vemags@dev", "--yes"])
+    {output, 0} = cli(["run", "build", "vemags@dev", "--dry-run"])
+
+    assert output =~ "plan vemags@dev:build"
+    assert output =~ "a:build"
+    refute File.exists?(marker)
+  end
+
+  defp member_path(workspace, name) do
+    workspace.members
+    |> Enum.find(&(&1.name == name))
+    |> then(& &1.checkout.path)
+  end
+
+  defp script(workspace, member, name, body) do
+    path = Path.join([member_path(workspace, member), ".gitspace", "tasks", name])
+    File.mkdir_p!(Path.dirname(path))
+    File.write!(path, body)
+    File.chmod!(path, 0o755)
+    path
+  end
+
+  defp toml(workspace, member, body) do
+    path = Path.join([member_path(workspace, member), ".gitspace", "tasks.toml"])
+    File.mkdir_p!(Path.dirname(path))
+    File.write!(path, body)
+    path
+  end
+
+  defp cli(args) do
+    {code, output} = ExUnit.CaptureIO.with_io(fn -> Gitspace.CLI.run(args) end)
+    {output, code}
+  end
+end

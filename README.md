@@ -525,6 +525,61 @@ why the default `ref = "head"` policy does not auto-run on feature or PR
 branches. Use explicit `workspace setup` after review, trust specific refs, or
 accept the risk with `always`.
 
+## Tasks and multi-repo commands
+
+Run the same ad-hoc command in every member of a workspace:
+
+```sh
+gitspace exec vemags@4711 -- git status --short
+gitspace exec vemags@4711 --only api,web -- pwd
+```
+
+For repeatable work, define a task inside the repository that owns it:
+
+```text
+<checkout.path>/.gitspace/tasks/build      # executable, any language
+<checkout.path>/.gitspace/tasks.toml       # simple command + dependencies
+```
+
+```toml
+[tasks.build]
+run = "mvn -q install -DskipTests"
+wants = ["vemagshub"]          # optional: build it first when present
+needs = ["shared-protos"]      # required: fail when absent
+
+[tasks.clean]
+run = "mvn clean"
+```
+
+A script wins over a `run` command. Both are repository code and must be
+trusted before execution:
+
+```sh
+gitspace tasks ls vemags@4711
+gitspace tasks allow vemags@4711
+gitspace tasks revoke vemags@4711
+```
+
+Run a task across the workspace:
+
+```sh
+gitspace run build vemags@4711
+gitspace run build vemags@4711 --only api
+gitspace run build vemags@4711 --exclude legacy
+gitspace run build vemags@4711 --dry-run
+gitspace run build vemags@4711 -- --skip-tests
+```
+
+Dependencies run before the dependent task. A bare repository name means the
+same task name; `repo:task` names a different task. `wants` is optional and is
+skipped when the repository is not in the workspace; `needs` is required.
+Dependencies are only read from the dependent repository, so `vemags` declares
+that it wants `vemagshub`, not the other way around. Cycles and missing
+required dependencies are errors.
+
+Tasks are on-demand, not lifecycle hooks. Hooks still run on workspace
+creation and destruction; tasks only run when you ask with `gitspace run`.
+
 ## Changing remote URLs
 
 `repo set-url` changes the mirror's fetch URL. `--push` changes the push URL instead; on a
