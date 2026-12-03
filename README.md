@@ -578,8 +578,9 @@ gitspace run build vemags@4711 --json
 gitspace run build vemags@4711 -- --skip-tests
 ```
 
-Dependencies run before the dependent task. A bare repository name means the
-same task name; `repo:task` names a different task. `wants` is optional and is
+Task names may contain dots and colons, so npm-style names such as `test:unit`
+work. A dependency splits at the first colon: `repo:task` names a different
+task; a bare repository name means the same task name. `wants` is optional and is
 skipped when the repository is not in the workspace; `needs` is required.
 Dependencies are only read from the dependent repository, so `vemags` declares
 that it wants `vemagshub`, not the other way around. Cycles and missing

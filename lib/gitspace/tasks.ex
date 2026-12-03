@@ -26,7 +26,7 @@ defmodule Gitspace.Tasks do
   @task_dir ".gitspace/tasks"
   @toml_file ".gitspace/tasks.toml"
   @trust_path ".gitspace/tasks"
-  @name ~r/^[A-Za-z0-9_-]+$/
+  @name ~r/^[A-Za-z0-9._-][A-Za-z0-9._:-]*$/
 
   defstruct [
     :name,
@@ -479,7 +479,7 @@ defmodule Gitspace.Tasks do
     else
       {:error,
        Error.new(:invalid_config, "invalid task name #{inspect(name)} in #{path}",
-         hint: "use letters, digits, underscores and dashes"
+         hint: "use letters, digits, dots, colons, underscores and dashes; do not start with a colon"
        )}
     end
   end
@@ -549,7 +549,7 @@ defmodule Gitspace.Tasks do
               {:halt,
                {:error,
                 Error.new(:invalid_config, "invalid task script name: #{path}",
-                  hint: "use letters, digits, underscores and dashes"
+                  hint: "use letters, digits, dots, colons, underscores and dashes; do not start with a colon"
                 )}}
 
             true ->

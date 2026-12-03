@@ -166,6 +166,47 @@ defmodule Gitspace.CLI.TasksTest do
     assert error.message =~ "cycle"
   end
 
+  test "task names may contain colons and dots", %{workspace: workspace} do
+    order = Path.join(Path.dirname(workspace.marker_path), "order")
+
+    script(
+      workspace,
+      "a",
+      "test:unit",
+      "#!/bin/sh\necho a >> \"$GITSPACE_WORKSPACE_PATH/order\"\n"
+    )
+
+    script(
+      workspace,
+      "b",
+      "test:unit",
+      "#!/bin/sh\necho b >> \"$GITSPACE_WORKSPACE_PATH/order\"\n"
+    )
+
+    toml(workspace, "a", """
+    [tasks."test:unit"]
+    wants = ["b:test:unit"]
+    """)
+
+    {_, 0} = cli(["tasks", "allow", "vemags@dev", "--yes"])
+    {output, 0} = cli(["run", "test:unit", "vemags@dev"])
+
+    assert output =~ "== a:test:unit"
+    assert output =~ "== b:test:unit"
+    assert File.read!(order) == "b\na\n"
+  end
+
+  test "tasks init detects npm scripts with colons", %{workspace: workspace} do
+    root = member_path(workspace, "a")
+    body = Jason.encode!(%{"scripts" => %{"build" => "tsc", "test:unit" => "jest"}})
+    File.write!(Path.join(root, "package.json"), body)
+
+    {output, 0} = cli(["tasks", "init", "vemags@dev:a", "--dry-run"])
+
+    assert output =~ "npm run build"
+    assert output =~ "npm run test:unit"
+  end
+
   test "tasks init suggests a starter tasks.toml", %{workspace: workspace} do
     root = member_path(workspace, "a")
     File.write!(Path.join(root, "pom.xml"), "<project/>\n")

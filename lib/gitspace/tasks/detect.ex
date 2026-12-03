@@ -6,7 +6,7 @@ defmodule Gitspace.Tasks.Detect do
   that the user reviews and trusts, and it never runs anything by itself.
   """
 
-  @task_name ~r/^[A-Za-z0-9_-]+$/
+  @task_name ~r/^[A-Za-z0-9._-][A-Za-z0-9._:-]*$/
   @make_targets ~w(build clean test check install)
 
   @spec detect(Path.t()) :: %{String.t() => String.t()}
