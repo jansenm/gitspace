@@ -127,6 +127,7 @@ defmodule Gitspace.Inventory do
       ownership: membership && membership.ownership,
       path: checkout.path,
       branch: checkout.branch,
+      head_sha: checkout.head_sha,
       detached: checkout.detached,
       state: checkout.state,
       source: checkout.source,

@@ -102,7 +102,7 @@ defmodule Gitspace.CLI.Spec do
       summary: "live state, files and diffs",
       usage: [
         "gitspace status <target> [--refresh]",
-        "gitspace status <workspace:member|checkout> --long [--diff] [--diff-lines N]"
+        "gitspace status <target> --long [--diff] [--diff-lines N]"
       ],
       flags: [refresh: :boolean, long: :boolean, diff: :boolean, diff_lines: :integer],
       subcommands: [],
@@ -622,8 +622,8 @@ defmodule Gitspace.CLI.Spec do
           name: "rm",
           aliases: [],
           summary: "remove the definition",
-          usage: ["gitspace project rm <name> [--force]"],
-          flags: [force: :boolean],
+          usage: ["gitspace project rm <name> [--force] [--keep-directory]"],
+          flags: [force: :boolean, keep_directory: :boolean],
           subcommands: [],
           hidden: false
         },
@@ -698,8 +698,8 @@ defmodule Gitspace.CLI.Spec do
         %{
           name: "fetch",
           aliases: [],
-          summary: "fetch a mirror or all mirrors",
-          usage: ["gitspace repo fetch <repo>|--all"],
+          summary: "fetch a mirror, a project or all mirrors",
+          usage: ["gitspace repo fetch <repo|project>|--all"],
           flags: [all: :boolean],
           subcommands: [],
           hidden: false

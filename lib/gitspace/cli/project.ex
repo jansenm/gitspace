@@ -241,17 +241,30 @@ defmodule Gitspace.CLI.Project do
          :ok <- maybe_ensure_no_workspaces(config, project, opts[:force]),
          workspaces = Enum.count(Workspaces.list(config), &workspace_in_project?(&1, project)),
          :ok <- Projects.delete(config, project.name) do
+      {directory_removed, _path} = maybe_remove_directory(project, opts)
+
       {:ok,
        %{
          project: project.name,
          path: project.path,
          workspaces_kept: workspaces,
-         forced: !!opts[:force]
+         forced: !!opts[:force],
+         directory_removed: directory_removed
        }, &render_removed/1}
     end
   end
 
-  defp rm_strict, do: [force: :boolean] ++ Helpers.global_strict()
+  defp rm_strict do
+    [force: :boolean, keep_directory: :boolean] ++ Helpers.global_strict()
+  end
+
+  defp maybe_remove_directory(project, opts) do
+    if opts[:keep_directory] do
+      {false, project.path}
+    else
+      Projects.remove_empty_dir(project)
+    end
+  end
 
   defp maybe_ensure_no_workspaces(_config, _project, true), do: :ok
 
@@ -383,8 +396,9 @@ defmodule Gitspace.CLI.Project do
   end
 
   defp render_removed(data) do
+    directory = if data[:directory_removed], do: "directory removed", else: "directory kept"
     IO.puts("removed project #{data.project}")
-    IO.puts("  path: #{data.path} (directory kept)")
+    IO.puts("  path: #{data.path} (#{directory})")
 
     if data.workspaces_kept > 0 do
       IO.puts(
@@ -406,7 +420,7 @@ defmodule Gitspace.CLI.Project do
       gitspace project edit [<name>] [--description D] [--clear-description] [--json]
       gitspace project add <name> <repo>...
       gitspace project remove <name> <repo>...
-      gitspace project rm <name> [--force] [--json]
+      gitspace project rm <name> [--force] [--keep-directory] [--json]
       gitspace project env edit|ls|path [<name>]
       gitspace project secret edit|ls|path [<name>] [--values]
 
@@ -429,8 +443,10 @@ defmodule Gitspace.CLI.Project do
       change future checkouts only; existing workspaces are never moved.
 
     REMOVING
-      `project rm` refuses while workspaces exist. `--force` removes only the
-      definition and keeps every checkout directory in place.
+      `project rm` refuses while workspaces exist. It removes the definition and
+      a directory that holds nothing but the project marker; --keep-directory
+      leaves that directory in place. `--force` removes only the definition and
+      keeps every checkout directory in place.
     """
   end
 end

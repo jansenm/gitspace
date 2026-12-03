@@ -323,6 +323,39 @@ defmodule Gitspace.Projects do
     end
   end
 
+  @doc """
+  Removes a project directory when it holds nothing but the project marker.
+
+  Returns `{removed?, path}`. A directory with any other content is left alone.
+  """
+  @spec remove_empty_dir(t()) :: {boolean(), Path.t() | nil}
+  def remove_empty_dir(%__MODULE__{path: path} = project) when is_binary(path) do
+    path = Path.expand(path)
+
+    with true <- File.dir?(path),
+         {:ok, entries} <- File.ls(path),
+         true <- Enum.sort(entries) == [@marker_file] do
+      marker = Path.join(path, @marker_file)
+
+      with :ok <- File.rm(marker) do
+        case File.rmdir(path) do
+          :ok ->
+            {true, path}
+
+          {:error, _reason} ->
+            _ = write_marker!(project)
+            {false, path}
+        end
+      else
+        _ -> {false, path}
+      end
+    else
+      _ -> {false, path}
+    end
+  end
+
+  def remove_empty_dir(%__MODULE__{}), do: {false, nil}
+
   @spec add_members(Config.t(), String.t(), [String.t()]) ::
           {:ok, t()} | {:error, Error.t()}
   def add_members(%Config{} = config, name, selectors) do

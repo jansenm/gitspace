@@ -24,7 +24,7 @@ Product scope, CLI contract and acceptance plan live in the planning repository:
 | Creation | `checkout` (`co`), `workspace new|add|setup|destroy`, `project new|env|secret|add|remove`, `repo init|import|add` |
 | Setup, config and health | `setup`, `config list|get|set|export|import`, `doctor check|fix|reindex|keep` |
 | Completion | `completion bash|zsh|fish` |
-| Mirrors | `repo init`, `repo import`, `repo add`, `repo ls`, `repo branches`, `repo fetch <repo>|--all`, `repo alias`, `repo set-url`, `repo rm` |
+| Mirrors | `repo init`, `repo import`, `repo add`, `repo ls`, `repo branches`, `repo fetch <repo\|project>\|--all`, `repo alias`, `repo set-url`, `repo rm` |
 | Discovery | `scan` (read-only), `link`, `unlink` |
 | Inventory | `gitspace`, `ls`, `show`, `status`, `path`, `env`, `shell`, `direnv`, `log` |
 | Hooks | `hooks ls|allow|revoke` |
@@ -578,8 +578,10 @@ gitspace workspace rm vemags@MT4711 --dry-run
 
 - Owned members are removed as git worktrees; borrowed members are unlinked and their
   checkouts stay in place (only the symlink in the workspace is removed).
-- Removing the last member tombstones the workspace. The project definition remains; its
-  directory is removed too when nothing but the gitspace project marker is left in it.
+- Removing the last member tombstones the workspace. Its topic directory is removed when it
+  is empty; the workspace-owned `.env`, `.env.local`, `.envrc` and `.envrc.local` files are
+  removed first, while any other file keeps the directory. A project directory that holds
+  only the gitspace project marker is removed too; the project definition remains.
 - Risky owned members (dirty, untracked, or unpushed work) are refused. `--force` anchors
   HEAD and saves the tracked diff plus untracked files under `<data>/trash` before removal.
 - Branches are kept by default and reported as `branches kept`, in `--dry-run` and after
@@ -635,9 +637,10 @@ gitspace ls --json         # full rows, including path and mirror metadata
 A `?` in a count means the cached status is missing or older than
 `status.max_age_seconds` (default 3600). `gitspace ls --refresh` recomputes the listed
 checkouts; `gitspace --refresh` recomputes every indexed checkout before rendering the inbox.
-`repo fetch --all` prints one progress line per repository (`fetching 1/2 demo ... ok`) as it
-completes; `--json` remains a single document. `repo fetch` is not a status refresh: fetching
-invalidates `last_status_at` and can make more `?` appear until a `status`/`ls --refresh` runs.
+`repo fetch --all` and `repo fetch <project>` print one progress line per repository
+(`fetching 1/2 demo ... ok`) as it completes; `--json` remains a single document. `repo fetch`
+is not a status refresh: fetching invalidates `last_status_at` and can make more `?` appear
+until a `status`/`ls --refresh` runs.
 
 Long local operations report progress inline in text mode: `gitspace --refresh`,
 `gitspace ls --refresh`, `gitspace status <workspace|project|repo> --refresh`, and
@@ -651,7 +654,8 @@ Long local operations report progress inline in text mode: `gitspace --refresh`,
   unpushed commits, an operation in progress, risk, age, and with `--long`/`--diff` the files
   and patch.
 - `gitspace ls` is the plural checkout inventory. `gitspace` is the inbox. There is no
-  `status` without a target.
+  `status` without a target. Detached checkouts show `(detached <sha>)` so the commit is
+  visible without entering the repository; the JSON row includes the full `head_sha`.
 
 Use `gitspace path <target>` or `gitspace show <target>` when the checkout path is what you
 need. `gitspace show .` (and `gitspace status .`) resolves the current directory, including
@@ -677,17 +681,19 @@ they stay visible after a push. Outgoing commits use the same range as `unpushed
 The default limit is `log.max_commits` (10) per direction and member; `--limit N` overrides it
 and `--all` shows everything. Counts remain visible when a list is truncated.
 
-For a single member or checkout, `status` can show the working tree:
+`status` can show the working tree for any target. With a workspace, project or repo it
+inspects every checkout and omits clean ones from the detail sections:
 
 ```sh
-gitspace status vemags@JENKINS-123:api --long   # changed and untracked paths
-gitspace status vemags@JENKINS-123:api -v       # staged and unstaged patches
+gitspace status vemags@JENKINS-123 --long       # files across every member
+gitspace status vemags@JENKINS-123 -v           # patches across every member
+gitspace status vemags@JENKINS-123:api --long   # one member
 gitspace status vemags@JENKINS-123:api -v --diff-lines 0
 ```
 
 `--long`/`-l` lists file entries; `--diff`/`-v` adds the patch and implies `--long`. Diffs
-are capped at 200 lines per side by default, and `--diff-lines 0` removes the cap. Both need
-a single member or checkout target.
+are capped at 200 lines per side per checkout by default, and `--diff-lines 0` removes the
+cap.
 
 ## Publishing
 

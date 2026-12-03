@@ -760,8 +760,51 @@ defmodule Gitspace.Repos do
   def fetch_selector(config, selector, opts \\ [])
 
   def fetch_selector(config, :all, opts) do
+    fetch_many(config, Repo.all(Repository), opts)
+  end
+
+  def fetch_selector(config, selector, _opts) do
+    with {:ok, repo} <- get(config, selector),
+         {:ok, repo} <- fetch(config, repo) do
+      {:ok, [repo]}
+    end
+  end
+
+  @doc "Fetches the mirrors of every repository in a project."
+  @spec fetch_project(Config.t(), Projects.t() | String.t(), keyword()) ::
+          {:ok, [Repository.t()]}
+          | {:partial, [Repository.t()], [{String.t(), Error.t()}]}
+          | {:error, Error.t()}
+  def fetch_project(config, project, opts \\ [])
+
+  def fetch_project(config, %Projects{} = project, opts) do
+    with {:ok, repos} <- project_repos(config, project) do
+      fetch_many(config, repos, opts)
+    end
+  end
+
+  def fetch_project(config, name, opts) when is_binary(name) do
+    with {:ok, project} <- Projects.get(config, name) do
+      fetch_project(config, project, opts)
+    end
+  end
+
+  defp project_repos(config, %Projects{members: members}) do
+    members
+    |> Enum.reduce_while({:ok, []}, fn slug, {:ok, acc} ->
+      case get(config, slug) do
+        {:ok, repo} -> {:cont, {:ok, [repo | acc]}}
+        {:error, error} -> {:halt, {:error, error}}
+      end
+    end)
+    |> case do
+      {:ok, repos} -> {:ok, Enum.reverse(repos)}
+      {:error, error} -> {:error, error}
+    end
+  end
+
+  defp fetch_many(config, repos, opts) do
     progress = opts[:on_progress]
-    repos = Repo.all(Repository)
     total = length(repos)
 
     results =
@@ -791,13 +834,6 @@ defmodule Gitspace.Repos do
       {:ok, ok}
     else
       {:partial, ok, errors}
-    end
-  end
-
-  def fetch_selector(config, selector, _opts) do
-    with {:ok, repo} <- get(config, selector),
-         {:ok, repo} <- fetch(config, repo) do
-      {:ok, [repo]}
     end
   end
 
