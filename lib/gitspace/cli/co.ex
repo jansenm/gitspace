@@ -17,6 +17,7 @@ defmodule Gitspace.CLI.Co do
         as: opts[:as],
         as_is: opts[:as_is],
         branch: opts[:branch],
+        base: opts[:base],
         detach: opts[:detach],
         labels: Keyword.get_values(opts, :label),
         fetch: opts[:fetch],
@@ -47,6 +48,7 @@ defmodule Gitspace.CLI.Co do
       as: :string,
       as_is: :boolean,
       branch: :string,
+      base: :string,
       detach: :boolean,
       label: :keep,
       fetch: :boolean,
@@ -97,6 +99,7 @@ defmodule Gitspace.CLI.Co do
       marker: result.marker_path,
       ref: ref,
       labels: result.labels,
+      base: result.base,
       direnv: result.direnv,
       direnv_error: result.direnv_error,
       setup: result.setup,
@@ -155,6 +158,10 @@ defmodule Gitspace.CLI.Co do
     IO.puts("  ref:      #{data.ref || "(each repository default)"}")
 
     IO.puts("  labels:   #{if data.labels == [], do: "-", else: Enum.join(data.labels, ", ")}")
+
+    if data.base do
+      IO.puts("  base:     #{data.base}")
+    end
 
     if data.direnv do
       IO.puts("  direnv:   #{data.direnv}")

@@ -47,6 +47,7 @@ defmodule Gitspace.Create do
           dry_run: boolean(),
           labels: [String.t()],
           description: String.t() | nil,
+          base: String.t() | nil,
           direnv: Path.t() | nil,
           direnv_error: String.t() | nil,
           setup: map() | nil,
@@ -318,6 +319,46 @@ defmodule Gitspace.Create do
     end
   end
 
+  defp validate_base_option(nil, _specs), do: :ok
+
+  defp validate_base_option(base, specs) do
+    cond do
+      not Layout.valid_ref?(base) ->
+        {:error, Error.new(:usage, "invalid base ref: #{inspect(base)}")}
+
+      not Enum.any?(specs, &(&1.ownership == "owned")) ->
+        {:error, Error.new(:usage, "--base only applies to owned members")}
+
+      true ->
+        :ok
+    end
+  end
+
+  defp validate_plan_base(_plan, nil), do: {:ok, nil}
+
+  defp validate_plan_base(%{detached: true}, base) when is_binary(base) do
+    {:error,
+     Error.new(:usage, "--base needs a branch; this checkout is detached",
+       hint: "omit --base or use a branch ref"
+     )}
+  end
+
+  defp validate_plan_base(plan, base) when is_binary(base) do
+    case Refs.resolve(plan.repo.bare_path, base) do
+      {:ok, info} ->
+        {:ok, base_name(info.start) || base}
+
+      {:error, :not_found} ->
+        {:error,
+         Error.new(:not_found, "base ref #{base} not found in #{plan.repo.slug}",
+           hint: "fetch it first with `gitspace repo fetch #{plan.repo.slug}`"
+         )}
+
+      {:error, :invalid_ref} ->
+        {:error, Error.new(:usage, "invalid base ref: #{inspect(base)}")}
+    end
+  end
+
   @spec workspace_new(Config.t(), String.t(), [map()], [map()], keyword()) ::
           {:ok, result()} | {:partial, result(), [map()]} | {:error, Error.t()}
   def workspace_new(%Config{} = config, name, owned_specs, borrowed_specs, opts \\ []) do
@@ -325,6 +366,7 @@ defmodule Gitspace.Create do
          {:ok, topic} <- normalize_topic(raw_topic),
          {:ok, specs} <- resolve_specs(config, owned_specs, borrowed_specs),
          :ok <- validate_specs(specs, opts),
+         :ok <- validate_base_option(opts[:base], specs),
          {:ok, project} <- resolve_project(config, specs, project_name),
          {:ok, full_name, work_dir} <- workspace_location(config, project, topic),
          {:ok, existing} <- load_existing(config, work_dir, full_name),
@@ -737,10 +779,15 @@ defmodule Gitspace.Create do
 
       member ->
         if member_checkout_present?(member, work_dir) do
-          if spec.ownership == "borrowed" do
-            plan_borrowed(config, spec, member, work_dir)
-          else
-            skip_existing_member(member, spec)
+          cond do
+            spec.ownership == "borrowed" ->
+              plan_borrowed(config, spec, member, work_dir)
+
+            is_binary(opts[:base]) ->
+              plan_owned(config, name, work_dir, spec, member, opts)
+
+            true ->
+              skip_existing_member(member, spec)
           end
         else
           plan_new_member(config, name, work_dir, spec, opts)
@@ -892,75 +939,31 @@ defmodule Gitspace.Create do
       action: :created,
       branch_exists?: false,
       track_same_name?: false,
-      existing_member: nil
+      existing_member: nil,
+      base_ref: nil
     }
 
-    case spec.branch_mode do
-      :derive ->
-        with {:ok, repo, info} <- start_info(config, spec.repo, spec.ref, opts),
-             {:ok, branch} <- derived_branch(config, opts) do
-          {:ok,
-           %{
-             base
-             | repo: repo,
-               desired_branch: branch,
-               start_ref: info.start,
-               start_sha: info.sha,
-               head: info.sha,
-               unborn: info.kind == :unborn,
-               branch_exists?: Refs.local_branch?(repo.bare_path, branch),
-               track_same_name?: true
-           }}
-        end
+    result =
+      case spec.branch_mode do
+        :derive ->
+          with {:ok, repo, info} <- start_info(config, spec.repo, spec.ref, opts),
+               {:ok, branch} <- derived_branch(config, opts) do
+            {:ok,
+             %{
+               base
+               | repo: repo,
+                 desired_branch: branch,
+                 start_ref: info.start,
+                 start_sha: info.sha,
+                 head: info.sha,
+                 unborn: info.kind == :unborn,
+                 branch_exists?: Refs.local_branch?(repo.bare_path, branch),
+                 track_same_name?: true
+             }}
+          end
 
-      :default ->
-        with {:ok, repo, info} <- default_info(config, spec.repo, opts) do
-          {:ok,
-           %{
-             base
-             | repo: repo,
-               desired_branch: info.branch,
-               start_ref: info.start,
-               start_sha: info.sha,
-               head: info.sha,
-               unborn: info.kind == :unborn,
-               branch_exists?: Refs.local_branch?(repo.bare_path, info.branch)
-           }}
-        end
-
-      :detach ->
-        with {:ok, repo, info} <- start_info(config, spec.repo, spec.ref, opts) do
-          {:ok,
-           %{
-             base
-             | repo: repo,
-               detached: true,
-               start_ref: info.sha,
-               start_sha: info.sha,
-               head: info.sha
-           }}
-        end
-
-      {:create, branch} ->
-        with :ok <- validate_branch(branch),
-             {:ok, repo, info} <- start_info(config, spec.repo, spec.ref, opts) do
-          {:ok,
-           %{
-             base
-             | repo: repo,
-               desired_branch: branch,
-               start_ref: info.start,
-               start_sha: info.sha,
-               head: info.sha,
-               unborn: info.kind == :unborn,
-               branch_exists?: Refs.local_branch?(repo.bare_path, branch),
-               track_same_name?: true
-           }}
-        end
-
-      :ref ->
-        with {:ok, repo, info} <- ref_info(config, spec.repo, spec.ref, opts) do
-          if info.branch do
+        :default ->
+          with {:ok, repo, info} <- default_info(config, spec.repo, opts) do
             {:ok,
              %{
                base
@@ -969,9 +972,13 @@ defmodule Gitspace.Create do
                  start_ref: info.start,
                  start_sha: info.sha,
                  head: info.sha,
+                 unborn: info.kind == :unborn,
                  branch_exists?: Refs.local_branch?(repo.bare_path, info.branch)
              }}
-          else
+          end
+
+        :detach ->
+          with {:ok, repo, info} <- start_info(config, spec.repo, spec.ref, opts) do
             {:ok,
              %{
                base
@@ -982,7 +989,54 @@ defmodule Gitspace.Create do
                  head: info.sha
              }}
           end
-        end
+
+        {:create, branch} ->
+          with :ok <- validate_branch(branch),
+               {:ok, repo, info} <- start_info(config, spec.repo, spec.ref, opts) do
+            {:ok,
+             %{
+               base
+               | repo: repo,
+                 desired_branch: branch,
+                 start_ref: info.start,
+                 start_sha: info.sha,
+                 head: info.sha,
+                 unborn: info.kind == :unborn,
+                 branch_exists?: Refs.local_branch?(repo.bare_path, branch),
+                 track_same_name?: true
+             }}
+          end
+
+        :ref ->
+          with {:ok, repo, info} <- ref_info(config, spec.repo, spec.ref, opts) do
+            if info.branch do
+              {:ok,
+               %{
+                 base
+                 | repo: repo,
+                   desired_branch: info.branch,
+                   start_ref: info.start,
+                   start_sha: info.sha,
+                   head: info.sha,
+                   branch_exists?: Refs.local_branch?(repo.bare_path, info.branch)
+               }}
+            else
+              {:ok,
+               %{
+                 base
+                 | repo: repo,
+                   detached: true,
+                   start_ref: info.sha,
+                   start_sha: info.sha,
+                   head: info.sha
+               }}
+            end
+          end
+      end
+
+    with {:ok, plan} <- result,
+         {:ok, base} <- validate_plan_base(plan, opts[:base]) do
+      {:ok, %{plan | base_ref: base}}
     end
   end
 
@@ -1604,7 +1658,9 @@ defmodule Gitspace.Create do
   end
 
   defp execute_member(config, %{action: :reused} = plan, opts) do
-    import_owned(config, plan, opts)
+    with :ok <- record_base(plan) do
+      import_owned(config, plan, opts)
+    end
   end
 
   defp execute_member(config, plan, opts) do
@@ -1629,8 +1685,10 @@ defmodule Gitspace.Create do
 
     case result do
       {:ok, _} ->
-        track_same_name(plan)
-        import_owned(config, plan, opts)
+        with :ok <- track_same_name(plan),
+             :ok <- record_base(plan) do
+          import_owned(config, plan, opts)
+        end
 
       {:error, git_result} ->
         {:error, worktree_error(plan, git_result)}
@@ -1646,11 +1704,6 @@ defmodule Gitspace.Create do
          not plan.unborn do
       branch = plan.desired_branch
 
-      # The push target and the rebase base are different refs: the branch
-      # pushes to its own name on the remote, but integrates the ref it was
-      # split from.
-      _ = record_base(plan, branch)
-
       with remote when is_binary(remote) <- tracking_remote(plan),
            :ok <- set_tracking(plan.path, branch, remote) do
         :ok
@@ -1662,10 +1715,38 @@ defmodule Gitspace.Create do
     end
   end
 
-  defp record_base(plan, branch) do
-    case base_name(plan.start_ref) do
-      nil -> :ok
-      base -> Gitspace.Git.run(["config", "branch.#{branch}.gitspace-base", base], cd: plan.path)
+  # An explicit --base always wins. Otherwise only a newly created branch
+  # records the ref it was split from; an existing branch keeps its own config.
+  defp record_base(plan) do
+    base =
+      cond do
+        is_binary(plan[:base_ref]) ->
+          plan[:base_ref]
+
+        plan[:track_same_name?] and not plan.branch_exists? ->
+          base_name(plan.start_ref)
+
+        true ->
+          nil
+      end
+
+    cond do
+      is_nil(base) or plan.detached or is_nil(plan.desired_branch) ->
+        :ok
+
+      true ->
+        case Refs.set_recorded_base(plan.path, plan.desired_branch, base) do
+          :ok ->
+            :ok
+
+          {:error, result} ->
+            {:error,
+             Error.new(
+               :error,
+               "cannot record base #{base} for #{plan.repo.slug}:#{plan.desired_branch}",
+               hint: String.trim(result.stderr)
+             )}
+        end
     end
   end
 
@@ -2040,6 +2121,7 @@ defmodule Gitspace.Create do
       dry_run: dry_run?,
       labels: labels,
       description: description,
+      base: opts[:base],
       members: members,
       changed: Enum.any?(results, &(&1.action in ["created", "borrowed", "create", "borrow"])),
       direnv: nil,

@@ -73,6 +73,74 @@ defmodule Gitspace.CLI.WorkspaceTest do
     assert status.ahead == 0
   end
 
+  test "co records an explicit base for an existing branch", %{source_a: source_a} do
+    {output, 0} = cli(["co", "a@hotfix/timeout", "--base", "main", "--json"])
+    data = Jason.decode!(output)["data"]
+    member = hd(data["members"])
+
+    assert data["base"] == "main"
+    assert member["branch"] == "hotfix/timeout"
+
+    assert Git.run!(["config", "--get", "branch.hotfix/timeout.gitspace-base"],
+             cd: member["path"]
+           )
+           |> String.trim() == "origin/main"
+
+    assert source_a
+  end
+
+  test "co --base updates an existing checkout", %{} do
+    {_, 0} = cli(["co", "a@hotfix/timeout", "--json"])
+
+    {output, 0} = cli(["co", "a@hotfix/timeout", "--base", "main", "--json"])
+    data = Jason.decode!(output)["data"]
+    member = hd(data["members"])
+
+    assert data["base"] == "main"
+    assert data["reused"] == true
+
+    assert Git.run!(["config", "--get", "branch.hotfix/timeout.gitspace-base"],
+             cd: member["path"]
+           )
+           |> String.trim() == "origin/main"
+  end
+
+  test "workspace new --as-is --base records a base for an existing branch" do
+    {output, 0} =
+      cli([
+        "workspace",
+        "new",
+        "base-topic",
+        "--own",
+        "a@hotfix/timeout",
+        "--as-is",
+        "--base",
+        "main",
+        "--json"
+      ])
+
+    data = Jason.decode!(output)["data"]
+    member = hd(data["members"])
+
+    assert data["base"] == "main"
+    assert member["branch"] == "hotfix/timeout"
+
+    assert Git.run!(["config", "--get", "branch.hotfix/timeout.gitspace-base"],
+             cd: member["path"]
+           )
+           |> String.trim() == "origin/main"
+  end
+
+  test "co rejects a base that is not in the mirror" do
+    {output, 3} = cli(["co", "a@hotfix/timeout", "--base", "nope", "--json"])
+    assert Jason.decode!(output)["error"]["code"] == "not_found"
+  end
+
+  test "co rejects --base with a detached checkout" do
+    {output, 2} = cli(["co", "a@main", "--detach", "--base", "main", "--json"])
+    assert Jason.decode!(output)["error"]["code"] == "usage"
+  end
+
   test "workspace new dry-run writes nothing, then creates and reports status" do
     dry_args = [
       "workspace",

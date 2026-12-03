@@ -514,7 +514,7 @@ defmodule Gitspace.CLI do
         """
         USAGE
           gitspace checkout <project>[@<ref>] [--topic T] [--only M,...] [--exclude M,...]
-                                      [--as-is] [--branch B] [--detach]
+                                      [--as-is] [--branch B] [--base REF] [--detach]
                                       [--as DIR] [--label L]... [--fetch]
                                       [--setup|--no-setup] [--json]
 
@@ -528,6 +528,11 @@ defmodule Gitspace.CLI do
         checks the ref or default out unchanged; --detach checks it out without
         a branch.
 
+        --base records the ref this branch should rebase onto. It is especially
+        useful for an existing feature branch created outside gitspace; without
+        it, rebase falls back to the branch upstream. The ref must resolve in
+        every owned member and cannot be used with a detached checkout.
+
         --only and --exclude are mutually exclusive. By default every member
         of the project is checked out. --setup forces the setup hooks after
         creation; --no-setup skips them.
@@ -537,6 +542,7 @@ defmodule Gitspace.CLI do
           gitspace checkout vemags@development --topic MT4711
           gitspace checkout vemags@development --topic MT4711 --only api,web
           gitspace checkout vemags@feature/MT4711 --topic MT4711 --exclude legacy
+          gitspace checkout vemags@feature/MT4711 --base origin/main
           gitspace checkout vemags@main --as-is --topic main
         """
 
