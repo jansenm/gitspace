@@ -434,20 +434,22 @@ defmodule Gitspace.CLI do
       "exec" ->
         """
         USAGE
-          gitspace exec [target] [--only M] [--exclude M] [--keep-going]
-                        [--dry-run] -- <command>
+          gitspace exec [target] [--only M] [--exclude M] [--jobs N]
+                        [--keep-going] [--dry-run] [--json] -- <command>
 
         Runs the same command in every member checkout of the target's
         workspace. Without a target the current workspace is used. --only and
-        --exclude select members by name or repository alias. The command is
+        --exclude select members by name or repository alias. --jobs runs
+        members concurrently and captures each member's output. The command is
         explicit user input and needs no task trust.
         """
 
       "run" ->
         """
         USAGE
-          gitspace run <task> [target] [--only M] [--exclude M] [--require-all]
-                        [--no-deps] [--keep-going] [--dry-run] [-- args...]
+          gitspace run <task> [target] [--only M] [--exclude M] [--jobs N]
+                        [--require-all] [--no-deps] [--keep-going] [--dry-run]
+                        [--json] [-- args...]
 
         Runs a repository-defined task in every member that defines it. Tasks
         live in .gitspace/tasks/<name> (an executable script) and
@@ -464,7 +466,9 @@ defmodule Gitspace.CLI do
 
         A bare repository name means the same task name; repo:task names a
         different task. Dependencies run before their dependent task; cycles
-        and missing required dependencies are errors.
+        and missing required dependencies are errors. --jobs runs independent
+        tasks of one dependency level concurrently. --json returns structured
+        results with each task's captured output.
         """
 
       "tasks" ->

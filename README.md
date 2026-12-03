@@ -532,6 +532,7 @@ Run the same ad-hoc command in every member of a workspace:
 ```sh
 gitspace exec vemags@4711 -- git status --short
 gitspace exec vemags@4711 --only api,web -- pwd
+gitspace exec vemags@4711 --jobs 4 -- pwd
 ```
 
 For repeatable work, define a task inside the repository that owns it:
@@ -556,9 +557,14 @@ trusted before execution:
 
 ```sh
 gitspace tasks ls vemags@4711
+gitspace tasks init vemags@4711:api --dry-run
 gitspace tasks allow vemags@4711
 gitspace tasks revoke vemags@4711
 ```
+
+`tasks init` detects package.json, pom.xml, build.gradle, mix.exs, Cargo.toml,
+go.mod and Makefile targets and writes a starter `tasks.toml`; it never runs
+anything.
 
 Run a task across the workspace:
 
@@ -566,7 +572,9 @@ Run a task across the workspace:
 gitspace run build vemags@4711
 gitspace run build vemags@4711 --only api
 gitspace run build vemags@4711 --exclude legacy
+gitspace run build vemags@4711 --jobs 4
 gitspace run build vemags@4711 --dry-run
+gitspace run build vemags@4711 --json
 gitspace run build vemags@4711 -- --skip-tests
 ```
 

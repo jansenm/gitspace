@@ -9,7 +9,10 @@ defmodule Gitspace.Scripts do
 
   alias Gitspace.{Config, Env, Error}
 
-  @type result :: {:ok, non_neg_integer()} | {:error, Error.t()}
+  @type result ::
+          {:ok, non_neg_integer()}
+          | {:ok, non_neg_integer(), String.t()}
+          | {:error, Error.t()}
 
   @doc "Builds the child environment for a workspace or member target."
   @spec env(Config.t(), String.t(), map()) :: {:ok, map()} | {:error, Error.t()}
@@ -38,14 +41,22 @@ defmodule Gitspace.Scripts do
   end
 
   defp run(executable, args, opts) do
-    case System.cmd(executable, args,
-           cd: opts[:cd],
-           env: opts[:env] || %{},
-           into: IO.stream(:stdio, :line),
-           stderr_to_stdout: true
-         ) do
-      {_output, status} ->
-        {:ok, status}
+    cmd_opts = [
+      cd: opts[:cd],
+      env: opts[:env] || %{},
+      stderr_to_stdout: true
+    ]
+
+    case opts[:output] do
+      :capture ->
+        case System.cmd(executable, args, cmd_opts) do
+          {output, status} -> {:ok, status, output}
+        end
+
+      _stream ->
+        case System.cmd(executable, args, cmd_opts ++ [into: IO.stream(:stdio, :line)]) do
+          {_output, status} -> {:ok, status}
+        end
     end
   rescue
     error ->
