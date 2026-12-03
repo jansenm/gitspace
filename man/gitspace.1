@@ -168,6 +168,24 @@ chooses the shell executable. Interactive shells run through
 .BR script (1)
 so job control works.
 .TP
+.B gitspace exec [TARGET] [\-\-only M] [\-\-exclude M] [\-\-keep-going] [\-\-dry-run] \-\- COMMAND
+Run
+.I COMMAND
+in every member checkout of the target's workspace. The command is explicit
+user input and needs no task trust.
+.TP
+.B gitspace run TASK [TARGET]
+Run a repository-defined task in every member that defines it. Repository tasks
+are executed only when their current content hash is trusted; use
+.BR "gitspace tasks allow" .
+Dependencies run first:
+.B wants
+is optional and
+.B needs
+is required. A bare repository name means the same task name;
+.I repo:task
+names a different task.
+.TP
 .B gitspace direnv [TARGET]
 Print an
 .I .envrc
@@ -672,6 +690,30 @@ it does not sandbox the build or tests the hook runs. A pull-request branch can
 change build files while leaving the hook untouched, which is why the default
 .B ref=head
 policy does not run hooks automatically on feature or pull-request branches.
+.SS Tasks
+.TP
+.B gitspace tasks ls [TARGET]
+List tasks discovered in the target's member checkouts.
+.TP
+.B gitspace tasks allow [TARGET]
+Trust the current content hash of every task definition in the target. Review
+the code first: tasks run with your user, the workspace environment and its
+secrets. A changed task requires another
+.BR "tasks allow" .
+.TP
+.B gitspace tasks revoke [TARGET]
+Drop task trust for the target's repositories.
+.PP
+Tasks live in
+.I .gitspace/tasks/<name>
+as executable scripts and in
+.I .gitspace/tasks.toml
+as
+.BR "[tasks.<name>] run = ..." .
+A script wins over a TOML command. Dependencies live in the dependent task and
+run before it. Trust and execution are separate from lifecycle hooks; a task
+runs only when explicitly requested with
+.BR "gitspace run" .
 .SH FILES
 .TP
 .I <config>

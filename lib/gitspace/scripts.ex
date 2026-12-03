@@ -1,0 +1,68 @@
+defmodule Gitspace.Scripts do
+  @moduledoc """
+  Runs repository-owned scripts and shell commands with a workspace environment.
+
+  Output is streamed so long builds stay visible. A non-zero exit status is
+  returned to the caller and is not an error by itself; the command decides
+  whether that fails the operation.
+  """
+
+  alias Gitspace.{Config, Env, Error}
+
+  @type result :: {:ok, non_neg_integer()} | {:error, Error.t()}
+
+  @doc "Builds the child environment for a workspace or member target."
+  @spec env(Config.t(), String.t(), map()) :: {:ok, map()} | {:error, Error.t()}
+  def env(%Config{} = config, target, extra \\ %{}) do
+    with {:ok, resolved} <- Env.resolve(config, target) do
+      env =
+        System.get_env()
+        |> Map.merge(Map.new(resolved.entries, fn entry -> {entry.key, entry.value} end))
+        |> Map.merge(extra)
+
+      {:ok, env}
+    end
+  end
+
+  @doc "Runs an executable script with the given arguments."
+  @spec run_script(Path.t(), [String.t()], keyword()) :: result()
+  def run_script(path, args, opts) do
+    run(path, args, opts)
+  end
+
+  @doc "Runs a shell command, appending quoted arguments."
+  @spec run_command(String.t(), [String.t()], keyword()) :: result()
+  def run_command(command, args, opts) do
+    shell = System.find_executable("sh") || "/bin/sh"
+    run(shell, ["-c", command_line(command, args)], opts)
+  end
+
+  defp run(executable, args, opts) do
+    case System.cmd(executable, args,
+           cd: opts[:cd],
+           env: opts[:env] || %{},
+           into: IO.stream(:stdio, :line),
+           stderr_to_stdout: true
+         ) do
+      {_output, status} ->
+        {:ok, status}
+    end
+  rescue
+    error ->
+      {:error,
+       Error.new(:error, "cannot run #{executable}",
+         hint: Exception.message(error),
+         details: %{path: opts[:cd]}
+       )}
+  end
+
+  defp command_line(command, []), do: command
+
+  defp command_line(command, args) do
+    command <> " " <> Enum.map_join(args, " ", &shell_quote/1)
+  end
+
+  defp shell_quote(value) do
+    "'" <> String.replace(to_string(value), "'", "'\\''") <> "'"
+  end
+end

@@ -12,8 +12,10 @@ defmodule Gitspace.Targets do
   a repository selector.
   """
 
-  alias Gitspace.{Checkouts, Config, Error, Marker, Projects, Repos, Workspaces}
-  alias Gitspace.Index.{Checkout, Repository, Workspace}
+  import Ecto.Query
+
+  alias Gitspace.{Checkouts, Config, Error, Marker, Projects, Repo, Repos, Workspaces}
+  alias Gitspace.Index.{Checkout, Repository, Workspace, WorkspaceMember}
 
   @type resolved ::
           {:workspace, Workspace.t()}
@@ -108,6 +110,92 @@ defmodule Gitspace.Targets do
                )}
           end
       end
+    end
+  end
+
+  @doc """
+  Resolves a target to a workspace and an optional member.
+
+  Multi-checkout commands use this to keep `workspace:member`, a checkout or a
+  repository target narrow, while a workspace target means every member.
+  """
+  @spec workspace_context(Config.t(), String.t()) ::
+          {:ok, {Workspace.t(), map() | nil}} | {:error, Error.t()}
+  def workspace_context(%Config{} = config, target) do
+    with {:ok, resolved} <- resolve(config, target) do
+      case resolved do
+        {:workspace, workspace} ->
+          {:ok, {workspace, nil}}
+
+        {:member, workspace, member} ->
+          {:ok, {workspace, member}}
+
+        {:checkout, checkout} ->
+          checkout_context(config, checkout)
+
+        {:repo, repo} ->
+          repo_context(config, repo)
+
+        {:project, _project} ->
+          {:error, Error.new(:usage, "this command needs a workspace target")}
+      end
+    end
+  end
+
+  defp checkout_context(config, %Checkout{} = checkout) do
+    names =
+      from(m in WorkspaceMember,
+        join: w in assoc(m, :workspace),
+        where: m.checkout_id == ^checkout.id,
+        where: w.state == "active",
+        select: w.name
+      )
+      |> Repo.all()
+
+    case names do
+      [name] ->
+        with {:ok, workspace} <- Workspaces.get(config, name),
+             member when not is_nil(member) <-
+               Enum.find(workspace.members, &(&1.checkout_id == checkout.id)) do
+          {:ok, {workspace, member}}
+        else
+          nil ->
+            {:error,
+             Error.new(:not_found, "#{checkout.path} is not an active workspace member",
+               hint: "run `gitspace workspace ls`"
+             )}
+
+          {:error, error} ->
+            {:error, error}
+        end
+
+      [] ->
+        {:error,
+         Error.new(:not_found, "#{checkout.path} is not an active workspace member",
+           hint: "run `gitspace workspace ls`"
+         )}
+
+      many ->
+        {:error,
+         Error.new(:ambiguous, "#{checkout.path} belongs to #{length(many)} workspaces",
+           hint: "use a workspace target: #{Enum.join(many, ", ")}"
+         )}
+    end
+  end
+
+  defp repo_context(config, repo) do
+    case Checkouts.list(config, repo: repo.slug) do
+      [checkout] ->
+        checkout_context(config, checkout)
+
+      [] ->
+        {:error, Error.new(:not_found, "no indexed checkouts for #{repo.slug}")}
+
+      many ->
+        {:error,
+         Error.new(:ambiguous, "#{repo.slug} has #{length(many)} checkouts",
+           hint: "use a workspace target"
+         )}
     end
   end
 
