@@ -624,6 +624,15 @@ defmodule Gitspace.CLI.Workspace do
       end)
     end
 
+    if result[:files_removed] not in [nil, []] do
+      IO.puts("")
+      IO.puts("workspace files removed")
+
+      Enum.each(result.files_removed, fn path ->
+        IO.puts("  #{path}")
+      end)
+    end
+
     if result.tombstoned do
       IO.puts("")
       IO.puts("workspace removed; the name may be reused")
@@ -666,10 +675,11 @@ defmodule Gitspace.CLI.Workspace do
       local branch. The default branch and branches checked out elsewhere are
       never deleted. Combined with --force, a branch with commits that exist
       only here is anchored under refs/gitspace/keep/branch/... and then deleted.
-      The push target and the remote branch are never touched. The project
-      directory is removed with its
-      last workspace when only the gitspace project marker is left; the
-      project definition stays.
+      The push target and the remote branch are never touched. When the last
+      member is gone the topic directory is removed if it is empty; workspace
+      files (.env, .env.local, .envrc, .envrc.local) are removed first, while
+      any other file keeps the directory. A project directory that holds only
+      its marker is removed too; the project definition stays.
 
     USAGE
       gitspace workspace new [<project>@]<topic> [--own <repo>[@<ref>]]...

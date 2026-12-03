@@ -285,13 +285,15 @@ defmodule Gitspace.CLI do
         --refresh recomputes the cached git status of the listed checkouts
         (no fetch).
         --paths prints one checkout path per line, for fzf.
+
+        BRANCH shows the branch name, or `(detached <sha>)` when HEAD is
+        detached; the JSON row carries the full `head_sha`.
         """
 
       "status" ->
         """
         USAGE
-          gitspace status <target> [--refresh]
-          gitspace status <workspace:member|checkout> --long [--diff] [--diff-lines N]
+          gitspace status <target> [--refresh] [--long] [--diff] [--diff-lines N]
 
         The target may be a workspace, workspace:member, checkout, repo or
         project. The inbox is `gitspace`; use `gitspace --refresh` to recompute
@@ -299,7 +301,10 @@ defmodule Gitspace.CLI do
 
         --long lists the changed and untracked paths. --diff adds the staged and
         unstaged patch and implies --long. -l and -v are short for --long and
-        --diff. Both need a single member or checkout target.
+        --diff. With a workspace, project or repo target every checkout is
+        inspected; clean checkouts are omitted from the detail sections.
+
+        Detached checkouts show `(detached <sha>)` in the ref column.
 
         --refresh recomputes the target's git status. It never fetches.
 

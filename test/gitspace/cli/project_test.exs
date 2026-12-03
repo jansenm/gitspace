@@ -249,6 +249,43 @@ defmodule Gitspace.CLI.ProjectTest do
     assert File.dir?(Path.join([Config.load!().projects_root, "vemags", "dev", "a"]))
   end
 
+  test "project rm removes an otherwise empty project directory", %{config: config} do
+    {created, 0} = cli(["project", "new", "empty-project", "--repo", "a", "--json"])
+    path = Jason.decode!(created)["data"]["path"]
+
+    {output, 0} = cli(["project", "rm", "empty-project", "--json"])
+    data = Jason.decode!(output)["data"]
+
+    assert data["directory_removed"]
+    refute File.exists?(path)
+    assert {:error, _} = Projects.get(config, "empty-project")
+  end
+
+  test "project rm --keep-directory leaves the project directory" do
+    {created, 0} = cli(["project", "new", "kept-project", "--repo", "a", "--json"])
+    path = Jason.decode!(created)["data"]["path"]
+
+    {output, 0} = cli(["project", "rm", "kept-project", "--keep-directory", "--json"])
+    data = Jason.decode!(output)["data"]
+
+    refute data["directory_removed"]
+    assert File.dir?(path)
+    assert File.exists?(Path.join(path, Projects.marker_filename()))
+  end
+
+  test "project rm keeps a directory with other content" do
+    {created, 0} = cli(["project", "new", "busy-project", "--repo", "a", "--json"])
+    path = Jason.decode!(created)["data"]["path"]
+    notes = Path.join(path, "notes.txt")
+    File.write!(notes, "keep me\n")
+
+    {output, 0} = cli(["project", "rm", "busy-project", "--json"])
+    data = Jason.decode!(output)["data"]
+
+    refute data["directory_removed"]
+    assert File.read!(notes) == "keep me\n"
+  end
+
   defp cli(args) do
     {code, output} = ExUnit.CaptureIO.with_io(fn -> Gitspace.CLI.run(args) end)
     {output, code}

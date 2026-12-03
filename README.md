@@ -515,8 +515,10 @@ gitspace workspace rm vemags@MT4711 --dry-run
 
 - Owned members are removed as git worktrees; borrowed members are unlinked and their
   checkouts stay in place (only the symlink in the workspace is removed).
-- Removing the last member tombstones the workspace. The project definition remains; its
-  directory is removed too when nothing but the gitspace project marker is left in it.
+- Removing the last member tombstones the workspace. Its topic directory is removed when it
+  is empty; the workspace-owned `.env`, `.env.local`, `.envrc` and `.envrc.local` files are
+  removed first, while any other file keeps the directory. A project directory that holds
+  only the gitspace project marker is removed too; the project definition remains.
 - Risky owned members (dirty, untracked, or unpushed work) are refused. `--force` anchors
   HEAD and saves the tracked diff plus untracked files under `<data>/trash` before removal.
 - Branches are kept by default and reported as `branches kept`, in `--dry-run` and after
@@ -589,7 +591,8 @@ Long local operations report progress inline in text mode: `gitspace --refresh`,
   unpushed commits, an operation in progress, risk, age, and with `--long`/`--diff` the files
   and patch.
 - `gitspace ls` is the plural checkout inventory. `gitspace` is the inbox. There is no
-  `status` without a target.
+  `status` without a target. Detached checkouts show `(detached <sha>)` so the commit is
+  visible without entering the repository; the JSON row includes the full `head_sha`.
 
 Use `gitspace path <target>` or `gitspace show <target>` when the checkout path is what you
 need. `gitspace show .` (and `gitspace status .`) resolves the current directory, including
@@ -615,17 +618,19 @@ they stay visible after a push. Outgoing commits use the same range as `unpushed
 The default limit is `log.max_commits` (10) per direction and member; `--limit N` overrides it
 and `--all` shows everything. Counts remain visible when a list is truncated.
 
-For a single member or checkout, `status` can show the working tree:
+`status` can show the working tree for any target. With a workspace, project or repo it
+inspects every checkout and omits clean ones from the detail sections:
 
 ```sh
-gitspace status vemags@JENKINS-123:api --long   # changed and untracked paths
-gitspace status vemags@JENKINS-123:api -v       # staged and unstaged patches
+gitspace status vemags@JENKINS-123 --long       # files across every member
+gitspace status vemags@JENKINS-123 -v           # patches across every member
+gitspace status vemags@JENKINS-123:api --long   # one member
 gitspace status vemags@JENKINS-123:api -v --diff-lines 0
 ```
 
 `--long`/`-l` lists file entries; `--diff`/`-v` adds the patch and implies `--long`. Diffs
-are capped at 200 lines per side by default, and `--diff-lines 0` removes the cap. Both need
-a single member or checkout target.
+are capped at 200 lines per side per checkout by default, and `--diff-lines 0` removes the
+cap.
 
 ## Publishing
 

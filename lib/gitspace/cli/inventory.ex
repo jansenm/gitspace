@@ -134,17 +134,9 @@ defmodule Gitspace.CLI.Inventory do
 
   defp status_target(config, target, opts, progress) do
     with {:ok, resolved} <- Targets.resolve(config, target) do
-      if detail?(opts) and not single_checkout?(resolved) do
-        {:error, Error.new(:usage, "status --long/--diff needs a member or checkout target")}
-      else
-        resolved_status(config, resolved, opts, progress)
-      end
+      resolved_status(config, resolved, opts, progress)
     end
   end
-
-  defp single_checkout?({:member, _workspace, _member}), do: true
-  defp single_checkout?({:checkout, _checkout}), do: true
-  defp single_checkout?(_resolved), do: false
 
   defp resolved_status(config, resolved, opts, progress) do
     case resolved do
@@ -154,6 +146,7 @@ defmodule Gitspace.CLI.Inventory do
                progress: progress
              ) do
           {:ok, row} ->
+            row = with_member_details(row, opts)
             {:ok, %{workspace: row, refreshed: !!opts[:refresh]}, &render_workspace_status/1}
 
           {:error, error} ->
@@ -169,28 +162,44 @@ defmodule Gitspace.CLI.Inventory do
         {:ok, checkout_data(row, opts), &render_checkout_status/1}
 
       {:project, project} ->
-        {:ok,
-         %{
-           project: project,
-           checkouts:
-             Inventory.ls(config,
-               project: project.name,
-               refresh: opts[:refresh],
-               progress: progress
-             )
-         }, &render_project_status/1}
+        checkouts =
+          Inventory.ls(config,
+            project: project.name,
+            refresh: opts[:refresh],
+            progress: progress
+          )
+          |> with_checkout_details(opts)
+
+        {:ok, %{project: project, checkouts: checkouts}, &render_project_status/1}
 
       {:repo, repo} ->
-        {:ok,
-         %{
-           repo: repo.slug,
-           checkouts:
-             Inventory.ls(config,
-               repo: repo.slug,
-               refresh: opts[:refresh],
-               progress: progress
-             )
-         }, &render_repo_status/1}
+        checkouts =
+          Inventory.ls(config,
+            repo: repo.slug,
+            refresh: opts[:refresh],
+            progress: progress
+          )
+          |> with_checkout_details(opts)
+
+        {:ok, %{repo: repo.slug, checkouts: checkouts}, &render_repo_status/1}
+    end
+  end
+
+  defp with_member_details(row, opts) do
+    if detail?(opts) do
+      Map.update!(row, :members, fn members ->
+        Enum.map(members, fn member -> Map.merge(member, details(member.path, opts)) end)
+      end)
+    else
+      row
+    end
+  end
+
+  defp with_checkout_details(rows, opts) do
+    if detail?(opts) do
+      Enum.map(rows, fn row -> Map.merge(row, details(row.path, opts)) end)
+    else
+      rows
     end
   end
 
@@ -343,7 +352,7 @@ defmodule Gitspace.CLI.Inventory do
           row.project || "-",
           row.topic || "-",
           row.member || row.repo,
-          row.branch || "(detached)",
+          ref_label(row),
           number(row.dirty, row.stale),
           number(row.ahead, row.stale),
           number(row.behind, row.stale),
@@ -381,7 +390,7 @@ defmodule Gitspace.CLI.Inventory do
         [
           member.handle,
           member.ownership,
-          member.branch || "(detached)",
+          ref_label(member),
           number(member.dirty, member.stale),
           number(member.ahead, member.stale),
           number(member.behind, member.stale),
@@ -398,6 +407,37 @@ defmodule Gitspace.CLI.Inventory do
       IO.puts("")
       IO.puts("! #{Enum.join(workspace.reasons, ", ")}")
     end
+
+    render_checkout_details(workspace.members)
+  end
+
+  defp render_checkout_details(rows) do
+    rows
+    |> Enum.filter(&interesting_detail?/1)
+    |> Enum.each(fn row ->
+      IO.puts("")
+      IO.puts(checkout_label(row))
+      IO.puts("  path:      #{row.path}")
+      render_changes(Map.get(row, :changes), Map.get(row, :changes_error))
+      render_diff(Map.get(row, :diff), Map.get(row, :diff_error))
+    end)
+  end
+
+  defp interesting_detail?(row) do
+    changes = Map.get(row, :changes)
+    error = Map.get(row, :changes_error) || Map.get(row, :diff_error)
+    diff = Map.get(row, :diff)
+
+    is_binary(error) or (is_list(changes) and changes != []) or
+      (is_map(diff) and (diff.unstaged != "" or diff.staged != ""))
+  end
+
+  defp checkout_label(row) do
+    cond do
+      is_binary(row[:handle]) -> row.handle
+      is_binary(row[:workspace]) -> "#{row.workspace}:#{row[:member] || row[:repo]}"
+      true -> row[:repo] || row[:path]
+    end
   end
 
   defp render_checkout_status(%{checkout: checkout} = data) do
@@ -405,7 +445,8 @@ defmodule Gitspace.CLI.Inventory do
     IO.puts("  project:   #{checkout.project || "-"}")
     IO.puts("  workspace: #{checkout.workspace || "-"}")
     IO.puts("  repo:      #{checkout.repo}")
-    IO.puts("  branch:    #{checkout.branch || "(detached)"}")
+    IO.puts("  branch:    #{ref_label(checkout)}")
+    IO.puts("  head:      #{short_sha(checkout.head_sha)}")
     IO.puts("  state:     #{checkout.state}#{if checkout.stale, do: " (status stale)", else: ""}")
     IO.puts("  source:    #{checkout.source} (#{checkout.kind_name})")
     IO.puts("  dirty:     #{number(checkout.dirty, checkout.stale)}")
@@ -472,6 +513,7 @@ defmodule Gitspace.CLI.Inventory do
   defp render_repo_status(%{repo: repo, checkouts: rows}) do
     IO.puts("repository #{repo}")
     render_ls(%{checkouts: rows, verbose: false})
+    render_checkout_details(rows)
   end
 
   defp static_checkout(row) do
@@ -511,7 +553,7 @@ defmodule Gitspace.CLI.Inventory do
     Output.table(
       ["MEMBER", "OWN", "REPO", "BRANCH", "PATH"],
       Enum.map(workspace.members, fn member ->
-        [member.name, member.ownership, member.repo, member.branch || "(detached)", member.path]
+        [member.name, member.ownership, member.repo, ref_label(member), member.path]
       end)
     )
   end
@@ -577,6 +619,7 @@ defmodule Gitspace.CLI.Inventory do
     IO.puts("  path: #{project.path}")
     IO.puts("")
     render_ls(%{checkouts: rows, verbose: false})
+    render_checkout_details(rows)
   end
 
   defp render_show_repo(%{repo: repo, checkouts: rows}) do
@@ -591,7 +634,7 @@ defmodule Gitspace.CLI.Inventory do
     Output.table(
       ["PATH", "BRANCH", "WORKSPACE", "OWN"],
       Enum.map(rows, fn row ->
-        [row.path, row.branch || "(detached)", row.workspace || "-", row.ownership || "-"]
+        [row.path, ref_label(row), row.workspace || "-", row.ownership || "-"]
       end)
     )
   end
@@ -602,6 +645,10 @@ defmodule Gitspace.CLI.Inventory do
 
   defp short_sha(nil), do: "-"
   defp short_sha(sha) when is_binary(sha), do: String.slice(sha, 0, 7)
+
+  defp ref_label(%{branch: branch}) when is_binary(branch), do: branch
+  defp ref_label(%{head_sha: sha}) when is_binary(sha), do: "(detached #{short_sha(sha)})"
+  defp ref_label(_row), do: "(detached)"
 
   defp number(nil, _stale), do: "?"
   defp number(_value, true), do: "?"

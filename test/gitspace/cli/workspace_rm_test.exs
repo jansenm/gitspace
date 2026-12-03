@@ -173,27 +173,60 @@ defmodule Gitspace.CLI.WorkspaceRmTest do
     assert data["tombstoned"]
     assert data["directory_removed"]
     assert data["project_directory_removed"]
+    assert data["project_path"] == Path.join(config.projects_root, "vemags")
     refute File.exists?(Path.join([config.projects_root, "vemags", "dev"]))
     refute File.exists?(Path.join(config.projects_root, "vemags"))
     assert {:error, _} = Workspaces.get(config, "vemags@dev")
     assert Workspaces.list(config) == []
-
-    assert Enum.any?(Projects.list(config), &(&1.name == "vemags"))
-
-    assert {:error, _} =
-             Projects.get(config, "vemags") |> then(fn _ -> {:error, :still_there} end)
+    assert {:ok, _} = Projects.get(config, "vemags")
   end
 
-  test "removes a whole workspace but keeps the project", %{config: config} do
+  test "removes a whole workspace but keeps the project definition", %{config: config} do
     dir = Path.join([config.projects_root, "vemags", "dev"])
     {output, 0} = cli(["workspace", "rm", "vemags@dev", "--yes", "--json"])
     data = Jason.decode!(output)["data"]
 
     assert data["tombstoned"]
+    assert data["project_directory_removed"]
+    assert data["project_path"] == Path.join(config.projects_root, "vemags")
     refute File.exists?(dir)
     refute File.exists?(Path.join(config.projects_root, "vemags"))
     assert {:ok, _} = Projects.get(config, "vemags")
     assert Workspaces.list(config) == []
+  end
+
+  test "removes workspace env files and prunes the empty topic directory", %{config: config} do
+    dir = Path.join([config.projects_root, "vemags", "dev"])
+
+    for name <- Gitspace.Prune.workspace_files() do
+      File.write!(Path.join(dir, name), "TOKEN=value\n")
+    end
+
+    {output, 0} = cli(["workspace", "rm", "vemags@dev", "--yes", "--json"])
+    data = Jason.decode!(output)["data"]
+
+    assert data["directory_removed"]
+    refute data["directory_kept"]
+
+    assert data["files_removed"]
+           |> Enum.map(&Path.basename/1)
+           |> Enum.sort() == Enum.sort(Gitspace.Prune.workspace_files())
+
+    refute File.exists?(dir)
+    refute File.exists?(Path.join(config.projects_root, "vemags"))
+  end
+
+  test "keeps a topic directory that still has other content", %{config: config} do
+    dir = Path.join([config.projects_root, "vemags", "dev"])
+    notes = Path.join(dir, "notes.txt")
+    File.write!(notes, "keep me\n")
+
+    {output, 0} = cli(["workspace", "rm", "vemags@dev", "--yes", "--json"])
+    data = Jason.decode!(output)["data"]
+
+    refute data["directory_removed"]
+    assert data["directory_kept"]
+    assert File.read!(notes) == "keep me\n"
   end
 
   test "borrowed members are unlinked, not deleted", %{config: config} do

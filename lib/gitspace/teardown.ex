@@ -10,11 +10,15 @@ defmodule Gitspace.Teardown do
   elsewhere, never the default branch and never a branch checked out in another
   worktree. With `force`, a branch with commits that exist only here is anchored
   under `refs/gitspace/keep/branch/…` before it is deleted.
+
+  When the last member is gone the workspace's env files are removed and its
+  topic directory is pruned if nothing else remains. A project directory that
+  holds only its marker is removed too; the project definition stays.
   """
 
   import Ecto.Query
 
-  alias Gitspace.{Config, Error, Marker, Projects, Repo, Safety, Workspaces}
+  alias Gitspace.{Config, Error, Marker, Projects, Prune, Repo, Safety, Workspaces}
   alias Gitspace.Git.Worktree
   alias Gitspace.Index.{Checkout, Workspace, WorkspaceMember}
 
@@ -741,7 +745,8 @@ defmodule Gitspace.Teardown do
     |> Repo.update()
     |> case do
       {:ok, workspace} ->
-        directory_removed = empty_dir_removed?(dir)
+        files_removed = Prune.remove_workspace_files(dir)
+        directory_removed = Prune.empty_parents(dir, Path.dirname(dir)) != []
         {project_removed, project_path} = remove_empty_project_dir(config, workspace)
 
         {:ok,
@@ -755,6 +760,7 @@ defmodule Gitspace.Teardown do
            deleted
          )
          |> Map.merge(%{
+           files_removed: files_removed,
            project_directory_removed: project_removed,
            project_path: project_path
          })}
@@ -871,6 +877,7 @@ defmodule Gitspace.Teardown do
       tombstoned: tombstoned,
       directory_removed: directory_removed,
       directory_kept: tombstoned and not directory_removed and File.dir?(dir),
+      files_removed: [],
       removed: Enum.map(removed, &public_target/1),
       risky: Enum.map(plan.risky, &public_risky/1),
       branches: Map.get(plan, :branches, []),
@@ -954,41 +961,10 @@ defmodule Gitspace.Teardown do
     {project_name, _topic} = Workspaces.parts(workspace)
 
     with true <- is_binary(project_name),
-         {:ok, project} <- Projects.get(config, project_name),
-         path = Path.expand(project.path),
-         true <- File.dir?(path),
-         {:ok, entries} <- File.ls(path),
-         true <- Enum.sort(entries) == [Projects.marker_filename()] do
-      marker = Path.join(path, Projects.marker_filename())
-
-      with :ok <- File.rm(marker) do
-        case File.rmdir(path) do
-          :ok ->
-            {true, path}
-
-          {:error, _reason} ->
-            _ = Projects.write_marker!(project)
-            {false, path}
-        end
-      else
-        _ -> {false, path}
-      end
+         {:ok, project} <- Projects.get(config, project_name) do
+      Projects.remove_empty_dir(project)
     else
       _ -> {false, nil}
-    end
-  end
-
-  @spec empty_dir_removed?(Path.t()) :: boolean()
-  defp empty_dir_removed?(dir) do
-    case File.ls(dir) do
-      {:ok, []} ->
-        case File.rmdir(dir) do
-          :ok -> true
-          {:error, _} -> false
-        end
-
-      _ ->
-        false
     end
   end
 

@@ -385,11 +385,46 @@ defmodule Gitspace.CLITest do
     assert text =~ "untracked.txt"
   end
 
-  test "status detail flags need one checkout target" do
-    {output, 2} = cli(["status", "--long", "--json"])
-    assert Jason.decode!(output)["error"]["code"] == "usage"
+  test "ls and status show the commit of a detached checkout", %{path: path} do
+    Git.run!(["checkout", "--detach"], cd: path)
+    head = Git.run!(["rev-parse", "HEAD"], cd: path) |> String.trim()
+    short = String.slice(head, 0, 7)
 
-    {output, 2} = cli(["status", "demo@JENKINS-123", "--long", "--json"])
+    {output, 0} = cli(["ls", "--workspace", "demo@JENKINS-123", "--refresh", "--json"])
+    [row] = Jason.decode!(output)["data"]["checkouts"]
+    assert row["detached"]
+    assert row["head_sha"] == head
+
+    {text, 0} = cli(["ls", "--workspace", "demo@JENKINS-123"])
+    assert text =~ "(detached #{short})"
+
+    {status, 0} = cli(["status", "demo@JENKINS-123", "--refresh"])
+    assert status =~ "(detached #{short})"
+  end
+
+  test "status --long covers every checkout of a workspace, project or repo", %{path: path} do
+    File.write!(Path.join(path, "README.md"), "# changed\n")
+    File.write!(Path.join(path, "untracked.txt"), "new\n")
+
+    {workspace, 0} = cli(["status", "demo@JENKINS-123", "--long", "--json"])
+    [member] = Jason.decode!(workspace)["data"]["workspace"]["members"]
+    assert Enum.any?(member["changes"], &(&1["path"] == "README.md"))
+    assert Enum.any?(member["changes"], &(&1["path"] == "untracked.txt"))
+
+    {project, 0} = cli(["status", "project:demo", "--long", "--json"])
+    [checkout] = Jason.decode!(project)["data"]["checkouts"]
+    assert Enum.any?(checkout["changes"], &(&1["path"] == "README.md"))
+
+    {repo, 0} = cli(["status", "repo:demo", "--long", "--json"])
+    [checkout] = Jason.decode!(repo)["data"]["checkouts"]
+    assert Enum.any?(checkout["changes"], &(&1["path"] == "untracked.txt"))
+
+    {text, 0} = cli(["status", "demo@JENKINS-123", "-l"])
+    assert text =~ "demo@JENKINS-123:demo"
+    assert text =~ "README.md"
+    assert text =~ "untracked.txt"
+
+    {output, 2} = cli(["status", "--long", "--json"])
     assert Jason.decode!(output)["error"]["code"] == "usage"
   end
 
