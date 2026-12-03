@@ -256,8 +256,13 @@ each repository's default ref.
 checks the ref out unchanged;
 .B \-\-branch
 overrides the derived name;
+.B \-\-base REF
+records the ref the branch rebases onto. It is useful for an existing feature
+branch created outside gitspace; without it, rebase falls back to the branch
+upstream. The ref must resolve in every owned member.
 .B \-\-detach
-creates a detached checkout.
+creates a detached checkout and cannot be combined with
+.BR \-\-base .
 .B \-\-setup
 forces the setup hooks after the workspace is created;
 .B \-\-no\-setup
@@ -272,6 +277,9 @@ Create a workspace with explicit owned and borrowed members.
 symlinks an existing checkout instead of creating a worktree.
 .B \-\-as
 chooses a member directory.
+.B \-\-base REF
+records the rebase base for the owned branches; it must resolve in every owned
+member.
 .B \-\-label
 and
 .B \-\-description

@@ -148,6 +148,7 @@ gitspace co vemags@development --topic MT4711
 gitspace co vemags@feature/MT4711 --topic MT4711
 gitspace co vemags@development --topic MT4711 --only api,web
 gitspace co vemags@feature/MT4711 --topic MT4711 --exclude legacy
+gitspace co vemags@feature/MT4711 --base origin/main
 ```
 
 `@<ref>` is the starting point:
@@ -161,6 +162,12 @@ gitspace co vemags@feature/MT4711 --topic MT4711 --exclude legacy
 | `--branch B` | create the explicit owned branch `B` from the ref or default |
 | `--as-is` | check out the ref (or default) unchanged even with a topic |
 | `--detach` | detached checkout at the ref |
+| `--base REF` | record the ref the checked-out branch rebases onto; validated in every owned member |
+
+`--base` is useful when checking out an existing feature branch that was created outside
+gitspace: without it, `gitspace rebase` falls back to the branch upstream. The ref must resolve
+in every owned member; it is rejected for detached checkouts. Re-running `co` with `--base`
+updates the base of an existing member.
 
 Re-running the same command resumes an existing owned branch when it is free. An occupied
 branch asks for borrow / new branch / detach / cancel on a terminal; with `--json` or no
@@ -185,6 +192,7 @@ workspace does not exist, so a typo cannot silently create a second workspace:
 gitspace workspace new vemags@4711 --own api@main --own web@main
 gitspace workspace new 4711/sub --own api@main      # topic 4711/sub, project inferred
 gitspace workspace new vemags@dev --own api --own web --as-is  # each default branch
+gitspace workspace new vemags@dev --own api@feature/old --as-is --base origin/main
 gitspace workspace add vemags@4711 --own api@main               # add a member
 ```
 

@@ -234,7 +234,7 @@ defmodule Gitspace.CLI.Spec do
       summary: "check out a project topic (co = alias)",
       usage: [
         "gitspace checkout <project>[@<ref>] [--topic T] [--only M,...] [--exclude M,...]",
-        "                              [--as-is] [--branch B] [--detach]",
+        "                              [--as-is] [--branch B] [--base REF] [--detach]",
         "                              [--as DIR] [--label L]... [--fetch] [--setup|--no-setup]",
         "                              [--json]"
       ],
@@ -245,6 +245,7 @@ defmodule Gitspace.CLI.Spec do
         as: :keep,
         as_is: :boolean,
         branch: :string,
+        base: :string,
         detach: :boolean,
         label: :keep,
         fetch: :boolean,
@@ -314,7 +315,7 @@ defmodule Gitspace.CLI.Spec do
           summary: "create a workspace with explicit members",
           usage: [
             "gitspace workspace new [<project>@]<topic> [--own <repo>[@<ref>]]...",
-            "    [--borrow <repo>[@<ref>]]... [--branch B] [--as-is]",
+            "    [--borrow <repo>[@<ref>]]... [--branch B] [--base REF] [--as-is]",
             "    [--label L]... [--description D] [--as <repo>=<dir>]...",
             "    [--fetch] [--dry-run] [--setup|--no-setup] [--json]"
           ],
@@ -323,6 +324,7 @@ defmodule Gitspace.CLI.Spec do
             borrow: :keep,
             as: :keep,
             branch: :string,
+            base: :string,
             as_is: :boolean,
             label: :keep,
             description: :string,
@@ -340,7 +342,7 @@ defmodule Gitspace.CLI.Spec do
           summary: "add members to an existing workspace",
           usage: [
             "gitspace workspace add <workspace> [--own <repo>[@<ref>]]...",
-            "    [--borrow <repo>[@<ref>]]... [--branch B] [--as-is]",
+            "    [--borrow <repo>[@<ref>]]... [--branch B] [--base REF] [--as-is]",
             "    [--as <repo>=<dir>]... [--fetch] [--dry-run] [--setup|--no-setup] [--json]"
           ],
           flags: [
@@ -348,6 +350,7 @@ defmodule Gitspace.CLI.Spec do
             borrow: :keep,
             as: :keep,
             branch: :string,
+            base: :string,
             as_is: :boolean,
             fetch: :boolean,
             dry_run: :boolean,
