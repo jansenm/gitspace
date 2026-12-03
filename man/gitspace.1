@@ -723,9 +723,12 @@ as executable scripts and in
 .I .gitspace/tasks.toml
 as
 .BR "[tasks.<name>] run = ..." .
-A script wins over a TOML command. Dependencies live in the dependent task and
-run before it. Trust and execution are separate from lifecycle hooks; a task
-runs only when explicitly requested with
+A script wins over a TOML command. Task names may contain dots and colons
+(for example
+.IR test:unit );
+a dependency splits at the first colon. Dependencies live in the dependent task
+and run before it. Trust and execution are separate from lifecycle hooks; a
+task runs only when explicitly requested with
 .BR "gitspace run" .
 .SH FILES
 .TP

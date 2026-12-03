@@ -260,7 +260,8 @@ defmodule Gitspace.CLI.TasksCommand do
           needs = ["shared-protos"]  # required: fail when absent
 
       A bare repository name means the same task name; repo:task names a
-      different task.
+      different task. Task names may contain dots and colons (for example
+      test:unit); a dependency splits at the first colon.
     """
   end
 end
