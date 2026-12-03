@@ -259,17 +259,22 @@ defmodule Gitspace.CLI.Completion do
   defp positional_values("workspace", "env", [_sub]),
     do: {:data, [:workspaces]}
 
-  defp positional_values("workspace", sub, []) when sub in ["new", "add"],
+  defp positional_values("workspace", "new", []),
     do: {:data, [:projects]}
 
-  defp positional_values("workspace", sub, []) when sub in ["setup", "destroy", "rm"],
-    do: {:data, [:workspaces]}
+  defp positional_values("workspace", "label", []),
+    do: {:static, ["add", "rm", "set", "ls"]}
+
+  defp positional_values("workspace", "label", [action])
+       when action in ["add", "rm", "set", "ls"],
+       do: {:data, [:workspaces]}
+
+  defp positional_values("workspace", sub, [])
+       when sub in ["add", "edit", "setup", "destroy", "rm", "status"],
+       do: {:data, [:workspaces]}
 
   defp positional_values("hooks", sub, []) when sub in ["ls", "allow", "revoke"],
     do: {:data, [:targets]}
-
-  defp positional_values("workspace", sub, []) when sub in ["rm", "add"],
-    do: {:data, [:workspaces]}
 
   defp positional_values("config", sub, []) when sub in ["get", "set"] do
     {:static, @config_keys}
