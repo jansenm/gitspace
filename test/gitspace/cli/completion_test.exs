@@ -98,6 +98,20 @@ defmodule Gitspace.CLI.CompletionTest do
 
     {workspace_hooks, 0} = cli(["__complete", "2", "workspace", "setup", ""])
     assert "vemags@dev" in lines(workspace_hooks)
+
+    {workspace_edit, 0} = cli(["__complete", "2", "workspace", "edit", ""])
+    assert "vemags@dev" in lines(workspace_edit)
+
+    {workspace_add, 0} = cli(["__complete", "2", "workspace", "add", ""])
+    assert "vemags@dev" in lines(workspace_add)
+
+    {label_subcommands, 0} = cli(["__complete", "2", "workspace", "label", ""])
+    assert Enum.sort(lines(label_subcommands)) == ["add", "ls", "rm", "set"]
+
+    {label_workspaces, 0} =
+      cli(["__complete", "3", "workspace", "label", "add", ""])
+
+    assert "vemags@dev" in lines(label_workspaces)
   end
 
   test "completes dynamic projects, workspaces and members" do
