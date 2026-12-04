@@ -799,12 +799,19 @@ their tracking; the first `gitspace push` corrects a mismatched upstream.
 
 ```sh
 gitspace rebase                        # every managed worktree
+gitspace rebase --all                  # the same, explicitly
+gitspace rebase --project vemags       # every workspace of one project
+gitspace rebase project:vemags         # the same, as a target
 gitspace rebase vemags@JENKINS-123     # owned members of one workspace
 gitspace rebase vemags@JENKINS-123:api --fetch
 gitspace rebase --continue             # every worktree with a rebase in progress
 gitspace rebase --abort --yes          # abort and roll back the last batch
 gitspace rebase --abort vemags@JENKINS-123:api
 ```
+
+Without a target, `--all` rebases every managed worktree; `--project NAME` or a project target
+limits the batch to that project's active workspaces. `--all` and `--project` take no target and
+are mutually exclusive.
 
 Each worktree is rebased independently onto the ref it was derived from. A topic branch
 created from `main` therefore rebases onto `origin/main`, not onto its own same-named remote

@@ -532,6 +532,14 @@ Rebase each worktree onto the ref it was derived from, falling back to its
 configured upstream for plain checkouts. A branch whose push target does not
 exist yet is reported up to date. Conflicts are left in place and the
 remaining worktrees are still attempted.
+.B \-\-all
+is an explicit batch over every managed worktree.
+.B \-\-project NAME
+selects every active workspace of that project; a project target does the same.
+.B \-\-all
+and
+.B \-\-project
+do not take a target and are mutually exclusive.
 .TP
 .B gitspace base TARGET [REF|--clear]
 Show or change the ref a checkout rebases onto. The base is recorded in

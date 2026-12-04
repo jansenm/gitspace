@@ -1,7 +1,7 @@
 defmodule Gitspace.CLITest do
   use Gitspace.IndexCase, async: false
 
-  alias Gitspace.{Config, Fixtures, Git, Index, Marker, Projects, Repos}
+  alias Gitspace.{Config, Fixtures, Git, Index, Marker, Projects, Repos, Workspaces}
   alias Gitspace.Git.Worktree
   alias Gitspace.Index.Repository
 
@@ -547,6 +547,39 @@ defmodule Gitspace.CLITest do
     {again, 0} = cli(["rebase", "--json"])
     entry = Jason.decode!(again)["data"]["entries"] |> hd()
     assert entry["status"] == "up_to_date"
+  end
+
+  test "rebase supports --all, --project and a project target", %{config: config} do
+    {_, 0} = cli(["co", "demo@main", "--topic", "other", "--json"])
+
+    {:ok, first} = Workspaces.get(config, "demo@JENKINS-123")
+    {:ok, second} = Workspaces.get(config, "demo@other")
+    first_path = first.members |> hd() |> then(& &1.checkout.path)
+    second_path = second.members |> hd() |> then(& &1.checkout.path)
+
+    {all, 0} = cli(["rebase", "--all", "--json"])
+    paths = all |> Jason.decode!() |> get_in(["data", "entries"]) |> Enum.map(& &1["path"])
+    assert first_path in paths
+    assert second_path in paths
+
+    {project, 0} = cli(["rebase", "project:demo", "--json"])
+
+    handles =
+      project |> Jason.decode!() |> get_in(["data", "entries"]) |> Enum.map(& &1["handle"])
+
+    assert "demo@JENKINS-123:demo" in handles
+    assert "demo@other:demo" in handles
+
+    {flag, 0} = cli(["rebase", "--project", "demo", "--json"])
+    handles = flag |> Jason.decode!() |> get_in(["data", "entries"]) |> Enum.map(& &1["handle"])
+    assert "demo@JENKINS-123:demo" in handles
+    assert "demo@other:demo" in handles
+
+    {conflict, 2} = cli(["rebase", "--all", "project:demo", "--json"])
+    assert Jason.decode!(conflict)["error"]["code"] == "usage"
+
+    {conflict, 2} = cli(["rebase", "--all", "--project", "demo", "--json"])
+    assert Jason.decode!(conflict)["error"]["code"] == "usage"
   end
 
   test "a not-yet-pushed branch is reported up to date in text and JSON", %{

@@ -1,7 +1,7 @@
 defmodule Gitspace.CLI.Rebase do
   @moduledoc false
 
-  alias Gitspace.{Checkouts, Error, RebaseJournal, Repos, Targets}
+  alias Gitspace.{Checkouts, Error, Projects, RebaseJournal, Repos, Targets, Workspaces}
   alias Gitspace.CLI.Helpers
   alias Gitspace.Git
   alias Gitspace.Git.{Operation, Rebase, Status}
@@ -9,13 +9,13 @@ defmodule Gitspace.CLI.Rebase do
 
   def run(global, args) do
     with {:ok, opts, rest} <- Helpers.parse(args, strict()),
-         :ok <- validate_options(opts),
+         :ok <- validate_options(opts, rest),
          {:ok, mode} <- mode(opts),
          :ok <- confirm_batch_abort(global, opts, mode, rest),
          {:ok, config} <- Helpers.load_config(),
          :ok <- Helpers.start_index(config),
          journal = journal(mode, config),
-         {:ok, entries} <- entries(config, rest, mode, journal),
+         {:ok, entries} <- entries(config, rest, mode, journal, opts),
          {:ok, fetch_errors} <- fetch(config, entries, opts) do
       results =
         entries
@@ -38,16 +38,26 @@ defmodule Gitspace.CLI.Rebase do
   defp journal(_mode, _config), do: nil
 
   defp strict do
-    [continue: :boolean, abort: :boolean, fetch: :boolean] ++ Helpers.global_strict()
+    [continue: :boolean, abort: :boolean, fetch: :boolean, all: :boolean, project: :string] ++
+      Helpers.global_strict()
   end
 
-  defp validate_options(opts) do
+  defp validate_options(opts, rest) do
     cond do
       opts[:continue] && opts[:abort] ->
         {:error, Error.new(:usage, "--continue and --abort are mutually exclusive")}
 
       opts[:fetch] && (opts[:continue] || opts[:abort]) ->
         {:error, Error.new(:usage, "--fetch only applies when starting a rebase")}
+
+      opts[:all] && opts[:project] ->
+        {:error, Error.new(:usage, "--all and --project are mutually exclusive")}
+
+      opts[:all] && rest != [] ->
+        {:error, Error.new(:usage, "--all does not take a target")}
+
+      opts[:project] && rest != [] ->
+        {:error, Error.new(:usage, "--project does not take a target")}
 
       true ->
         :ok
@@ -68,7 +78,29 @@ defmodule Gitspace.CLI.Rebase do
 
   defp confirm_batch_abort(_global, _opts, _mode, _rest), do: :ok
 
-  defp entries(config, [], mode, journal) do
+  defp entries(config, [], mode, journal, opts) do
+    if is_binary(opts[:project]) do
+      entries_for_project(config, opts[:project], mode)
+    else
+      all_entries(config, mode, journal)
+    end
+  end
+
+  defp entries(config, [target], mode, _journal, _opts) do
+    with {:ok, resolved} <- Targets.resolve(config, target) do
+      resolved_entries(config, resolved, mode)
+    end
+  end
+
+  defp entries(_config, _rest, _mode, _journal, _opts) do
+    {:error,
+     Error.new(
+       :usage,
+       "usage: gitspace rebase [<target>|--all|--project P] [--continue|--abort] [--fetch]"
+     )}
+  end
+
+  defp all_entries(config, mode, journal) do
     checkouts = Checkouts.list(config, kind: "worktree", source: "managed")
 
     checkouts =
@@ -91,15 +123,44 @@ defmodule Gitspace.CLI.Rebase do
     {:ok, Enum.map(checkouts, &entry_for_checkout/1)}
   end
 
-  defp entries(config, [target], mode, _journal) do
-    with {:ok, resolved} <- Targets.resolve(config, target) do
-      resolved_entries(config, resolved, mode)
+  defp entries_for_project(config, name, mode) do
+    with {:ok, project} <- Projects.get(config, name) do
+      workspaces =
+        config
+        |> Workspaces.list()
+        |> Enum.filter(fn workspace ->
+          elem(Workspaces.parts(workspace), 0) == project.name
+        end)
+
+      cond do
+        workspaces == [] ->
+          {:error,
+           Error.new(:not_found, "project #{project.name} has no active workspaces",
+             hint: "create one with `gitspace co #{project.name} --topic ...`"
+           )}
+
+        true ->
+          entries =
+            workspaces
+            |> Enum.flat_map(fn workspace ->
+              Enum.map(workspace.members, &entry_for_member(workspace, &1))
+            end)
+            |> Enum.uniq_by(& &1.path)
+
+          entries =
+            if mode in [:continue, :abort] do
+              Enum.map(entries, &maybe_skip(&1, mode))
+            else
+              entries
+            end
+
+          {:ok, entries}
+      end
     end
   end
 
-  defp entries(_config, _rest, _mode, _journal) do
-    {:error,
-     Error.new(:usage, "usage: gitspace rebase [<target>] [--continue|--abort] [--fetch]")}
+  defp resolved_entries(config, {:project, project}, mode) do
+    entries_for_project(config, project.name, mode)
   end
 
   defp resolved_entries(_config, {:workspace, workspace}, mode) do

@@ -279,11 +279,19 @@ defmodule Gitspace.CLI.Spec do
       group: :work,
       summary: "rebase worktrees onto their base",
       usage: [
-        "gitspace rebase [<workspace|workspace:member|checkout|repo>] [--fetch]",
-        "gitspace rebase [<target>] --continue",
-        "gitspace rebase [<target>] --abort [--yes]"
+        "gitspace rebase [<workspace|workspace:member|checkout|repo|project>] [--fetch]",
+        "gitspace rebase --all [--fetch]",
+        "gitspace rebase --project <name> [--fetch]",
+        "gitspace rebase [<target>|--all|--project <name>] --continue",
+        "gitspace rebase [<target>|--all|--project <name>] --abort [--yes]"
       ],
-      flags: [fetch: :boolean, continue: :boolean, abort: :boolean],
+      flags: [
+        fetch: :boolean,
+        continue: :boolean,
+        abort: :boolean,
+        all: :boolean,
+        project: :string
+      ],
       subcommands: [],
       hidden: false
     },
