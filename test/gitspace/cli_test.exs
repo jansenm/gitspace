@@ -460,6 +460,33 @@ defmodule Gitspace.CLITest do
     assert entry["handle"] == "demo"
   end
 
+  test "push refreshes cached risk even when the branch is up to date", %{path: path} do
+    Fixtures.configure_user(path)
+
+    Fixtures.write(path, "cache.txt", "first\n")
+    Fixtures.commit!(path, "first")
+    {_, 0} = cli(["push", "demo@JENKINS-123:demo", "--json"])
+
+    Fixtures.write(path, "cache.txt", "second\n")
+    Fixtures.commit!(path, "second")
+    {_, 0} = cli(["status", "demo@JENKINS-123:demo", "--refresh", "--json"])
+
+    {before, 0} = cli(["--json"])
+    assert Enum.any?(Jason.decode!(before)["data"]["needs"], &(&1["name"] == "demo@JENKINS-123"))
+
+    Git.run!(["push"], cd: path)
+
+    {up_to_date, 0} = cli(["push", "demo@JENKINS-123:demo", "--json"])
+    assert hd(Jason.decode!(up_to_date)["data"]["entries"])["status"] == "up_to_date"
+
+    {after_push, 0} = cli(["--json"])
+
+    refute Enum.any?(
+             Jason.decode!(after_push)["data"]["needs"],
+             &(&1["name"] == "demo@JENKINS-123")
+           )
+  end
+
   test "push dry-run does not update the remote", %{path: path, source: source} do
     Fixtures.configure_user(path)
     Fixtures.write(path, "first.txt", "1\n")

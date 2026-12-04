@@ -17,7 +17,7 @@ defmodule Gitspace.CLI.Push do
       results =
         entries
         |> Enum.map(&push_entry(&1, opts, force))
-        |> Enum.map(&refresh(&1, config))
+        |> Enum.map(&refresh(&1, config, !!opts[:dry_run]))
 
       data = %{
         target: target,
@@ -151,7 +151,7 @@ defmodule Gitspace.CLI.Push do
   end
 
   defp push_entry(entry, opts, force) do
-    base = Map.drop(entry, [:checkout])
+    base = entry
 
     if not File.dir?(entry.path) do
       Map.merge(base, %{
@@ -191,12 +191,13 @@ defmodule Gitspace.CLI.Push do
     end
   end
 
-  defp refresh(%{checkout: checkout, status: :pushed} = entry, config) do
-    _ = Checkouts.refresh(config, checkout)
+  defp refresh(%{checkout: checkout, status: status} = entry, config, dry_run)
+       when status in [:pushed, :up_to_date] do
+    unless dry_run, do: Checkouts.refresh(config, checkout)
     entry
   end
 
-  defp refresh(entry, _config), do: entry
+  defp refresh(entry, _config, _dry_run), do: entry
 
   defp respond(%{entries: entries} = data) do
     failures = Enum.filter(entries, &(&1.status in [:failed, :rejected]))
