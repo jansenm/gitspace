@@ -29,7 +29,7 @@ defmodule Gitspace.CLI do
     Workspace
   }
 
-  @global_flags ~w(--json --no-color --verbose --yes --help --version -h)
+  @global_flags ~w(--json --no-color --verbose --yes --include-snoozed --help --version -h)
 
   def main(args) do
     args = Enum.map(args, &to_string/1)
@@ -349,7 +349,9 @@ defmodule Gitspace.CLI do
         yet is reported up to date instead of failing. A conflict is reported
         and left in place while the remaining worktrees are still attempted.
         --continue and --abort operate on one target, or on every matching
-        worktree when no target, --all or --project is given. --abort also rolls
+        worktree when no target, --all or --project is given. Snoozed
+        workspaces are skipped by batch targets; --include-snoozed includes
+        them. --continue and --abort always include them. --abort also rolls
         back completed rebases from the last batch (recorded in
         <data>/rebase.json), but only while HEAD still matches the rebased head
         and the working tree is clean. --fetch updates the mirrors before

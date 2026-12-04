@@ -141,6 +141,18 @@ defmodule Gitspace.CLI.WorkspaceTest do
     assert Jason.decode!(output)["error"]["code"] == "usage"
   end
 
+  test "workspace add preserves an existing snooze", %{config: config} do
+    {_, 0} = cli(["project", "new", "multi", "--repo", "a", "--repo", "b", "--json"])
+    {_, 0} = cli(["co", "multi@main", "--topic", "dev", "--only", "a", "--json"])
+    {_, 0} = cli(["workspace", "snooze", "multi@dev", "--for", "1h", "--json"])
+
+    {_, 0} = cli(["workspace", "add", "multi@dev", "--own", "b@main", "--json"])
+
+    {:ok, workspace} = Gitspace.Workspaces.get(config, "multi@dev")
+    assert workspace.snoozed_until
+    assert length(workspace.members) == 2
+  end
+
   test "workspace new dry-run writes nothing, then creates and reports status" do
     dry_args = [
       "workspace",

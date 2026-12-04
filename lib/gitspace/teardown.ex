@@ -818,6 +818,9 @@ defmodule Gitspace.Teardown do
       topic: topic,
       description: workspace.description,
       labels: Enum.map(workspace.labels, & &1.label),
+      snoozed_at: workspace.snoozed_at && DateTime.to_iso8601(workspace.snoozed_at),
+      snoozed_until: workspace.snoozed_until && DateTime.to_iso8601(workspace.snoozed_until),
+      snooze_reason: workspace.snooze_reason,
       created_at:
         (workspace.inserted_at && DateTime.to_iso8601(workspace.inserted_at)) ||
           DateTime.utc_now() |> DateTime.to_iso8601(),

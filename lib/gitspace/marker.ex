@@ -124,8 +124,14 @@ defmodule Gitspace.Marker do
       "description" => Map.get(attrs, :description),
       "labels" => Map.get(attrs, :labels, []),
       "created_at" => Map.get(attrs, :created_at, DateTime.utc_now() |> DateTime.to_iso8601()),
+      "snoozed_at" => Map.get(attrs, :snoozed_at),
+      "snoozed_until" => Map.get(attrs, :snoozed_until),
+      "snooze_reason" => Map.get(attrs, :snooze_reason),
       "members" => Map.get(attrs, :members, [])
     }
+    |> Map.reject(fn {key, value} ->
+      key in ["snoozed_at", "snoozed_until", "snooze_reason"] and is_nil(value)
+    end)
   end
 
   @doc false

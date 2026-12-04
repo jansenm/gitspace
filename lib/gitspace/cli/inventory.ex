@@ -7,14 +7,22 @@ defmodule Gitspace.CLI.Inventory do
   alias Gitspace.Git.{Changes, Operation}
 
   def inbox(global, args) do
-    with {:ok, opts, rest} <- Helpers.parse(args, [refresh: :boolean] ++ Helpers.global_strict()),
+    with {:ok, opts, rest} <-
+           Helpers.parse(
+             args,
+             [refresh: :boolean] ++ Helpers.global_strict()
+           ),
          :ok <- Helpers.no_extra_args(rest),
          {:ok, config} <- Helpers.load_config(),
          :ok <- Helpers.start_index(config) do
       progress = Progress.callback(global, "refreshing")
 
-      {:ok, Inventory.inbox(config, refresh: !!opts[:refresh], progress: progress),
-       &render_inbox/1}
+      {:ok,
+       Inventory.inbox(config,
+         refresh: !!opts[:refresh],
+         include_snoozed: !!opts[:include_snoozed],
+         progress: progress
+       ), &render_inbox/1}
     end
   end
 
@@ -276,9 +284,12 @@ defmodule Gitspace.CLI.Inventory do
   defp render_inbox(data) do
     counts = data.counts
 
+    snoozed = Map.get(counts, :snoozed, 0)
+    snoozed_text = if snoozed > 0, do: " · #{snoozed} snoozed", else: ""
+
     IO.puts(
       "#{counts.repositories} repos · #{counts.checkouts} checkouts · " <>
-        "#{counts.workspaces} workspaces · #{counts.needs} need a decision"
+        "#{counts.workspaces} workspaces · #{counts.needs} need a decision#{snoozed_text}"
     )
 
     IO.puts("")
@@ -322,6 +333,16 @@ defmodule Gitspace.CLI.Inventory do
       end)
     end
 
+    if Map.get(data, :include_snoozed, false) and data[:snoozed] not in [nil, []] do
+      IO.puts("")
+      IO.puts("SNOOZED")
+
+      Enum.each(data.snoozed, fn row ->
+        reason = if row.snooze_reason, do: " (#{row.snooze_reason})", else: ""
+        IO.puts("  #{row.name}  until #{DateTime.to_iso8601(row.snoozed_until)}#{reason}")
+      end)
+    end
+
     IO.puts("")
     IO.puts("next: gitspace ls · gitspace doctor")
   end
@@ -343,6 +364,7 @@ defmodule Gitspace.CLI.Inventory do
         "AHEAD",
         "BEHIND",
         "UNPUSHED",
+        "SNOOZED",
         "AGE"
       ] ++ if(verbose, do: ["HASH", "MIRROR"], else: [])
 
@@ -353,10 +375,11 @@ defmodule Gitspace.CLI.Inventory do
           row.topic || "-",
           row.member || row.repo,
           ref_label(row),
-          number(row.dirty, row.stale),
-          number(row.ahead, row.stale),
-          number(row.behind, row.stale),
-          number(row.unpushed, row.stale),
+          stat(row, :dirty),
+          stat(row, :ahead),
+          stat(row, :behind),
+          stat(row, :unpushed),
+          snooze_label(row),
           row.age
         ]
 
@@ -382,19 +405,26 @@ defmodule Gitspace.CLI.Inventory do
     )
 
     IO.puts("labels: #{labels}")
+
+    if workspace.snoozed do
+      reason = if workspace.snooze_reason, do: " (#{workspace.snooze_reason})", else: ""
+      IO.puts("snoozed: until #{DateTime.to_iso8601(workspace.snoozed_until)}#{reason}")
+    end
+
     IO.puts("")
 
     Output.table(
-      ["MEMBER", "OWN", "REF", "DIRTY", "AHEAD", "BEHIND", "UNPUSHED", "STATE"],
+      ["MEMBER", "OWN", "REF", "DIRTY", "AHEAD", "BEHIND", "UNPUSHED", "SNOOZED", "STATE"],
       Enum.map(workspace.members, fn member ->
         [
           member.handle,
           member.ownership,
           ref_label(member),
-          number(member.dirty, member.stale),
-          number(member.ahead, member.stale),
-          number(member.behind, member.stale),
-          number(member.unpushed, member.stale),
+          stat(member, :dirty),
+          stat(member, :ahead),
+          stat(member, :behind),
+          stat(member, :unpushed),
+          snooze_label(member),
           member.state
         ]
       end)
@@ -447,12 +477,18 @@ defmodule Gitspace.CLI.Inventory do
     IO.puts("  repo:      #{checkout.repo}")
     IO.puts("  branch:    #{ref_label(checkout)}")
     IO.puts("  head:      #{short_sha(checkout.head_sha)}")
+
+    if checkout.snoozed do
+      reason = if checkout.snooze_reason, do: " (#{checkout.snooze_reason})", else: ""
+      IO.puts("  snoozed:   until #{DateTime.to_iso8601(checkout.snoozed_until)}#{reason}")
+    end
+
     IO.puts("  state:     #{checkout.state}#{if checkout.stale, do: " (status stale)", else: ""}")
     IO.puts("  source:    #{checkout.source} (#{checkout.kind_name})")
-    IO.puts("  dirty:     #{number(checkout.dirty, checkout.stale)}")
-    IO.puts("  ahead:     #{number(checkout.ahead, checkout.stale)}")
-    IO.puts("  behind:    #{number(checkout.behind, checkout.stale)}")
-    IO.puts("  unpushed:  #{number(checkout.unpushed, checkout.stale)}")
+    IO.puts("  dirty:     #{stat(checkout, :dirty)}")
+    IO.puts("  ahead:     #{stat(checkout, :ahead)}")
+    IO.puts("  behind:    #{stat(checkout, :behind)}")
+    IO.puts("  unpushed:  #{stat(checkout, :unpushed)}")
     IO.puts("  age:       #{checkout.age}")
 
     if checkout.operation do
@@ -547,6 +583,12 @@ defmodule Gitspace.CLI.Inventory do
     IO.puts("  path:      #{workspace.marker_path |> Path.dirname()}")
     IO.puts("  labels:    #{labels}")
     IO.puts("  describe:  #{workspace.description || "-"}")
+
+    if workspace.snoozed do
+      reason = if workspace.snooze_reason, do: " (#{workspace.snooze_reason})", else: ""
+      IO.puts("  snoozed:   until #{DateTime.to_iso8601(workspace.snoozed_until)}#{reason}")
+    end
+
     IO.puts("  marker:    #{workspace.marker_path}")
     IO.puts("")
 
@@ -566,6 +608,11 @@ defmodule Gitspace.CLI.Inventory do
     IO.puts("  branch:    #{checkout.branch || "(detached)"}")
     IO.puts("  head:      #{short_sha(checkout.head)}")
     IO.puts("  source:    #{checkout.source} (#{checkout.kind_name})")
+
+    if checkout.snoozed do
+      reason = if checkout.snooze_reason, do: " (#{checkout.snooze_reason})", else: ""
+      IO.puts("  snoozed:   until #{DateTime.to_iso8601(checkout.snoozed_until)}#{reason}")
+    end
 
     if checkout.created_by do
       IO.puts("  created:   #{checkout.created_by}")
@@ -649,6 +696,14 @@ defmodule Gitspace.CLI.Inventory do
   defp ref_label(%{branch: branch}) when is_binary(branch), do: branch
   defp ref_label(%{head_sha: sha}) when is_binary(sha), do: "(detached #{short_sha(sha)})"
   defp ref_label(_row), do: "(detached)"
+
+  defp stat(row, field), do: number(Map.get(row, field), row.stale, row.stats_hidden)
+
+  defp number(value, stale, true), do: if(stale, do: "-", else: number(value, stale))
+  defp number(value, stale, _hidden), do: number(value, stale)
+
+  defp snooze_label(%{snoozed: true, snoozed_until: until}), do: DateTime.to_iso8601(until)
+  defp snooze_label(_row), do: "-"
 
   defp number(nil, _stale), do: "?"
   defp number(_value, true), do: "?"

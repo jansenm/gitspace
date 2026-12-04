@@ -326,6 +326,15 @@ Labels live in the workspace marker and survive a reindex.
 .B gitspace workspace edit WORKSPACE [\-\-description D|--clear-description]
 Change the workspace description.
 .TP
+.B gitspace workspace snooze WORKSPACE [\-\-for 7d|--until DATE] [\-\-reason TEXT]
+Hide a workspace from the inbox and from batch commands. The default duration
+is seven days.
+.B \-\-until
+accepts a date or timestamp.
+.TP
+.B gitspace workspace unsnooze WORKSPACE
+Clear the snooze.
+.TP
 .B gitspace workspace env edit [WORKSPACE] [\-\-local]
 Open
 .I <workspace>/.env
@@ -372,6 +381,8 @@ and
 filter;
 .B \-\-all
 includes torn-down workspaces.
+.B \-\-snoozed
+lists only actively snoozed workspaces.
 .B \-\-paths
 prints one workspace path per line, for
 .BR fzf .
@@ -540,6 +551,10 @@ selects every active workspace of that project; a project target does the same.
 and
 .B \-\-project
 do not take a target and are mutually exclusive.
+.B \-\-include-snoozed
+includes snoozed workspaces in a batch; explicit targets and
+.B \-\-continue/--abort
+always include them. Snoozed cached statistics stay hidden until refreshed.
 .TP
 .B gitspace base TARGET [REF|--clear]
 Show or change the ref a checkout rebases onto. The base is recorded in

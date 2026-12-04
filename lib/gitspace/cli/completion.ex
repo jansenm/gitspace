@@ -270,7 +270,7 @@ defmodule Gitspace.CLI.Completion do
        do: {:data, [:workspaces]}
 
   defp positional_values("workspace", sub, [])
-       when sub in ["add", "edit", "setup", "destroy", "rm", "status"],
+       when sub in ["add", "edit", "setup", "destroy", "rm", "status", "snooze", "unsnooze"],
        do: {:data, [:workspaces]}
 
   defp positional_values("hooks", sub, []) when sub in ["ls", "allow", "revoke"],

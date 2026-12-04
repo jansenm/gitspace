@@ -690,7 +690,10 @@ defmodule Gitspace.Create do
       members: marker["members"] || [],
       labels: List.wrap(marker["labels"]),
       description: marker["description"],
-      created_at: marker["created_at"]
+      created_at: marker["created_at"],
+      snoozed_at: marker["snoozed_at"],
+      snoozed_until: marker["snoozed_until"],
+      snooze_reason: marker["snooze_reason"]
     }
   end
 
@@ -725,12 +728,24 @@ defmodule Gitspace.Create do
       members: members,
       labels: Enum.map(workspace.labels, & &1.label),
       description: workspace.description,
-      created_at: workspace.inserted_at && DateTime.to_iso8601(workspace.inserted_at)
+      created_at: workspace.inserted_at && DateTime.to_iso8601(workspace.inserted_at),
+      snoozed_at: workspace.snoozed_at && DateTime.to_iso8601(workspace.snoozed_at),
+      snoozed_until: workspace.snoozed_until && DateTime.to_iso8601(workspace.snoozed_until),
+      snooze_reason: workspace.snooze_reason
     }
   end
 
   defp empty_existing do
-    %{exists?: false, members: [], labels: [], description: nil, created_at: nil}
+    %{
+      exists?: false,
+      members: [],
+      labels: [],
+      description: nil,
+      created_at: nil,
+      snoozed_at: nil,
+      snoozed_until: nil,
+      snooze_reason: nil
+    }
   end
 
   defp empty_dir?(dir) do
@@ -1972,6 +1987,9 @@ defmodule Gitspace.Create do
       description: description,
       labels: Enum.uniq(existing.labels ++ List.wrap(opts[:labels])),
       created_at: existing.created_at || DateTime.utc_now() |> DateTime.to_iso8601(),
+      snoozed_at: existing[:snoozed_at],
+      snoozed_until: existing[:snoozed_until],
+      snooze_reason: existing[:snooze_reason],
       members: members
     )
   end

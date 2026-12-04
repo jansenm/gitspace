@@ -638,6 +638,35 @@ gitspace project edit vemags --clear-description
 `gitspace ls --label review` filters by label. `gitspace show <workspace>` displays labels and
 the description; `status` deliberately shows only live state.
 
+## Snoozing workspaces
+
+A workspace whose ticket is moving slowly can be snoozed:
+
+```sh
+gitspace workspace snooze vemags@4711 --for 7d --reason "waiting for review"
+gitspace workspace snooze vemags@4711 --until 2026-12-31
+gitspace workspace unsnooze vemags@4711
+```
+
+The default duration is seven days. A snoozed workspace leaves the inbox and is
+skipped by batch commands such as `rebase` without an explicit target. Explicit
+targets still run, and `rebase --continue`/`--abort` always include snoozed
+workspaces so a half-finished operation cannot hide.
+
+```sh
+gitspace --include-snoozed          # show the SNOOZED section in the inbox
+gitspace rebase --all --include-snoozed
+gitspace workspace ls --snoozed
+```
+
+Cached git statistics are hidden for a snoozed workspace while they are stale,
+so an old “3 unpushed” cannot look current. A refresh (`gitspace --refresh`,
+`status --refresh`, or `ls --refresh`) makes the numbers visible again. Snooze
+metadata lives in the workspace marker and survives a reindex.
+
+`gitspace repo fetch` remains repository-level; it is not filtered by workspace
+snoozes because a repository can belong to both snoozed and active workspaces.
+
 ## Removing workspaces
 
 ```sh
@@ -801,6 +830,7 @@ their tracking; the first `gitspace push` corrects a mismatched upstream.
 gitspace rebase                        # every managed worktree
 gitspace rebase --all                  # the same, explicitly
 gitspace rebase --project vemags       # every workspace of one project
+gitspace rebase --all --include-snoozed  # batch including snoozed workspaces
 gitspace rebase project:vemags         # the same, as a target
 gitspace rebase vemags@JENKINS-123     # owned members of one workspace
 gitspace rebase vemags@JENKINS-123:api --fetch

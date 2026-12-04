@@ -442,9 +442,15 @@ defmodule Gitspace.CLI.Spec do
           aliases: [],
           summary: "list workspaces",
           usage: [
-            "gitspace workspace ls [--project P] [--label L] [--all] [--paths] [--json]"
+            "gitspace workspace ls [--project P] [--label L] [--all] [--snoozed] [--paths] [--json]"
           ],
-          flags: [project: :string, label: :string, all: :boolean, paths: :boolean],
+          flags: [
+            project: :string,
+            label: :string,
+            all: :boolean,
+            snoozed: :boolean,
+            paths: :boolean
+          ],
           subcommands: [],
           hidden: false
         },
@@ -456,6 +462,26 @@ defmodule Gitspace.CLI.Spec do
             "gitspace workspace edit <workspace> [--description D] [--clear-description]"
           ],
           flags: [description: :string, clear_description: :boolean],
+          subcommands: [],
+          hidden: false
+        },
+        %{
+          name: "snooze",
+          aliases: [],
+          summary: "hide a workspace from attention",
+          usage: [
+            "gitspace workspace snooze <workspace> [--for 7d|--until DATE] [--reason TEXT]"
+          ],
+          flags: [for: :string, until: :string, reason: :string],
+          subcommands: [],
+          hidden: false
+        },
+        %{
+          name: "unsnooze",
+          aliases: [],
+          summary: "restore a snoozed workspace",
+          usage: ["gitspace workspace unsnooze <workspace>"],
+          flags: [],
           subcommands: [],
           hidden: false
         },
