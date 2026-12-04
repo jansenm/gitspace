@@ -79,16 +79,18 @@ defmodule Gitspace.CLI.Rebase do
   defp confirm_batch_abort(_global, _opts, _mode, _rest), do: :ok
 
   defp entries(config, [], mode, journal, opts) do
+    include_snoozed? = !!opts[:include_snoozed] or mode in [:continue, :abort]
+
     if is_binary(opts[:project]) do
-      entries_for_project(config, opts[:project], mode)
+      entries_for_project(config, opts[:project], mode, include_snoozed?)
     else
-      all_entries(config, mode, journal)
+      all_entries(config, mode, journal, include_snoozed?)
     end
   end
 
-  defp entries(config, [target], mode, _journal, _opts) do
+  defp entries(config, [target], mode, _journal, opts) do
     with {:ok, resolved} <- Targets.resolve(config, target) do
-      resolved_entries(config, resolved, mode)
+      resolved_entries(config, resolved, mode, opts)
     end
   end
 
@@ -100,8 +102,16 @@ defmodule Gitspace.CLI.Rebase do
      )}
   end
 
-  defp all_entries(config, mode, journal) do
+  defp all_entries(config, mode, journal, include_snoozed?) do
     checkouts = Checkouts.list(config, kind: "worktree", source: "managed")
+    had_checkouts? = checkouts != []
+
+    checkouts =
+      if include_snoozed? do
+        checkouts
+      else
+        Enum.reject(checkouts, &MapSet.member?(snoozed_checkout_ids(config), &1.id))
+      end
 
     checkouts =
       cond do
@@ -120,10 +130,25 @@ defmodule Gitspace.CLI.Rebase do
           checkouts
       end
 
-    {:ok, Enum.map(checkouts, &entry_for_checkout/1)}
+    if checkouts == [] and had_checkouts? and not include_snoozed? do
+      {:error,
+       Error.new(:not_found, "all workspaces are snoozed",
+         hint: "use --include-snoozed to rebase them anyway"
+       )}
+    else
+      {:ok, Enum.map(checkouts, &entry_for_checkout/1)}
+    end
   end
 
-  defp entries_for_project(config, name, mode) do
+  defp snoozed_checkout_ids(config) do
+    config
+    |> Workspaces.list()
+    |> Enum.filter(&Workspaces.snoozed?/1)
+    |> Enum.flat_map(fn workspace -> Enum.map(workspace.members, & &1.checkout_id) end)
+    |> MapSet.new()
+  end
+
+  defp entries_for_project(config, name, mode, include_snoozed?) do
     with {:ok, project} <- Projects.get(config, name) do
       workspaces =
         config
@@ -131,12 +156,20 @@ defmodule Gitspace.CLI.Rebase do
         |> Enum.filter(fn workspace ->
           elem(Workspaces.parts(workspace), 0) == project.name
         end)
+        |> then(fn workspaces ->
+          if include_snoozed? or mode in [:continue, :abort] do
+            workspaces
+          else
+            Enum.reject(workspaces, &Workspaces.snoozed?/1)
+          end
+        end)
 
       cond do
         workspaces == [] ->
           {:error,
-           Error.new(:not_found, "project #{project.name} has no active workspaces",
-             hint: "create one with `gitspace co #{project.name} --topic ...`"
+           Error.new(:not_found, "project #{project.name} has no active, unsnoozed workspaces",
+             hint:
+               "create one with `gitspace co #{project.name} --topic ...` or use --include-snoozed"
            )}
 
         true ->
@@ -159,11 +192,16 @@ defmodule Gitspace.CLI.Rebase do
     end
   end
 
-  defp resolved_entries(config, {:project, project}, mode) do
-    entries_for_project(config, project.name, mode)
+  defp resolved_entries(config, {:project, project}, mode, opts) do
+    entries_for_project(
+      config,
+      project.name,
+      mode,
+      !!opts[:include_snoozed] or mode in [:continue, :abort]
+    )
   end
 
-  defp resolved_entries(_config, {:workspace, workspace}, mode) do
+  defp resolved_entries(_config, {:workspace, workspace}, mode, _opts) do
     entries =
       Enum.map(workspace.members, fn member ->
         entry_for_member(workspace, member)
@@ -179,7 +217,7 @@ defmodule Gitspace.CLI.Rebase do
     {:ok, entries}
   end
 
-  defp resolved_entries(_config, {:member, workspace, member}, mode) do
+  defp resolved_entries(_config, {:member, workspace, member}, mode, _opts) do
     if member.ownership == "borrowed" do
       {:error,
        Error.new(:refused, "#{workspace.name}:#{member_name(member)} is borrowed",
@@ -191,11 +229,11 @@ defmodule Gitspace.CLI.Rebase do
     end
   end
 
-  defp resolved_entries(_config, {:checkout, checkout}, mode) do
+  defp resolved_entries(_config, {:checkout, checkout}, mode, _opts) do
     {:ok, [maybe_skip(entry_for_checkout(checkout), mode)]}
   end
 
-  defp resolved_entries(config, {:repo, repo}, mode) do
+  defp resolved_entries(config, {:repo, repo}, mode, _opts) do
     case Checkouts.list(config, repo: repo.slug) do
       [checkout] ->
         {:ok, [maybe_skip(entry_for_checkout(checkout), mode)]}
@@ -214,7 +252,7 @@ defmodule Gitspace.CLI.Rebase do
     end
   end
 
-  defp resolved_entries(_config, _resolved, _mode) do
+  defp resolved_entries(_config, _resolved, _mode, _opts) do
     {:error,
      Error.new(
        :usage,

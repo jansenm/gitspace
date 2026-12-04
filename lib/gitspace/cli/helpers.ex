@@ -9,6 +9,7 @@ defmodule Gitspace.CLI.Helpers do
     no_color: :boolean,
     verbose: :boolean,
     yes: :boolean,
+    include_snoozed: :boolean,
     help: :boolean
   ]
 

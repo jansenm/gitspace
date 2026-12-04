@@ -29,24 +29,41 @@ defmodule Gitspace.Inventory do
 
     all = all_workspace_checkouts ++ external ++ orphans
 
+    snoozed_ids =
+      for workspace <- workspaces, Workspaces.snoozed?(workspace) do
+        workspace.members |> Enum.map(& &1.checkout_id)
+      end
+      |> List.flatten()
+      |> MapSet.new()
+
+    refresh_targets =
+      if opts[:include_snoozed] do
+        all
+      else
+        Enum.reject(all, &MapSet.member?(snoozed_ids, &1.id))
+      end
+
     refreshed =
       if opts[:refresh] do
-        refresh_all(config, all, opts[:progress])
+        refresh_all(config, refresh_targets, opts[:progress])
       else
-        refresh_unknown(config, all, opts[:progress])
+        refresh_unknown(config, refresh_targets, opts[:progress])
       end
 
     workspace_rows = Enum.map(workspaces, &workspace_row(config, &1, refreshed))
     external_rows = Enum.map(external, &checkout_row(config, &1, nil, refreshed))
     orphan_rows = Enum.map(orphans, &checkout_row(config, &1, nil, refreshed))
 
+    {snoozed_rows, active_workspace_rows} =
+      Enum.split_with(workspace_rows, & &1.snoozed)
+
     needs =
-      (workspace_rows ++ external_rows ++ orphan_rows)
+      (active_workspace_rows ++ external_rows ++ orphan_rows)
       |> Enum.filter(&at_risk?/1)
       |> sort_needs()
 
     working =
-      (workspace_rows ++ orphan_rows)
+      (active_workspace_rows ++ orphan_rows)
       |> Enum.reject(&at_risk?/1)
       |> Enum.sort_by(&activity_sort_key/1, :desc)
       |> Enum.take(6)
@@ -56,10 +73,13 @@ defmodule Gitspace.Inventory do
         repositories: Repo.aggregate(Gitspace.Index.Repository, :count),
         checkouts: Repo.aggregate(Checkout, :count),
         workspaces: length(workspaces),
-        needs: length(needs)
+        needs: length(needs),
+        snoozed: length(snoozed_rows)
       },
       needs: needs,
       working: working,
+      snoozed: snoozed_rows,
+      include_snoozed: !!opts[:include_snoozed],
       running: []
     }
   end
@@ -78,6 +98,7 @@ defmodule Gitspace.Inventory do
       |> Enum.uniq()
 
     {project, topic} = Workspaces.parts(workspace)
+    snoozed = Workspaces.snoozed?(workspace)
 
     %{
       kind: :workspace,
@@ -94,6 +115,10 @@ defmodule Gitspace.Inventory do
       missing: Enum.count(members, &(&1.state in ["missing", "broken"])),
       at_risk: reasons != [],
       reasons: reasons,
+      snoozed: snoozed,
+      snoozed_until: workspace.snoozed_until,
+      snooze_reason: workspace.snooze_reason,
+      stats_hidden: snoozed and Enum.all?(members, & &1.stats_hidden),
       last_activity:
         members
         |> Enum.map(& &1.last_seen_at)
@@ -114,7 +139,18 @@ defmodule Gitspace.Inventory do
 
     {project, topic} = membership_parts(membership)
     operation = Operation.read(checkout.path)
-    risk = operation_risk(Checkouts.risk(checkout), operation)
+    stale = not Checkouts.fresh?(checkout, config.status_max_age)
+    workspace = membership && Map.get(membership, :workspace)
+    snoozed = workspace && Workspaces.snoozed?(workspace)
+    stats_hidden = !!(snoozed && stale)
+
+    risk =
+      if stats_hidden do
+        reasons = if operation, do: [Operation.describe(operation)], else: []
+        %{at_risk: reasons != [], reasons: reasons, unknown: true}
+      else
+        operation_risk(Checkouts.risk(checkout), operation)
+      end
 
     %{
       kind: :checkout,
@@ -134,12 +170,16 @@ defmodule Gitspace.Inventory do
       kind_name: checkout.kind,
       hash: mirror_hash(repo.bare_path),
       mirror: repo.bare_path,
-      dirty: checkout.dirty,
-      ahead: checkout.ahead,
-      behind: checkout.behind,
-      unpushed: checkout.unpushed,
-      untracked: checkout.untracked,
-      stale: not Checkouts.fresh?(checkout, config.status_max_age),
+      dirty: if(stats_hidden, do: nil, else: checkout.dirty),
+      ahead: if(stats_hidden, do: nil, else: checkout.ahead),
+      behind: if(stats_hidden, do: nil, else: checkout.behind),
+      unpushed: if(stats_hidden, do: nil, else: checkout.unpushed),
+      untracked: if(stats_hidden, do: nil, else: checkout.untracked),
+      stale: stale,
+      snoozed: !!snoozed,
+      snoozed_until: workspace && workspace.snoozed_until,
+      snooze_reason: workspace && workspace.snooze_reason,
+      stats_hidden: stats_hidden,
       operation: operation,
       risk: risk,
       age: human_age(checkout.last_seen_at || checkout.updated_at),

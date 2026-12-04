@@ -9,6 +9,9 @@ defmodule Gitspace.Index.Workspace do
     field(:state, :string, default: "active")
     field(:marker_path, :string)
     field(:torn_down_at, :utc_datetime_usec)
+    field(:snoozed_at, :utc_datetime_usec)
+    field(:snoozed_until, :utc_datetime_usec)
+    field(:snooze_reason, :string)
 
     has_many(:members, Gitspace.Index.WorkspaceMember)
     has_many(:labels, Gitspace.Index.WorkspaceLabel)
@@ -17,7 +20,7 @@ defmodule Gitspace.Index.Workspace do
   end
 
   @required ~w(name state)a
-  @optional ~w(description marker_path torn_down_at)a
+  @optional ~w(description marker_path torn_down_at snoozed_at snoozed_until snooze_reason)a
 
   def changeset(workspace, attrs) do
     workspace

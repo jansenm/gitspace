@@ -102,6 +102,12 @@ defmodule Gitspace.CLI.CompletionTest do
     {workspace_edit, 0} = cli(["__complete", "2", "workspace", "edit", ""])
     assert "vemags@dev" in lines(workspace_edit)
 
+    {workspace_snooze, 0} = cli(["__complete", "2", "workspace", "snooze", ""])
+    assert "vemags@dev" in lines(workspace_snooze)
+
+    {workspace_unsnooze, 0} = cli(["__complete", "2", "workspace", "unsnooze", ""])
+    assert "vemags@dev" in lines(workspace_unsnooze)
+
     {workspace_add, 0} = cli(["__complete", "2", "workspace", "add", ""])
     assert "vemags@dev" in lines(workspace_add)
 

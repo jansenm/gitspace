@@ -15,6 +15,8 @@ defmodule Gitspace.CLI.Workspace do
       ["status" | rest] -> status(global, rest)
       ["ls" | rest] -> list(global, rest)
       ["edit" | rest] -> edit(global, rest)
+      ["snooze" | rest] -> snooze(rest)
+      ["unsnooze" | rest] -> unsnooze(rest)
       ["rm" | rest] -> remove(global, rest)
       [] -> {:ok, %{help: help()}, &render_help/1}
       ["help"] -> {:ok, %{help: help()}, &render_help/1}
@@ -237,6 +239,7 @@ defmodule Gitspace.CLI.Workspace do
         |> Workspaces.list()
         |> filter_label(opts[:label])
         |> filter_project(opts[:project])
+        |> filter_snoozed(opts[:snoozed])
         |> Enum.map(&workspace_map/1)
 
       {:ok, %{workspaces: workspaces, paths: !!opts[:paths]}, &render_list/1}
@@ -250,6 +253,7 @@ defmodule Gitspace.CLI.Workspace do
       active: :boolean,
       torn_down: :boolean,
       all: :boolean,
+      snoozed: :boolean,
       paths: :boolean
     ] ++ Helpers.global_strict()
   end
@@ -270,6 +274,9 @@ defmodule Gitspace.CLI.Workspace do
     end)
   end
 
+  defp filter_snoozed(workspaces, true), do: Enum.filter(workspaces, &Workspaces.snoozed?/1)
+  defp filter_snoozed(workspaces, _), do: workspaces
+
   defp workspace_map(workspace) do
     owned = Enum.count(workspace.members, &(&1.ownership == "owned"))
     borrowed = Enum.count(workspace.members, &(&1.ownership == "borrowed"))
@@ -279,6 +286,9 @@ defmodule Gitspace.CLI.Workspace do
       name: workspace.name,
       description: workspace.description,
       labels: Enum.map(workspace.labels, & &1.label),
+      snoozed_until: workspace.snoozed_until,
+      snooze_reason: workspace.snooze_reason,
+      snoozed: Workspaces.snoozed?(workspace),
       members: length(workspace.members),
       owned: owned,
       borrowed: borrowed,
@@ -531,6 +541,134 @@ defmodule Gitspace.CLI.Workspace do
     [description: :string, clear_description: :boolean] ++ Helpers.global_strict()
   end
 
+  defp snooze(args) do
+    with {:ok, opts, rest} <- Helpers.parse(args, snooze_strict()),
+         {:ok, name} <-
+           one_arg(rest, "gitspace workspace snooze <workspace> [--for 7d|--until DATE]"),
+         {:ok, until} <- snooze_until(opts),
+         {:ok, config} <- Helpers.load_config(),
+         :ok <- Helpers.start_index(config),
+         {:ok, result} <- Workspaces.snooze(config, name, until, reason(opts)) do
+      {:ok, result, &render_snooze/1}
+    end
+  end
+
+  defp unsnooze(args) do
+    with {:ok, _opts, rest} <- Helpers.parse(args, Helpers.global_strict()),
+         {:ok, name} <- one_arg(rest, "gitspace workspace unsnooze <workspace>"),
+         {:ok, config} <- Helpers.load_config(),
+         :ok <- Helpers.start_index(config),
+         {:ok, result} <- Workspaces.unsnooze(config, name) do
+      {:ok, result, &render_unsnooze/1}
+    end
+  end
+
+  defp snooze_strict do
+    [for: :string, until: :string, reason: :string] ++ Helpers.global_strict()
+  end
+
+  defp snooze_until(opts) do
+    cond do
+      is_binary(opts[:for]) and is_binary(opts[:until]) ->
+        {:error, Error.new(:usage, "--for and --until are mutually exclusive")}
+
+      is_binary(opts[:for]) ->
+        duration_until(opts[:for])
+
+      is_binary(opts[:until]) ->
+        parse_until(opts[:until])
+
+      true ->
+        duration_until("7d")
+    end
+  end
+
+  defp duration_until(value) do
+    case Regex.run(~r/^(\d+)([smhdw])$/, String.trim(value)) do
+      [_, amount, unit] ->
+        seconds =
+          String.to_integer(amount) *
+            case unit do
+              "s" -> 1
+              "m" -> 60
+              "h" -> 3_600
+              "d" -> 86_400
+              "w" -> 604_800
+            end
+
+        until = DateTime.add(DateTime.utc_now(), seconds, :second)
+
+        if seconds > 0 do
+          {:ok, until}
+        else
+          {:error, Error.new(:usage, "--for must be a positive duration, for example 7d")}
+        end
+
+      _ ->
+        {:error,
+         Error.new(:usage, "invalid --for #{inspect(value)}",
+           hint: "use a duration such as 12h, 7d or 2w"
+         )}
+    end
+  end
+
+  defp parse_until(value) do
+    value = String.trim(value)
+    now = DateTime.utc_now()
+
+    parsed =
+      cond do
+        match?({:ok, _, _}, DateTime.from_iso8601(value)) ->
+          {:ok, datetime, _offset} = DateTime.from_iso8601(value)
+          {:ok, datetime}
+
+        match?({:ok, _}, NaiveDateTime.from_iso8601(value)) ->
+          {:ok, naive} = NaiveDateTime.from_iso8601(value)
+          {:ok, DateTime.from_naive!(naive, "Etc/UTC")}
+
+        match?({:ok, _}, Date.from_iso8601(value)) ->
+          {:ok, date} = Date.from_iso8601(value)
+          {:ok, DateTime.new!(date, ~T[23:59:59], "Etc/UTC")}
+
+        true ->
+          {:error,
+           Error.new(:usage, "invalid --until #{inspect(value)}",
+             hint: "use 2026-12-31, 2026-12-31T18:00:00Z or a duration with --for"
+           )}
+      end
+
+    case parsed do
+      {:ok, datetime} ->
+        if DateTime.compare(datetime, now) == :gt do
+          {:ok, datetime}
+        else
+          {:error, Error.new(:usage, "snooze must end in the future")}
+        end
+
+      error ->
+        error
+    end
+  end
+
+  defp reason(opts) do
+    case String.trim(opts[:reason] || "") do
+      "" -> nil
+      reason -> reason
+    end
+  end
+
+  defp render_snooze(result) do
+    suffix = if result.snooze_reason, do: " (#{result.snooze_reason})", else: ""
+
+    IO.puts(
+      "snoozed #{result.workspace} until #{DateTime.to_iso8601(result.snoozed_until)}#{suffix}"
+    )
+  end
+
+  defp render_unsnooze(result) do
+    IO.puts("unsnoozed #{result.workspace}")
+  end
+
   defp render_edit(result) do
     IO.puts("edited #{result.workspace}")
     IO.puts("  description: #{result.description || "(none)"}")
@@ -596,6 +734,9 @@ defmodule Gitspace.CLI.Workspace do
     )
   end
 
+  defp snooze_label(%{snoozed: true, snoozed_until: until}), do: DateTime.to_iso8601(until)
+  defp snooze_label(_workspace), do: "-"
+
   defp render_list(%{paths: true, workspaces: workspaces}) do
     Enum.each(workspaces, fn workspace ->
       if workspace.path, do: IO.puts(workspace.path)
@@ -604,7 +745,7 @@ defmodule Gitspace.CLI.Workspace do
 
   defp render_list(%{workspaces: workspaces}) do
     Output.table(
-      ["NAME", "MEMBERS", "OWNED", "BORROWED", "LABELS", "DESCRIPTION"],
+      ["NAME", "MEMBERS", "OWNED", "BORROWED", "LABELS", "SNOOZED", "DESCRIPTION"],
       Enum.map(workspaces, fn workspace ->
         [
           workspace.name,
@@ -612,6 +753,7 @@ defmodule Gitspace.CLI.Workspace do
           workspace.owned,
           workspace.borrowed,
           workspace.labels,
+          snooze_label(workspace),
           workspace.description
         ]
       end)
@@ -750,7 +892,10 @@ defmodule Gitspace.CLI.Workspace do
                                     [--setup|--no-setup] [--json]
       gitspace workspace setup [<workspace>] [--force]
       gitspace workspace destroy [<workspace>] [--force]
-      gitspace workspace ls [--project P] [--label L] [--all] [--paths] [--json]
+      gitspace workspace snooze <workspace> [--for 7d|--until DATE] [--reason TEXT]
+      gitspace workspace unsnooze <workspace>
+      gitspace workspace ls [--project P] [--label L] [--all] [--snoozed]
+                            [--paths] [--json]
       gitspace workspace label add|rm|set|ls <workspace> ...
       gitspace workspace env edit|ls|path [<workspace>] [--local]
       gitspace workspace edit <workspace> [--description D] [--clear-description]
@@ -792,6 +937,13 @@ defmodule Gitspace.CLI.Workspace do
       An existing checkout, symlinked into the workspace at its member name and
       never moved, branched or deleted. Removing the membership removes only the
       symlink. With several checkouts for one repository, select one with repo@ref.
+
+    SNOOZE
+      A snoozed workspace is hidden from the inbox and skipped by batch commands
+      such as rebase without an explicit target. The default duration is 7 days;
+      --until accepts a date or timestamp. Snoozed workspaces show no cached git
+      statistics unless they are fresh or explicitly refreshed. An explicit
+      workspace target still runs, and rebase --continue/--abort ignores snooze.
 
     MEMBER DIRECTORIES
       Top-level by default. Use --as repo=name to choose a member directory.

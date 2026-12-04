@@ -428,6 +428,124 @@ defmodule Gitspace.CLITest do
     assert Jason.decode!(output)["error"]["code"] == "usage"
   end
 
+  test "a snoozed workspace leaves the inbox and can be included", %{
+    config: config,
+    path: path
+  } do
+    Fixtures.write(path, "dirty.txt", "x\n")
+    {_, 0} = cli(["status", "demo@JENKINS-123", "--refresh", "--json"])
+
+    {before, 0} = cli(["--json"])
+    assert Enum.any?(Jason.decode!(before)["data"]["needs"], &(&1["name"] == "demo@JENKINS-123"))
+
+    {snoozed, 0} =
+      cli([
+        "workspace",
+        "snooze",
+        "demo@JENKINS-123",
+        "--for",
+        "1h",
+        "--reason",
+        "waiting",
+        "--json"
+      ])
+
+    data = Jason.decode!(snoozed)["data"]
+    assert data["workspace"] == "demo@JENKINS-123"
+    assert is_binary(data["snoozed_until"])
+
+    {after_snooze, 0} = cli(["--json"])
+    inbox = Jason.decode!(after_snooze)["data"]
+    refute Enum.any?(inbox["needs"], &(&1["name"] == "demo@JENKINS-123"))
+    assert inbox["counts"]["snoozed"] == 1
+
+    {included, 0} = cli(["--include-snoozed"])
+    assert included =~ "SNOOZED"
+    assert included =~ "waiting"
+
+    {list, 0} = cli(["workspace", "ls", "--snoozed", "--json"])
+    assert [%{"name" => "demo@JENKINS-123"}] = Jason.decode!(list)["data"]["workspaces"]
+
+    {:ok, _} = Index.reindex(config)
+    {:ok, workspace} = Workspaces.get(config, "demo@JENKINS-123")
+    assert workspace.snoozed_until
+
+    {_, 0} = cli(["workspace", "unsnooze", "demo@JENKINS-123", "--json"])
+    {after_unsnooze, 0} = cli(["--json"])
+
+    assert Enum.any?(
+             Jason.decode!(after_unsnooze)["data"]["needs"],
+             &(&1["name"] == "demo@JENKINS-123")
+           )
+  end
+
+  test "workspace snooze accepts --until and rejects a past date", %{config: config} do
+    {_, 0} =
+      cli([
+        "workspace",
+        "snooze",
+        "demo@JENKINS-123",
+        "--until",
+        "2999-01-01",
+        "--reason",
+        "later",
+        "--json"
+      ])
+
+    {:ok, workspace} = Workspaces.get(config, "demo@JENKINS-123")
+    assert workspace.snoozed_until
+
+    {output, 2} =
+      cli([
+        "workspace",
+        "snooze",
+        "demo@JENKINS-123",
+        "--until",
+        "2000-01-01",
+        "--json"
+      ])
+
+    assert Jason.decode!(output)["error"]["code"] == "usage"
+  end
+
+  test "snoozed statistics stay hidden until refreshed", %{config: config, path: path} do
+    Fixtures.write(path, "dirty.txt", "x\n")
+    {_, 0} = cli(["workspace", "snooze", "demo@JENKINS-123", "--for", "1h", "--json"])
+
+    checkout = Gitspace.Checkouts.list(config) |> hd()
+    old = DateTime.add(DateTime.utc_now(), -7_200, :second)
+    Gitspace.Repo.update!(Ecto.Changeset.change(checkout, last_status_at: old))
+
+    {hidden, 0} = cli(["ls", "--workspace", "demo@JENKINS-123", "--json"])
+    row = hidden |> Jason.decode!() |> get_in(["data", "checkouts"]) |> hd()
+
+    assert row["snoozed"]
+    assert row["stats_hidden"]
+    assert is_nil(row["dirty"])
+    assert is_nil(row["untracked"])
+
+    {refreshed, 0} = cli(["ls", "--workspace", "demo@JENKINS-123", "--refresh", "--json"])
+    row = refreshed |> Jason.decode!() |> get_in(["data", "checkouts"]) |> hd()
+
+    assert row["snoozed"]
+    refute row["stats_hidden"]
+    assert row["untracked"] == 1
+  end
+
+  test "rebase skips snoozed workspaces unless included", %{path: path} do
+    {_, 0} = cli(["workspace", "snooze", "demo@JENKINS-123", "--for", "1h", "--json"])
+
+    {output, 3} = cli(["rebase", "--all", "--json"])
+    assert Jason.decode!(output)["error"]["code"] == "not_found"
+
+    {included, 0} = cli(["rebase", "--all", "--include-snoozed", "--json"])
+    [entry] = Jason.decode!(included)["data"]["entries"]
+    assert entry["path"] == path
+
+    {explicit, 0} = cli(["rebase", "demo@JENKINS-123:demo", "--json"])
+    assert is_list(Jason.decode!(explicit)["data"]["entries"])
+  end
+
   test "push publishes the checked-out branch", %{path: path, source: source} do
     Fixtures.configure_user(path)
     Fixtures.write(path, "push.txt", "push\n")

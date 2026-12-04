@@ -248,6 +248,51 @@ defmodule Gitspace.Workspaces do
     end
   end
 
+  @doc "Snoozes a workspace until the given UTC datetime."
+  @spec snooze(Config.t(), String.t(), DateTime.t(), String.t() | nil) ::
+          {:ok, map()} | {:error, Error.t()}
+  def snooze(%Config{} = config, name, until, reason \\ nil) do
+    until = usec(until)
+
+    with {:ok, workspace} <- get(config, name),
+         {:ok, dir, marker} <- marker_for(workspace),
+         :ok <- write_snooze_marker(dir, marker, until, reason),
+         :ok <- save_snooze(workspace, until, reason) do
+      {:ok,
+       %{
+         workspace: workspace.name,
+         snoozed_until: until,
+         snooze_reason: reason,
+         marker_path: workspace.marker_path
+       }}
+    end
+  end
+
+  @doc "Clears a workspace snooze."
+  @spec unsnooze(Config.t(), String.t()) :: {:ok, map()} | {:error, Error.t()}
+  def unsnooze(%Config{} = config, name) do
+    with {:ok, workspace} <- get(config, name),
+         {:ok, dir, marker} <- marker_for(workspace),
+         :ok <- clear_snooze_marker(dir, marker),
+         :ok <- save_snooze(workspace, nil, nil) do
+      {:ok,
+       %{
+         workspace: workspace.name,
+         snoozed_until: nil,
+         snooze_reason: nil,
+         marker_path: workspace.marker_path
+       }}
+    end
+  end
+
+  @doc "True while the workspace's snooze is still active."
+  @spec snoozed?(Workspace.t()) :: boolean()
+  def snoozed?(%Workspace{snoozed_until: nil}), do: false
+
+  def snoozed?(%Workspace{snoozed_until: until}) do
+    DateTime.compare(until, DateTime.utc_now()) == :gt
+  end
+
   defp apply_labels(current, changes, :add), do: Enum.uniq(current ++ changes)
   defp apply_labels(current, changes, :remove), do: current -- changes
   defp apply_labels(_current, changes, :set), do: changes
@@ -299,6 +344,63 @@ defmodule Gitspace.Workspaces do
 
       true ->
         {:ok, existing}
+    end
+  end
+
+  defp write_snooze_marker(dir, marker, until, reason) do
+    now = DateTime.utc_now() |> DateTime.to_iso8601()
+
+    marker =
+      marker
+      |> Map.put("snoozed_at", now)
+      |> Map.put("snoozed_until", DateTime.to_iso8601(until))
+      |> Map.put("snooze_reason", reason)
+
+    try do
+      Marker.write!(dir, marker)
+      :ok
+    rescue
+      error ->
+        {:error,
+         Error.new(:error, "cannot write workspace marker: #{Exception.message(error)}",
+           hint: "nothing was changed"
+         )}
+    end
+  end
+
+  defp clear_snooze_marker(dir, marker) do
+    marker = Map.drop(marker, ["snoozed_at", "snoozed_until", "snooze_reason"])
+
+    try do
+      Marker.write!(dir, marker)
+      :ok
+    rescue
+      error ->
+        {:error,
+         Error.new(:error, "cannot write workspace marker: #{Exception.message(error)}",
+           hint: "nothing was changed"
+         )}
+    end
+  end
+
+  defp save_snooze(workspace, until, reason) do
+    attrs = %{
+      snoozed_at: if(until, do: DateTime.utc_now()),
+      snoozed_until: until,
+      snooze_reason: reason
+    }
+
+    case workspace
+         |> Ecto.Changeset.change(attrs)
+         |> Repo.update() do
+      {:ok, _workspace} ->
+        :ok
+
+      {:error, changeset} ->
+        {:error,
+         Error.new(:error, "cannot update workspace snooze",
+           details: %{errors: Ecto.Changeset.traverse_errors(changeset, fn {msg, _} -> msg end)}
+         )}
     end
   end
 
@@ -385,12 +487,30 @@ defmodule Gitspace.Workspaces do
        }}
   end
 
+  defp parse_datetime(nil), do: nil
+
+  defp parse_datetime(value) when is_binary(value) do
+    case DateTime.from_iso8601(value) do
+      {:ok, datetime, _offset} -> usec(datetime)
+      {:error, _reason} -> nil
+    end
+  end
+
+  defp parse_datetime(_value), do: nil
+
+  defp usec(%DateTime{} = datetime) do
+    %{datetime | microsecond: {elem(datetime.microsecond, 0), 6}}
+  end
+
   defp upsert_workspace(dir, marker) do
     attrs = %{
       name: marker["workspace"],
       description: marker["description"],
       state: "active",
-      marker_path: Path.join(dir, Marker.marker_filename())
+      marker_path: Path.join(dir, Marker.marker_filename()),
+      snoozed_at: parse_datetime(marker["snoozed_at"]),
+      snoozed_until: parse_datetime(marker["snoozed_until"]),
+      snooze_reason: marker["snooze_reason"]
     }
 
     case Repo.get_by(Workspace, name: attrs.name, state: "active") do
