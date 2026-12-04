@@ -335,21 +335,25 @@ defmodule Gitspace.CLI do
       "rebase" ->
         """
         USAGE
-          gitspace rebase [<workspace|workspace:member|checkout>] [--fetch]
-          gitspace rebase [<target>] --continue
-          gitspace rebase [<target>] --abort [--yes]
+          gitspace rebase [<workspace|workspace:member|checkout|project>] [--fetch]
+          gitspace rebase --all [--fetch]
+          gitspace rebase --project <name> [--fetch]
+          gitspace rebase [<target>|--all|--project <name>] --continue
+          gitspace rebase [<target>|--all|--project <name>] --abort [--yes]
 
-        Without a target every managed worktree is considered. Each worktree
-        is rebased onto the ref it was derived from (origin/main for a topic
-        branch), falling back to its upstream for plain checkouts. A branch
-        whose push target does not exist yet is reported up to date instead of
-        failing. A conflict is reported and left in place while the remaining
-        worktrees are still attempted. --continue and --abort operate on one
-        target, or on every worktree with a rebase in progress when no target is
-        given. --abort also rolls back completed rebases from the last batch
-        (recorded in <data>/rebase.json), but only while HEAD still matches the
-        rebased head and the working tree is clean. --fetch updates the mirrors
-        before starting.
+        Without a target, or with --all, every managed worktree is considered.
+        --project <name> selects every active workspace of that project, and a
+        project target does the same. Each worktree is rebased onto the ref it
+        was derived from (origin/main for a topic branch), falling back to its
+        upstream for plain checkouts. A branch whose push target does not exist
+        yet is reported up to date instead of failing. A conflict is reported
+        and left in place while the remaining worktrees are still attempted.
+        --continue and --abort operate on one target, or on every matching
+        worktree when no target, --all or --project is given. --abort also rolls
+        back completed rebases from the last batch (recorded in
+        <data>/rebase.json), but only while HEAD still matches the rebased head
+        and the working tree is clean. --fetch updates the mirrors before
+        starting.
         """
 
       "base" ->
