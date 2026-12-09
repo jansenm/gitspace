@@ -733,7 +733,12 @@ gitspace ls --project P    # one project
 gitspace ls --topic T      # one topic across projects
 gitspace ls --refresh      # recompute git status, no fetch
 gitspace ls --json         # full rows, including path and mirror metadata
+gitspace ls --all          # include checkouts in snoozed workspaces
+gitspace ls --snoozed      # only checkouts in snoozed workspaces
 ```
+
+`workspace ls` follows the same rule: actively snoozed workspaces are hidden by default,
+`--all` includes them and `--snoozed` lists only them.
 
 A `?` in a count means the cached status is missing or older than
 `status.max_age_seconds` (default 3600). `gitspace ls --refresh` recomputes the listed

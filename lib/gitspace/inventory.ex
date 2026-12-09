@@ -208,7 +208,12 @@ defmodule Gitspace.Inventory do
     end)
     |> Enum.filter(&match_project(&1, filters[:project]))
     |> Enum.filter(&match_topic(&1, filters[:topic]))
+    |> filter_snoozed(filters[:snoozed], filters[:all])
   end
+
+  defp filter_snoozed(rows, _snoozed, true), do: rows
+  defp filter_snoozed(rows, true, _all), do: Enum.filter(rows, & &1.snoozed)
+  defp filter_snoozed(rows, _snoozed, _all), do: Enum.reject(rows, & &1.snoozed)
 
   defp match_project(_row, nil), do: true
   defp match_project(row, project), do: row.project == project

@@ -239,7 +239,7 @@ defmodule Gitspace.CLI.Workspace do
         |> Workspaces.list()
         |> filter_label(opts[:label])
         |> filter_project(opts[:project])
-        |> filter_snoozed(opts[:snoozed])
+        |> filter_snoozed(opts[:snoozed], opts[:all])
         |> Enum.map(&workspace_map/1)
 
       {:ok, %{workspaces: workspaces, paths: !!opts[:paths]}, &render_list/1}
@@ -274,8 +274,11 @@ defmodule Gitspace.CLI.Workspace do
     end)
   end
 
-  defp filter_snoozed(workspaces, true), do: Enum.filter(workspaces, &Workspaces.snoozed?/1)
-  defp filter_snoozed(workspaces, _), do: workspaces
+  defp filter_snoozed(workspaces, _snoozed, true), do: workspaces
+  defp filter_snoozed(workspaces, true, _all), do: Enum.filter(workspaces, &Workspaces.snoozed?/1)
+
+  defp filter_snoozed(workspaces, _snoozed, _all),
+    do: Enum.reject(workspaces, &Workspaces.snoozed?/1)
 
   defp workspace_map(workspace) do
     owned = Enum.count(workspace.members, &(&1.ownership == "owned"))
@@ -944,6 +947,10 @@ defmodule Gitspace.CLI.Workspace do
       --until accepts a date or timestamp. Snoozed workspaces show no cached git
       statistics unless they are fresh or explicitly refreshed. An explicit
       workspace target still runs, and rebase --continue/--abort ignores snooze.
+
+    LISTING
+      `workspace ls` hides actively snoozed workspaces by default. --all
+      includes them, --snoozed lists only them.
 
     MEMBER DIRECTORIES
       Top-level by default. Use --as repo=name to choose a member directory.

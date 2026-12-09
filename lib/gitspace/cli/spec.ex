@@ -67,7 +67,7 @@ defmodule Gitspace.CLI.Spec do
       usage: [
         "gitspace ls [--repo R] [--workspace W] [--project P] [--topic T]",
         "            [--label L] [--state S] [--kind K] [--source S]",
-        "            [--refresh] [--verbose] [--paths]"
+        "            [--all] [--snoozed] [--refresh] [--verbose] [--paths]"
       ],
       flags: [
         repo: :string,
@@ -78,6 +78,8 @@ defmodule Gitspace.CLI.Spec do
         state: :string,
         kind: :string,
         source: :string,
+        all: :boolean,
+        snoozed: :boolean,
         verbose: :boolean,
         paths: :boolean,
         refresh: :boolean

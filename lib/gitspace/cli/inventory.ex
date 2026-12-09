@@ -44,7 +44,9 @@ defmodule Gitspace.CLI.Inventory do
           label: opts[:label],
           state: opts[:state],
           kind: opts[:kind],
-          source: opts[:source]
+          source: opts[:source],
+          all: !!opts[:all],
+          snoozed: !!opts[:snoozed]
         )
 
       verbose = !!global.verbose
@@ -254,6 +256,7 @@ defmodule Gitspace.CLI.Inventory do
       kind: :string,
       source: :string,
       all: :boolean,
+      snoozed: :boolean,
       paths: :boolean,
       refresh: :boolean
     ] ++ Helpers.global_strict()

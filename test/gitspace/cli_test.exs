@@ -390,7 +390,7 @@ defmodule Gitspace.CLITest do
     head = Git.run!(["rev-parse", "HEAD"], cd: path) |> String.trim()
     short = String.slice(head, 0, 7)
 
-    {output, 0} = cli(["ls", "--workspace", "demo@JENKINS-123", "--refresh", "--json"])
+    {output, 0} = cli(["ls", "--workspace", "demo@JENKINS-123", "--all", "--refresh", "--json"])
     [row] = Jason.decode!(output)["data"]["checkouts"]
     assert row["detached"]
     assert row["head_sha"] == head
@@ -463,8 +463,25 @@ defmodule Gitspace.CLITest do
     assert included =~ "SNOOZED"
     assert included =~ "waiting"
 
-    {list, 0} = cli(["workspace", "ls", "--snoozed", "--json"])
-    assert [%{"name" => "demo@JENKINS-123"}] = Jason.decode!(list)["data"]["workspaces"]
+    {default_list, 0} = cli(["workspace", "ls", "--json"])
+    assert Jason.decode!(default_list)["data"]["workspaces"] == []
+
+    {all_list, 0} = cli(["workspace", "ls", "--all", "--json"])
+    assert [%{"name" => "demo@JENKINS-123"}] = Jason.decode!(all_list)["data"]["workspaces"]
+
+    {snoozed_list, 0} = cli(["workspace", "ls", "--snoozed", "--json"])
+    assert [%{"name" => "demo@JENKINS-123"}] = Jason.decode!(snoozed_list)["data"]["workspaces"]
+
+    {default_ls, 0} = cli(["ls", "--json"])
+    assert Jason.decode!(default_ls)["data"]["checkouts"] == []
+
+    {all_ls, 0} = cli(["ls", "--all", "--json"])
+    [checkout] = Jason.decode!(all_ls)["data"]["checkouts"]
+    assert checkout["snoozed"]
+
+    {snoozed_ls, 0} = cli(["ls", "--snoozed", "--json"])
+    [checkout] = Jason.decode!(snoozed_ls)["data"]["checkouts"]
+    assert checkout["snoozed"]
 
     {:ok, _} = Index.reindex(config)
     {:ok, workspace} = Workspaces.get(config, "demo@JENKINS-123")
@@ -516,7 +533,7 @@ defmodule Gitspace.CLITest do
     old = DateTime.add(DateTime.utc_now(), -7_200, :second)
     Gitspace.Repo.update!(Ecto.Changeset.change(checkout, last_status_at: old))
 
-    {hidden, 0} = cli(["ls", "--workspace", "demo@JENKINS-123", "--json"])
+    {hidden, 0} = cli(["ls", "--workspace", "demo@JENKINS-123", "--all", "--json"])
     row = hidden |> Jason.decode!() |> get_in(["data", "checkouts"]) |> hd()
 
     assert row["snoozed"]
@@ -524,7 +541,9 @@ defmodule Gitspace.CLITest do
     assert is_nil(row["dirty"])
     assert is_nil(row["untracked"])
 
-    {refreshed, 0} = cli(["ls", "--workspace", "demo@JENKINS-123", "--refresh", "--json"])
+    {refreshed, 0} =
+      cli(["ls", "--workspace", "demo@JENKINS-123", "--all", "--refresh", "--json"])
+
     row = refreshed |> Jason.decode!() |> get_in(["data", "checkouts"]) |> hd()
 
     assert row["snoozed"]
