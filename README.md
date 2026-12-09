@@ -22,7 +22,7 @@ Product scope, CLI contract and acceptance plan live in the planning repository:
 | Area | Commands |
 |---|---|
 | Creation | `checkout` (`co`), `workspace new|add|setup|destroy`, `project new|env|secret|add|remove`, `repo init|import|add` |
-| Setup, config and health | `setup`, `config list|get|set|export|import`, `doctor check|fix|reindex|keep` |
+| Setup, config and health | `setup`, `config list|get|set|export|import`, `doctor check|fix|reindex|debug|keep` |
 | Completion | `completion bash|zsh|fish` |
 | Mirrors | `repo init`, `repo import`, `repo add`, `repo ls`, `repo branches`, `repo fetch <repo\|project>\|--all`, `repo alias`, `repo set-url`, `repo rm` |
 | Discovery | `scan` (read-only), `link`, `unlink` |
@@ -751,6 +751,10 @@ until a `status`/`ls --refresh` runs.
 Long local operations report progress inline in text mode: `gitspace --refresh`,
 `gitspace ls --refresh`, `gitspace status <workspace|project|repo> --refresh`, and
 `gitspace doctor fix`/`doctor reindex`. `--json` is always silent and stays a single document.
+
+`gitspace doctor debug` prints the version, source branch, commit, build timestamp and
+runtime versions. Release builds embed this metadata at build time; a source checkout
+falls back to git and the compiled beam time.
 
 ### show vs status
 

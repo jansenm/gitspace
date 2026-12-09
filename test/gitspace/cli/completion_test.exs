@@ -96,6 +96,9 @@ defmodule Gitspace.CLI.CompletionTest do
     assert "allow" in lines(hook_subcommands)
     assert "revoke" in lines(hook_subcommands)
 
+    {doctor_subcommands, 0} = cli(["__complete", "1", "doctor", ""])
+    assert "debug" in lines(doctor_subcommands)
+
     {workspace_hooks, 0} = cli(["__complete", "2", "workspace", "setup", ""])
     assert "vemags@dev" in lines(workspace_hooks)
 

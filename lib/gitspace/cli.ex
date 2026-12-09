@@ -87,7 +87,7 @@ defmodule Gitspace.CLI do
         subcommand(args) in [nil, "list", "get", "export"]
 
       "doctor" ->
-        subcommand(args) in [nil, "check"]
+        subcommand(args) in [nil, "check", "debug"]
 
       "repo" ->
         subcommand(args) in ["ls", "fetch"]

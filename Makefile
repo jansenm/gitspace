@@ -17,6 +17,12 @@ BENCH_REPO      ?=
 BENCH_WORKTREES ?= 2
 BENCH_DIR       ?=
 
+# Build metadata embedded in releases.
+BUILD_COMMIT    := $(shell git rev-parse --short=12 HEAD 2>/dev/null || echo unknown)
+BUILD_BRANCH    := $(shell git symbolic-ref --short -q HEAD 2>/dev/null || echo detached)
+BUILD_TIME      := $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
+BUILD_INFO      := priv/build_info.json
+
 # Arguments for `make run`.
 ARGS            ?=
 
@@ -46,7 +52,7 @@ ifndef VERBOSE
 .SILENT:
 endif
 
-.PHONY: all build deps test check format format-check lint ci man bench burrito run
+.PHONY: all build deps test check format format-check lint ci man bench build-info burrito run
 .PHONY: install install-man uninstall clean mostlyclean distclean maintainer-clean help
 
 ##
@@ -64,8 +70,13 @@ build: deps
 deps:
 	$(MIX) deps.get
 
+## build-info          » write release build metadata
+build-info:
+	@mkdir -p priv
+	@printf '{"branch":"%s","commit":"%s","built_at":"%s"}\n' '$(BUILD_BRANCH)' '$(BUILD_COMMIT)' '$(BUILD_TIME)' > $(BUILD_INFO)
+
 ## burrito             » build the standalone binary
-burrito: deps
+burrito: deps build-info
 	BURRITO_TARGET=$(BURRITO_TARGET) MIX_ENV=prod $(MIX) release --overwrite
 
 ##
@@ -154,6 +165,7 @@ uninstall:
 clean:
 	$(MIX) clean
 	rm -rf burrito_out
+	rm -f $(BUILD_INFO)
 
 ## mostlyclean         » remove compiled project artifacts, keep deps and binary
 mostlyclean:

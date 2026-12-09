@@ -850,6 +850,15 @@ defmodule Gitspace.CLI.Spec do
           hidden: false
         },
         %{
+          name: "debug",
+          aliases: [],
+          summary: "version, branch, commit and build time",
+          usage: ["gitspace doctor debug"],
+          flags: [],
+          subcommands: [],
+          hidden: false
+        },
+        %{
           name: "keep",
           aliases: [],
           summary: "inspect or prune keep refs",

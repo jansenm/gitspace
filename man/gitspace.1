@@ -579,6 +579,11 @@ recoverable problems.
 .B gitspace doctor reindex
 Rebuild the index from mirrors and workspace markers.
 .TP
+.B gitspace doctor debug
+Print the gitspace version, source branch, commit, build timestamp and runtime
+versions. Releases embed this metadata at build time; a source checkout falls
+back to git and the compiled beam time.
+.TP
 .B gitspace doctor keep ls
 List
 .IR refs/gitspace/keep/

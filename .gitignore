@@ -31,3 +31,6 @@ Makefile.local
 
 # Local GitHub token used by .envrc for the gh CLI
 /.github-token
+
+# Generated release build metadata
+/priv/build_info.json

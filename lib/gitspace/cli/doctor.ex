@@ -16,6 +16,7 @@ defmodule Gitspace.CLI.Doctor do
       ["check" | sub] -> check_mode(global, before ++ sub, :check)
       ["fix" | sub] -> check_mode(global, before ++ sub, :fix)
       ["reindex" | sub] -> check_mode(global, before ++ sub, :reindex)
+      ["debug" | sub] -> debug(before ++ sub)
       ["keep" | sub] -> Gitspace.CLI.Keep.run(global, before ++ sub)
       ["help"] -> {:ok, %{help: help()}, &IO.puts/1}
       [other | _] -> {:error, Error.new(:usage, "unknown doctor command: #{other}")}
@@ -57,9 +58,27 @@ defmodule Gitspace.CLI.Doctor do
       gitspace doctor check           same as doctor
       gitspace doctor fix             repair mirrors, paths and keep refs
       gitspace doctor reindex         rebuild the index from git and markers
+      gitspace doctor debug           version, branch, commit and build time
       gitspace doctor keep ls         list keep refs
       gitspace doctor keep prune      prune keep refs
     """
+  end
+
+  defp debug(args) do
+    with {:ok, _opts, rest} <- Helpers.parse(args, Helpers.global_strict()),
+         :ok <- Helpers.no_extra_args(rest) do
+      {:ok, Gitspace.Build.info(), &render_debug/1}
+    end
+  end
+
+  defp render_debug(info) do
+    IO.puts("gitspace #{info.version}")
+    IO.puts("  branch:    #{info.branch}")
+    IO.puts("  commit:    #{info.commit}")
+    IO.puts("  built at:  #{info.built_at}")
+    IO.puts("  source:    #{info.source}")
+    IO.puts("  elixir:    #{info.elixir}")
+    IO.puts("  otp:       #{info.otp}")
   end
 
   defp checks(config) do
