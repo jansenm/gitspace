@@ -579,7 +579,8 @@ defmodule Gitspace.CLI do
           gitspace repo import <path> [--name N] [--no-link]
           gitspace repo add <url-or-path> [--name N] [--remote NAME] [--project P] [--no-fetch]
           gitspace repo ls
-          gitspace repo fetch [<repo|project>|--all]
+          gitspace repo fetch [<repo|project>|--all] [--prune|--no-prune]
+                              [--tags|--no-tags] [--force]
           gitspace repo rm <repo> [--force] [--dry-run] [--yes]
           gitspace repo alias <repo> <name>
           gitspace repo set-url <repo> <url> [--push]
@@ -589,6 +590,10 @@ defmodule Gitspace.CLI do
         `repo fetch <project>` fetches every mirror in the project;
         `repo fetch --all` fetches every mirror. Both print one progress line
         per repository as it completes; `--json` stays a single document.
+        --prune is the default (configurable with fetch.prune) and removes
+        deleted remote branches; --no-prune keeps stale refs. --tags fetches
+        all tags; --no-tags disables tag auto-following. --force updates refs
+        that would otherwise be rejected.
         `set-url` changes the fetch URL, or the push URL with `--push`; the
         repository keeps its identity and mirror directory.
         """
@@ -640,6 +645,7 @@ defmodule Gitspace.CLI do
           git.minimum_version
           status.max_age_seconds
           log.max_commits
+          fetch.prune
           direnv.enabled
           hooks.auto
           hooks.ref

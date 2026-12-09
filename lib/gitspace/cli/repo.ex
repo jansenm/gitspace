@@ -19,7 +19,12 @@ defmodule Gitspace.CLI.Repo do
     do: [tags: :boolean, match: :string, regex: :string] ++ Helpers.global_strict()
 
   defp list_strict, do: Helpers.global_strict()
-  defp fetch_strict, do: [all: :boolean] ++ Helpers.global_strict()
+
+  defp fetch_strict do
+    [all: :boolean, prune: :boolean, tags: :boolean, force: :boolean] ++
+      Helpers.global_strict()
+  end
+
   defp rm_strict, do: [force: :boolean, dry_run: :boolean] ++ Helpers.global_strict()
 
   def run(global, args) do
@@ -172,17 +177,32 @@ defmodule Gitspace.CLI.Repo do
          {:ok, target, inline?} <- fetch_target(config, selector) do
       progress = progress(global)
       inline = inline? and not is_nil(progress)
+      prune = prune?(opts, config)
+      tags = tags?(opts)
+      force = !!opts[:force]
+      fetch_opts = [prune: prune, tags: tags, force: force]
 
-      case fetch_repos(config, target, progress) do
+      case fetch_repos(config, target, progress, fetch_opts) do
         {:ok, repos} ->
-          data = %{fetched: Enum.map(repos, & &1.slug), failed: [], inline: inline}
+          data = %{
+            fetched: Enum.map(repos, & &1.slug),
+            failed: [],
+            inline: inline,
+            prune: prune,
+            tags: tags,
+            force: force
+          }
+
           {:ok, data, &render_fetch/1}
 
         {:partial, ok, errors} ->
           data = %{
             fetched: Enum.map(ok, & &1.slug),
             failed: Enum.map(errors, fn {slug, error} -> %{repo: slug, error: error.message} end),
-            inline: inline
+            inline: inline,
+            prune: prune,
+            tags: tags,
+            force: force
           }
 
           {:error,
@@ -218,14 +238,30 @@ defmodule Gitspace.CLI.Repo do
     end
   end
 
-  defp fetch_repos(config, :all, progress),
-    do: Repos.fetch_selector(config, :all, on_progress: progress)
+  defp fetch_repos(config, :all, progress, opts),
+    do: Repos.fetch_selector(config, :all, Keyword.put(opts, :on_progress, progress))
 
-  defp fetch_repos(config, {:project, project}, progress),
-    do: Repos.fetch_project(config, project, on_progress: progress)
+  defp fetch_repos(config, {:project, project}, progress, opts),
+    do: Repos.fetch_project(config, project, Keyword.put(opts, :on_progress, progress))
 
-  defp fetch_repos(config, selector, progress),
-    do: Repos.fetch_selector(config, selector, on_progress: progress)
+  defp fetch_repos(config, selector, progress, opts),
+    do: Repos.fetch_selector(config, selector, Keyword.put(opts, :on_progress, progress))
+
+  defp prune?(opts, config) do
+    case opts[:prune] do
+      true -> true
+      false -> false
+      _ -> config.fetch_prune
+    end
+  end
+
+  defp tags?(opts) do
+    case opts[:tags] do
+      true -> true
+      false -> false
+      _ -> nil
+    end
+  end
 
   defp remove(global, args) do
     with {:ok, opts, rest} <- Helpers.parse(args, rm_strict()),
@@ -509,7 +545,7 @@ defmodule Gitspace.CLI.Repo do
       gitspace repo branches <repo> [--match GLOB|--regex RE] [--tags]
       gitspace repo add <url-or-path> [--name N] [--remote NAME] [--project P] [--no-fetch]
       gitspace repo ls [--verbose]
-      gitspace repo fetch [<repo>|--all] [--prune]
+      gitspace repo fetch [<repo>|--all] [--prune|--no-prune] [--tags|--no-tags] [--force]
       gitspace repo rm <repo> [--force] [--dry-run] [--yes]
       gitspace repo alias <repo> <name>
       gitspace repo set-url <repo> <url> [--push]
@@ -517,6 +553,12 @@ defmodule Gitspace.CLI.Repo do
     LISTING
       `repo ls` is compact by default: slug, projects, remote, state, default
       branch and checkout count. `--verbose` adds the mirror hash and path.
+
+    FETCH
+      `--prune` removes remote-tracking refs for deleted branches; it is the
+      default (configurable with `fetch.prune`). --no-prune keeps stale refs.
+      `--tags` fetches all tags; --no-tags disables tag auto-following.
+      `--force` updates refs that would otherwise be rejected.
 
     BRANCHES
       `repo branches` lists local branches, remote branches (as plain names, so

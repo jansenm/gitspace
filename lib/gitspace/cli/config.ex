@@ -4,7 +4,7 @@ defmodule Gitspace.CLI.Config do
   alias Gitspace.{Bundle, Config, Error, Layout}
   alias Gitspace.CLI.{Helpers, Output}
 
-  @keys ~w(paths.data projects.root branch.template git.minimum_version status.max_age_seconds log.max_commits direnv.enabled hooks.auto hooks.ref hooks.trusted_refs hooks.destroy)
+  @keys ~w(paths.data projects.root branch.template git.minimum_version status.max_age_seconds log.max_commits fetch.prune direnv.enabled hooks.auto hooks.ref hooks.trusted_refs hooks.destroy)
 
   def run(global, args) do
     case args do
@@ -270,6 +270,14 @@ defmodule Gitspace.CLI.Config do
     end
   end
 
+  defp apply_setting(%Config{} = config, "fetch.prune", value, _opts) do
+    case String.downcase(String.trim(value)) do
+      "true" -> {:ok, %Config{config | fetch_prune: true}, nil}
+      "false" -> {:ok, %Config{config | fetch_prune: false}, nil}
+      _ -> {:error, Error.new(:usage, "fetch.prune must be true or false")}
+    end
+  end
+
   defp apply_setting(%Config{} = config, "direnv.enabled", value, _opts) do
     case String.downcase(String.trim(value)) do
       "true" -> {:ok, %Config{config | direnv: true}, nil}
@@ -330,6 +338,7 @@ defmodule Gitspace.CLI.Config do
       "git.minimum_version" => config.git_minimum,
       "status.max_age_seconds" => config.status_max_age,
       "log.max_commits" => config.log_max_commits,
+      "fetch.prune" => config.fetch_prune,
       "direnv.enabled" => config.direnv,
       "hooks.auto" => config.hooks_auto,
       "hooks.ref" => config.hooks_ref,
@@ -508,6 +517,7 @@ defmodule Gitspace.CLI.Config do
       git.minimum_version
       status.max_age_seconds
       log.max_commits
+      fetch.prune
       direnv.enabled
       hooks.auto
       hooks.ref

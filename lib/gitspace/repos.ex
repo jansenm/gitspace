@@ -730,8 +730,9 @@ defmodule Gitspace.Repos do
     )
   end
 
-  @spec fetch(Config.t(), Repository.t()) :: {:ok, Repository.t()} | {:error, Error.t()}
-  def fetch(%Config{} = _config, %Repository{} = repo) do
+  @spec fetch(Config.t(), Repository.t(), keyword()) ::
+          {:ok, Repository.t()} | {:error, Error.t()}
+  def fetch(%Config{} = _config, %Repository{} = repo, opts \\ []) do
     cond do
       repo.origin_kind == "local" ->
         {:ok, repo}
@@ -749,7 +750,7 @@ defmodule Gitspace.Repos do
          )}
 
       true ->
-        do_fetch(repo)
+        do_fetch(repo, opts)
     end
   end
 
@@ -763,9 +764,9 @@ defmodule Gitspace.Repos do
     fetch_many(config, Repo.all(Repository), opts)
   end
 
-  def fetch_selector(config, selector, _opts) do
+  def fetch_selector(config, selector, opts) do
     with {:ok, repo} <- get(config, selector),
-         {:ok, repo} <- fetch(config, repo) do
+         {:ok, repo} <- fetch(config, repo, opts) do
       {:ok, [repo]}
     end
   end
@@ -814,7 +815,7 @@ defmodule Gitspace.Repos do
         notify(progress, {:start, index, total, repo})
 
         result =
-          case fetch(config, repo) do
+          case fetch(config, repo, opts) do
             {:ok, repo} -> {:ok, repo}
             {:error, error} -> {:error, repo.slug, error}
           end
@@ -1540,8 +1541,8 @@ defmodule Gitspace.Repos do
     end
   end
 
-  defp do_fetch(repo) do
-    Mirror.fetch!(repo.bare_path, timeout: 300_000)
+  defp do_fetch(repo, opts) do
+    Mirror.fetch!(repo.bare_path, Keyword.put(opts, :timeout, 300_000))
     mark_fetched(repo)
   rescue
     error in Git.Error ->

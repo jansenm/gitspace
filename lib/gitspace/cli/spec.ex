@@ -779,8 +779,17 @@ defmodule Gitspace.CLI.Spec do
           name: "fetch",
           aliases: [],
           summary: "fetch a mirror, a project or all mirrors",
-          usage: ["gitspace repo fetch <repo|project>|--all"],
-          flags: [all: :boolean],
+          usage: [
+            "gitspace repo fetch <repo|project>|--all [--prune|--no-prune] [--tags|--no-tags] [--force]"
+          ],
+          flags: [
+            all: :boolean,
+            prune: :boolean,
+            no_prune: :boolean,
+            tags: :boolean,
+            no_tags: :boolean,
+            force: :boolean
+          ],
           subcommands: [],
           hidden: false
         },

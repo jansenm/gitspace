@@ -20,6 +20,7 @@ defmodule Gitspace.Config do
             git_minimum: "2.42",
             status_max_age: 3600,
             log_max_commits: 10,
+            fetch_prune: true,
             direnv: false,
             hooks_auto: "trusted-refs",
             hooks_ref: "head",
@@ -34,6 +35,7 @@ defmodule Gitspace.Config do
           git_minimum: String.t(),
           status_max_age: pos_integer(),
           log_max_commits: pos_integer(),
+          fetch_prune: boolean(),
           direnv: boolean(),
           hooks_auto: String.t(),
           hooks_ref: String.t(),
@@ -223,6 +225,7 @@ defmodule Gitspace.Config do
          git_minimum: get_in_map(data, ["git", "minimum_version"], "2.42"),
          status_max_age: get_in_map(data, ["status", "max_age_seconds"], 3600),
          log_max_commits: get_in_map(data, ["log", "max_commits"], 10),
+         fetch_prune: get_in_map(data, ["fetch", "prune"], true),
          direnv: get_in_map(data, ["direnv", "enabled"], false),
          hooks_auto: get_in_map(data, ["hooks", "auto"], "trusted-refs"),
          hooks_ref: get_in_map(data, ["hooks", "ref"], "head"),
@@ -266,6 +269,9 @@ defmodule Gitspace.Config do
       not is_integer(config.log_max_commits) or config.log_max_commits <= 0 ->
         {:error, :invalid_log_max_commits}
 
+      not is_boolean(config.fetch_prune) ->
+        {:error, :invalid_fetch_prune}
+
       not is_boolean(config.direnv) ->
         {:error, :invalid_direnv_enabled}
 
@@ -295,6 +301,7 @@ defmodule Gitspace.Config do
       "git" => %{"minimum_version" => config.git_minimum},
       "status" => %{"max_age_seconds" => config.status_max_age},
       "log" => %{"max_commits" => config.log_max_commits},
+      "fetch" => %{"prune" => config.fetch_prune},
       "direnv" => %{"enabled" => config.direnv},
       "hooks" => %{
         "auto" => config.hooks_auto,

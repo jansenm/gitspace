@@ -465,7 +465,7 @@ takes a glob;
 .B \-\-regex
 an Elixir regular expression.
 .TP
-.B gitspace repo fetch REPO|PROJECT|--all
+.B gitspace repo fetch REPO|PROJECT|--all [\-\-prune|\-\-no\-prune] [\-\-tags|\-\-no\-tags] [\-\-force]
 Fetch one repository, every repository in a project, or every repository. One
 progress line is printed per repository as it completes. A repository name
 wins over a project with the same name; use
@@ -473,6 +473,18 @@ wins over a project with the same name; use
 to force a project. Without a target and without
 .BR \-\-all ,
 the command is a usage error.
+.B \-\-prune
+is the default and removes remote-tracking refs for deleted branches;
+.B \-\-no\-prune
+keeps them. Set
+.B fetch.prune
+to change the default.
+.B \-\-tags
+fetches all tags;
+.B \-\-no\-tags
+disables tag auto-following.
+.B \-\-force
+updates refs that would otherwise be rejected.
 .TP
 .B gitspace repo rm REPO [\-\-force] [\-\-dry-run]
 Remove a mirror. A local repository is bundled under

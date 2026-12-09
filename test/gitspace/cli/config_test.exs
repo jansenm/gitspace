@@ -100,6 +100,21 @@ defmodule Gitspace.CLI.ConfigTest do
     assert Jason.decode!(output)["error"]["code"] == "usage"
   end
 
+  test "config set stores the fetch prune default", %{config: config} do
+    {output, 0} = cli(["config", "set", "fetch.prune", "false", "--json"])
+    data = Jason.decode!(output)["data"]
+
+    assert data["key"] == "fetch.prune"
+    assert data["value"] == false
+
+    assert {:ok, reloaded} = Config.load_file()
+    refute reloaded.fetch_prune
+    assert reloaded.projects_root == config.projects_root
+
+    {output, 2} = cli(["config", "set", "fetch.prune", "maybe", "--json"])
+    assert Jason.decode!(output)["error"]["code"] == "usage"
+  end
+
   test "config set stores the hook policy", %{config: config} do
     for {key, value} <- [
           {"hooks.auto", "manual"},

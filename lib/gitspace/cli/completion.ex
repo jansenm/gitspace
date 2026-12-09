@@ -20,7 +20,7 @@ defmodule Gitspace.CLI.Completion do
 
   alias Gitspace.CLI.Spec
 
-  @config_keys ~w(paths.data projects.root branch.template git.minimum_version status.max_age_seconds log.max_commits)
+  @config_keys ~w(paths.data projects.root branch.template git.minimum_version status.max_age_seconds log.max_commits fetch.prune)
 
   @spec run(map(), [String.t()]) :: {:ok, map(), fun()} | {:error, Gitspace.Error.t()}
   def run(_global, args) do

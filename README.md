@@ -88,7 +88,9 @@ Configuration is TOML at `$XDG_CONFIG_HOME/gitspace/config.toml` (or `GITSPACE_C
 
 `gitspace config` shows the effective values and whether each comes from the file, the
 environment or a default. `config set` rewrites the file only; an environment override still
-wins at runtime and is reported after the write.
+wins at runtime and is reported after the write. Fetch pruning is on by default; set
+`fetch.prune = false` (or `gitspace config set fetch.prune false`) to keep stale remote-tracking
+refs.
 
 `gitspace config export [--output FILE]` writes a versioned JSON bundle of **projects and
 remote-backed repositories**. Workspaces, checkouts, labels, absolute paths and credentials are
@@ -744,9 +746,18 @@ A `?` in a count means the cached status is missing or older than
 `status.max_age_seconds` (default 3600). `gitspace ls --refresh` recomputes the listed
 checkouts; `gitspace --refresh` recomputes every indexed checkout before rendering the inbox.
 `repo fetch --all` and `repo fetch <project>` print one progress line per repository
-(`fetching 1/2 demo ... ok`) as it completes; `--json` remains a single document. `repo fetch`
-is not a status refresh: fetching invalidates `last_status_at` and can make more `?` appear
-until a `status`/`ls --refresh` runs.
+(`fetching 1/2 demo ... ok`) as it completes; `--json` remains a single document. Fetch options:
+
+```sh
+gitspace repo fetch --all --prune        # default; remove deleted remote branches
+gitspace repo fetch --all --no-prune     # keep stale remote-tracking refs
+gitspace repo fetch --all --tags         # fetch every tag
+gitspace repo fetch --all --no-tags      # disable tag auto-following
+gitspace repo fetch --all --force        # force-update rewritten refs
+```
+
+`repo fetch` is not a status refresh: fetching invalidates `last_status_at` and can make more
+`?` appear until a `status`/`ls --refresh` runs.
 
 Long local operations report progress inline in text mode: `gitspace --refresh`,
 `gitspace ls --refresh`, `gitspace status <workspace|project|repo> --refresh`, and

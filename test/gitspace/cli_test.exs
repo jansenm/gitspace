@@ -565,6 +565,30 @@ defmodule Gitspace.CLITest do
     assert is_list(Jason.decode!(explicit)["data"]["entries"])
   end
 
+  test "repo fetch exposes prune, tags and force options" do
+    {default, 0} = cli(["repo", "fetch", "demo", "--json"])
+    data = Jason.decode!(default)["data"]
+
+    assert data["prune"] == true
+    assert is_nil(data["tags"])
+    refute data["force"]
+
+    {overridden, 0} =
+      cli(["repo", "fetch", "demo", "--no-prune", "--tags", "--force", "--json"])
+
+    data = Jason.decode!(overridden)["data"]
+    refute data["prune"]
+    assert data["tags"]
+    assert data["force"]
+
+    {_, 0} = cli(["config", "set", "fetch.prune", "false", "--json"])
+    {configured, 0} = cli(["repo", "fetch", "demo", "--json"])
+    refute Jason.decode!(configured)["data"]["prune"]
+
+    {no_tags, 0} = cli(["repo", "fetch", "demo", "--no-tags", "--json"])
+    refute Jason.decode!(no_tags)["data"]["tags"]
+  end
+
   test "push publishes the checked-out branch", %{path: path, source: source} do
     Fixtures.configure_user(path)
     Fixtures.write(path, "push.txt", "push\n")

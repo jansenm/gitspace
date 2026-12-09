@@ -148,6 +148,12 @@ defmodule Gitspace.CLI.CompletionTest do
     assert "vemags@dev" in lines(targets)
     assert "vemags@dev:api" in lines(targets)
 
+    {fetch_flags, 0} = cli(["__complete", "2", "repo", "fetch", "--p"])
+    assert "--prune" in lines(fetch_flags)
+
+    {fetch_flags, 0} = cli(["__complete", "2", "repo", "fetch", "--t"])
+    assert "--tags" in lines(fetch_flags)
+
     {repos, 0} = cli(["__complete", "3", "project", "add", "vemags", ""])
     assert "api" in lines(repos)
     assert "web" in lines(repos)

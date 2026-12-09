@@ -106,8 +106,15 @@ defmodule Gitspace.Git.Mirror do
 
   @spec fetch!(Path.t(), keyword()) :: binary()
   def fetch!(bare, opts \\ []) do
+    args =
+      ["fetch"] ++
+        prune_args(opts) ++
+        tag_args(opts) ++
+        force_args(opts) ++
+        ["origin"]
+
     output =
-      Git.run!(["fetch", "--prune", "origin"],
+      Git.run!(args,
         cd: bare,
         locks: true,
         timeout: Keyword.get(opts, :timeout, 300_000)
@@ -115,6 +122,22 @@ defmodule Gitspace.Git.Mirror do
 
     set_head!(bare)
     output
+  end
+
+  defp prune_args(opts) do
+    if Keyword.get(opts, :prune, true), do: ["--prune"], else: []
+  end
+
+  defp tag_args(opts) do
+    case Keyword.get(opts, :tags) do
+      true -> ["--tags"]
+      false -> ["--no-tags"]
+      _ -> []
+    end
+  end
+
+  defp force_args(opts) do
+    if Keyword.get(opts, :force, false), do: ["--force"], else: []
   end
 
   @spec set_head!(Path.t()) :: :ok
