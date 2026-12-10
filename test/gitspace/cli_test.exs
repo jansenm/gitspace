@@ -770,6 +770,14 @@ defmodule Gitspace.CLITest do
     assert Jason.decode!(conflict)["error"]["code"] == "usage"
   end
 
+  test "rebase rejects git options with --continue and --abort" do
+    {continued, 2} = cli(["rebase", "--continue", "--no-verify", "--json"])
+    assert Jason.decode!(continued)["error"]["code"] == "usage"
+
+    {aborted, 2} = cli(["rebase", "--abort", "--no-ff", "--json"])
+    assert Jason.decode!(aborted)["error"]["code"] == "usage"
+  end
+
   test "a not-yet-pushed branch is reported up to date in text and JSON", %{
     path: path
   } do

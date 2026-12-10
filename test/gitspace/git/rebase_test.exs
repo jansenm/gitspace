@@ -141,6 +141,41 @@ defmodule Gitspace.Git.RebaseTest do
     assert result.upstream == "origin/feature"
   end
 
+  test "--no-verify bypasses the pre-rebase hook", %{bare: bare, path: path} do
+    commit!(path, "base.txt", "base\n", "base")
+    push!(path)
+
+    other = clone!(bare)
+    commit!(other, "remote.txt", "remote\n", "remote change")
+    push!(other)
+
+    commit!(path, "local.txt", "local\n", "local change")
+    Git.run!(["fetch", "origin"], cd: path)
+
+    hooks = Path.join([path, ".git", "hooks"])
+    File.mkdir_p!(hooks)
+    hook = Path.join(hooks, "pre-rebase")
+    File.write!(hook, "#!/bin/sh\nexit 1\n")
+    File.chmod!(hook, 0o755)
+
+    assert {:error, failure} = Rebase.start(path)
+    assert failure.message =~ "pre-rebase hook refused"
+
+    assert {:ok, result} = Rebase.start(path, verify: false)
+    assert result.status == :rebased
+  end
+
+  test "--ff and --no-ff are passed through to git rebase", %{path: path} do
+    commit!(path, "base.txt", "base\n", "base")
+    push!(path)
+
+    assert {:ok, result} = Rebase.start(path)
+    refute result.output =~ "rebase forced"
+
+    assert {:ok, forced} = Rebase.start(path, ff: false)
+    assert forced.output =~ "rebase forced"
+  end
+
   test "refuses a dirty tree", %{path: path} do
     commit!(path, "base.txt", "base\n", "base")
     push!(path)

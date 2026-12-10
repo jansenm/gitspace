@@ -337,9 +337,11 @@ defmodule Gitspace.CLI do
       "rebase" ->
         """
         USAGE
-          gitspace rebase [<workspace|workspace:member|checkout|project>] [--fetch]
-          gitspace rebase --all [--fetch]
+          gitspace rebase [<workspace|workspace:member|checkout|project>]
+                          [--fetch] [--verify|--no-verify] [--ff|--no-ff]
+          gitspace rebase --all [--fetch] [--verify|--no-verify] [--ff|--no-ff]
           gitspace rebase --project <name> [--fetch]
+                          [--verify|--no-verify] [--ff|--no-ff]
           gitspace rebase [<target>|--all|--project <name>] --continue
           gitspace rebase [<target>|--all|--project <name>] --abort [--yes]
 
@@ -358,6 +360,12 @@ defmodule Gitspace.CLI do
         <data>/rebase.json), but only while HEAD still matches the rebased head
         and the working tree is clean. --fetch updates the mirrors before
         starting.
+
+        --verify/--no-verify and --ff/--no-ff are passed through to git
+        rebase when starting. --no-verify skips the pre-rebase hook; --no-ff
+        cherry-picks all commits even when git would fast-forward. The git
+        defaults are --verify and --ff. These options are rejected together
+        with --continue or --abort.
         """
 
       "base" ->

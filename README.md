@@ -854,6 +854,8 @@ gitspace rebase --all --include-snoozed  # batch including snoozed workspaces
 gitspace rebase project:vemags         # the same, as a target
 gitspace rebase vemags@JENKINS-123     # owned members of one workspace
 gitspace rebase vemags@JENKINS-123:api --fetch
+gitspace rebase --all --no-verify       # skip the pre-rebase hook
+gitspace rebase --all --no-ff           # replay all commits, never fast-forward
 gitspace rebase --continue             # every worktree with a rebase in progress
 gitspace rebase --abort --yes          # abort and roll back the last batch
 gitspace rebase --abort vemags@JENKINS-123:api
@@ -874,7 +876,9 @@ A failure is reported per worktree and the remaining ones are still attempted. C
 left in place with the conflicting files and progress (`1/3`): resolve them, `git add`, then
 `--continue`, or `--abort`. Starting requires a clean tree, an attached branch and no
 merge/rebase/cherry-pick/revert in progress. `--fetch` refreshes the mirrors before starting.
-Batch abort requires `--yes`.
+`--verify`/`--no-verify` and `--ff`/`--no-ff` are passed through to `git rebase`; the defaults
+are the git defaults (`--verify`, `--ff`). They cannot be combined with `--continue` or
+`--abort`. Batch abort requires `--yes`.
 
 `--abort` stops in-progress rebases and also **rolls back completed rebases from the last
 batch** (journal at `<data>/rebase.json`). Rollback only happens while the worktree is still

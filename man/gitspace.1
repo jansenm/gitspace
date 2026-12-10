@@ -554,11 +554,23 @@ lease.
 skips that check and can overwrite remote work. The flags are mutually
 exclusive.
 .TP
-.B gitspace rebase [TARGET] [\-\-fetch|--continue|--abort]
+.B gitspace rebase [TARGET] [\-\-fetch] [\-\-verify|--no-verify] [\-\-ff|--no-ff]
 Rebase each worktree onto the ref it was derived from, falling back to its
 configured upstream for plain checkouts. A branch whose push target does not
 exist yet is reported up to date. Conflicts are left in place and the
 remaining worktrees are still attempted.
+.B \-\-fetch
+updates the mirrors before starting.
+.B \-\-verify/--no-verify
+and
+.B \-\-ff/--no-ff
+are passed through to
+.BR "git rebase" .
+The git defaults are
+.B \-\-verify
+and
+.BR \-\-ff ;
+these options only apply when starting a rebase.
 .B \-\-all
 is an explicit batch over every managed worktree.
 .B \-\-project NAME

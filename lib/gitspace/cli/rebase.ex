@@ -19,7 +19,7 @@ defmodule Gitspace.CLI.Rebase do
          {:ok, fetch_errors} <- fetch(config, entries, opts) do
       results =
         entries
-        |> Enum.map(&execute(&1, mode, fetch_errors, journal))
+        |> Enum.map(&execute(&1, mode, fetch_errors, journal, opts))
         |> Enum.map(&refresh(&1, config))
 
       write_journal(config, mode, results)
@@ -38,8 +38,15 @@ defmodule Gitspace.CLI.Rebase do
   defp journal(_mode, _config), do: nil
 
   defp strict do
-    [continue: :boolean, abort: :boolean, fetch: :boolean, all: :boolean, project: :string] ++
-      Helpers.global_strict()
+    [
+      continue: :boolean,
+      abort: :boolean,
+      fetch: :boolean,
+      all: :boolean,
+      project: :string,
+      verify: :boolean,
+      ff: :boolean
+    ] ++ Helpers.global_strict()
   end
 
   defp validate_options(opts, rest) do
@@ -49,6 +56,14 @@ defmodule Gitspace.CLI.Rebase do
 
       opts[:fetch] && (opts[:continue] || opts[:abort]) ->
         {:error, Error.new(:usage, "--fetch only applies when starting a rebase")}
+
+      (Keyword.has_key?(opts, :verify) or Keyword.has_key?(opts, :ff)) and
+          (opts[:continue] || opts[:abort]) ->
+        {:error,
+         Error.new(
+           :usage,
+           "--verify/--no-verify and --ff/--no-ff only apply when starting a rebase"
+         )}
 
       opts[:all] && opts[:project] ->
         {:error, Error.new(:usage, "--all and --project are mutually exclusive")}
@@ -344,7 +359,7 @@ defmodule Gitspace.CLI.Rebase do
     |> then(&{:ok, &1})
   end
 
-  defp execute(entry, :abort, _fetch_errors, journal) do
+  defp execute(entry, :abort, _fetch_errors, journal, _opts) do
     operation = Operation.read(entry.path)
 
     cond do
@@ -355,7 +370,7 @@ defmodule Gitspace.CLI.Rebase do
         failed(entry, :error, "checkout directory is missing", nil)
 
       operation && Operation.rebase?(operation) ->
-        execute_rebase(entry, :abort)
+        execute_rebase(entry, :abort, [])
 
       operation ->
         skipped(entry, Operation.describe(operation))
@@ -368,7 +383,7 @@ defmodule Gitspace.CLI.Rebase do
     end
   end
 
-  defp execute(entry, mode, fetch_errors, _journal) do
+  defp execute(entry, mode, fetch_errors, _journal, opts) do
     operation = Operation.read(entry.path)
 
     cond do
@@ -388,7 +403,7 @@ defmodule Gitspace.CLI.Rebase do
         skipped(entry, Operation.describe(operation))
 
       true ->
-        execute_rebase(entry, mode)
+        execute_rebase(entry, mode, opts)
     end
   end
 
@@ -477,10 +492,10 @@ defmodule Gitspace.CLI.Rebase do
   defp repo_id(%{repo_struct: %Repository{id: id}}), do: id
   defp repo_id(_entry), do: nil
 
-  defp execute_rebase(entry, mode) do
+  defp execute_rebase(entry, mode, opts) do
     result =
       case mode do
-        :start -> Rebase.start(entry.path)
+        :start -> Rebase.start(entry.path, opts)
         :continue -> Rebase.continue(entry.path)
         :abort -> Rebase.abort(entry.path)
       end

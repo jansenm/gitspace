@@ -36,25 +36,25 @@ defmodule Gitspace.Git.Rebase do
           hint: String.t() | nil
         }
 
-  @spec start(Path.t()) :: {:ok, result()} | {:error, failure()}
-  def start(worktree) do
+  @spec start(Path.t(), keyword()) :: {:ok, result()} | {:error, failure()}
+  def start(worktree, opts \\ []) do
     with {:ok, status} <- Status.read(worktree),
          :ok <- ensure_clean(status),
          :ok <- ensure_branch(status),
          :ok <- ensure_no_operation(worktree) do
       case rebase_target(worktree, status) do
-        {:ok, upstream} -> start_onto(worktree, status, upstream)
+        {:ok, upstream} -> start_onto(worktree, status, upstream, opts)
         {:up_to_date, upstream} -> up_to_date(worktree, status, upstream)
         {:error, failure} -> {:error, failure}
       end
     end
   end
 
-  defp start_onto(worktree, status, upstream) do
+  defp start_onto(worktree, status, upstream, opts) do
     old_head = head(worktree)
     commits = count(worktree, ["#{upstream}..HEAD"])
 
-    case rebase(worktree, ["rebase", upstream]) do
+    case rebase(worktree, ["rebase"] ++ rebase_options(opts) ++ [upstream]) do
       {:ok, output} ->
         new_head = head(worktree)
 
@@ -189,6 +189,20 @@ defmodule Gitspace.Git.Rebase do
         "resolve the conflicts, stage them with git add, then run " <>
           "`gitspace rebase --continue <target>`; or `gitspace rebase --abort <target>`"
     }
+  end
+
+  defp rebase_options(opts) do
+    []
+    |> boolean_option(opts, :verify, "--verify", "--no-verify")
+    |> boolean_option(opts, :ff, "--ff", "--no-ff")
+  end
+
+  defp boolean_option(args, opts, key, positive, negative) do
+    case Keyword.fetch(opts, key) do
+      {:ok, true} -> args ++ [positive]
+      {:ok, false} -> args ++ [negative]
+      :error -> args
+    end
   end
 
   defp rebase(worktree, args) do
