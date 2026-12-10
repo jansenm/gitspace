@@ -43,8 +43,8 @@ defmodule Gitspace.CLI.Spec do
     "direnv" => "direnv [target] [--write]",
     "hooks" => "hooks ls|allow|revoke [target]",
     "checkout" => "checkout <project>[@<ref>]",
-    "push" => "push <target>",
-    "rebase" => "rebase [target]",
+    "push" => "push <target>...",
+    "rebase" => "rebase [target...]",
     "base" => "base <target> [<ref>]",
     "workspace" => "workspace new|add|env|label|setup|destroy|ls|edit|rm",
     "project" => "project new|env|secret|ls|edit|add|remove|rm",
@@ -263,7 +263,7 @@ defmodule Gitspace.CLI.Spec do
       group: :work,
       summary: "push the checked-out branch",
       usage: [
-        "gitspace push <workspace|workspace:member|checkout|repo>",
+        "gitspace push <workspace|workspace:member|checkout|repo|project>...",
         "             [--dry-run] [--remote NAME] [--force|--force-with-lease]"
       ],
       flags: [
@@ -281,20 +281,20 @@ defmodule Gitspace.CLI.Spec do
       group: :work,
       summary: "rebase worktrees onto their base",
       usage: [
-        "gitspace rebase [<workspace|workspace:member|checkout|repo|project>] [--fetch]",
+        "gitspace rebase [<workspace|workspace:member|checkout|repo|project>...] [--fetch]",
         "                [--verify|--no-verify] [--ff|--no-ff]",
         "gitspace rebase --all [--fetch] [--verify|--no-verify] [--ff|--no-ff]",
-        "gitspace rebase --project <name> [--fetch]",
+        "gitspace rebase --project <name> [--project <name>]... [--fetch]",
         "                [--verify|--no-verify] [--ff|--no-ff]",
-        "gitspace rebase [<target>|--all|--project <name>] --continue",
-        "gitspace rebase [<target>|--all|--project <name>] --abort [--yes]"
+        "gitspace rebase [<target>...|--all|--project <name>...] --continue",
+        "gitspace rebase [<target>...|--all|--project <name>...] --abort [--yes]"
       ],
       flags: [
         fetch: :boolean,
         continue: :boolean,
         abort: :boolean,
         all: :boolean,
-        project: :string,
+        project: :keep,
         verify: :boolean,
         ff: :boolean
       ],

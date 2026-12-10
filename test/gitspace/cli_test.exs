@@ -621,6 +621,45 @@ defmodule Gitspace.CLITest do
     assert entry["handle"] == "demo"
   end
 
+  test "push accepts multiple targets and deduplicates checkouts", %{path: path} do
+    {_, 0} = cli(["co", "demo@main", "--topic", "other", "--json"])
+
+    {output, 0} =
+      cli(["push", "demo@JENKINS-123:demo", "demo@other:demo", "--json"])
+
+    data = Jason.decode!(output)["data"]
+
+    assert data["targets"] == ["demo@JENKINS-123:demo", "demo@other:demo"]
+    refute Map.has_key?(data, "target")
+    assert length(data["entries"]) == 2
+    assert Enum.all?(data["entries"], &(&1["status"] in ["pushed", "up_to_date"]))
+
+    {deduplicated, 0} =
+      cli(["push", "demo@JENKINS-123", "demo@JENKINS-123:demo", "--json"])
+
+    data = Jason.decode!(deduplicated)["data"]
+    assert length(data["entries"]) == 1
+    assert data["entries"] |> hd() |> Map.get("path") == path
+  end
+
+  test "push expands project targets" do
+    {_, 0} = cli(["project", "new", "webapp", "--repo", "demo", "--json"])
+    {_, 0} = cli(["co", "webapp@main", "--topic", "dev", "--json"])
+
+    {output, 0} = cli(["push", "project:webapp", "--json"])
+    data = Jason.decode!(output)["data"]
+
+    assert data["targets"] == ["project:webapp"]
+    assert [entry] = data["entries"]
+    assert entry["handle"] == "webapp@dev:demo"
+    assert entry["status"] in ["pushed", "up_to_date"]
+  end
+
+  test "push requires at least one target" do
+    {output, 2} = cli(["push", "--json"])
+    assert Jason.decode!(output)["error"]["code"] == "usage"
+  end
+
   test "push refreshes cached risk even when the branch is up to date", %{path: path} do
     Fixtures.configure_user(path)
 
@@ -698,14 +737,11 @@ defmodule Gitspace.CLITest do
     assert remote == local
   end
 
-  test "push refuses detached checkouts and projects", %{path: path} do
+  test "push refuses detached checkouts", %{path: path} do
     Gitspace.Git.run!(["checkout", "--detach"], cd: path)
 
     {output, 5} = cli(["push", "demo@JENKINS-123:demo", "--json"])
     assert Jason.decode!(output)["error"]["code"] == "refused"
-
-    {output, 2} = cli(["push", "demo", "--json"])
-    assert Jason.decode!(output)["error"]["code"] == "usage"
   end
 
   test "rebase rebases every worktree onto its upstream", %{
@@ -768,6 +804,31 @@ defmodule Gitspace.CLITest do
 
     {conflict, 2} = cli(["rebase", "--all", "--project", "demo", "--json"])
     assert Jason.decode!(conflict)["error"]["code"] == "usage"
+  end
+
+  test "rebase accepts multiple targets and repeated --project flags", %{config: config} do
+    {_, 0} = cli(["project", "new", "webapp", "--repo", "demo", "--json"])
+    {_, 0} = cli(["co", "webapp@main", "--topic", "dev", "--json"])
+
+    {multiple, 0} =
+      cli(["rebase", "project:demo", "project:webapp", "--json"])
+
+    entries = Jason.decode!(multiple)["data"]["entries"]
+    paths = Enum.map(entries, & &1["path"])
+    assert length(paths) == 2
+    assert Enum.all?(entries, &(&1["status"] in ["rebased", "up_to_date"]))
+
+    {deduplicated, 0} =
+      cli(["rebase", "demo@JENKINS-123", "demo@JENKINS-123:demo", "--json"])
+
+    assert [entry] = Jason.decode!(deduplicated)["data"]["entries"]
+    assert entry["path"] == Path.join([config.projects_root, "demo", "JENKINS-123", "demo"])
+
+    {projects, 0} =
+      cli(["rebase", "--project", "demo", "--project", "webapp", "--json"])
+
+    project_entries = Jason.decode!(projects)["data"]["entries"]
+    assert length(project_entries) == 2
   end
 
   test "rebase rejects git options with --continue and --abort" do

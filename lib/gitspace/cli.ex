@@ -337,15 +337,17 @@ defmodule Gitspace.CLI do
       "rebase" ->
         """
         USAGE
-          gitspace rebase [<workspace|workspace:member|checkout|project>]
+          gitspace rebase [<workspace|workspace:member|checkout|project>...]
                           [--fetch] [--verify|--no-verify] [--ff|--no-ff]
           gitspace rebase --all [--fetch] [--verify|--no-verify] [--ff|--no-ff]
-          gitspace rebase --project <name> [--fetch]
+          gitspace rebase --project <name> [--project <name>]... [--fetch]
                           [--verify|--no-verify] [--ff|--no-ff]
-          gitspace rebase [<target>|--all|--project <name>] --continue
-          gitspace rebase [<target>|--all|--project <name>] --abort [--yes]
+          gitspace rebase [<target>...|--all|--project <name>...] --continue
+          gitspace rebase [<target>...|--all|--project <name>...] --abort [--yes]
 
-        Without a target, or with --all, every managed worktree is considered.
+        Multiple targets and repeated --project flags are combined; a checkout
+        reached through more than one target is rebased only once. Without a
+        target, or with --all, every managed worktree is considered.
         --project <name> selects every active workspace of that project, and a
         project target does the same. Each worktree is rebased onto the ref it
         was derived from (origin/main for a topic branch), falling back to its
@@ -388,9 +390,12 @@ defmodule Gitspace.CLI do
       "push" ->
         """
         USAGE
-          gitspace push <workspace|workspace:member|checkout>
+          gitspace push <workspace|workspace:member|checkout|repo|project>...
                        [--dry-run] [--remote NAME] [--force|--force-with-lease]
 
+        Multiple targets are resolved first and then pushed in order; a
+        checkout reached through more than one target is pushed only once.
+        A project target pushes every member of its active workspaces.
         Pushes the checked-out branch to the same-named branch on the remote
         (origin, the configured upstream's remote, or --remote). A branch that
         tracks a differently named upstream is never pushed to that upstream;

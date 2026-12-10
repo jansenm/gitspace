@@ -43,7 +43,7 @@ defmodule Gitspace.CLI.Rebase do
       abort: :boolean,
       fetch: :boolean,
       all: :boolean,
-      project: :string,
+      project: :keep,
       verify: :boolean,
       ff: :boolean
     ] ++ Helpers.global_strict()
@@ -65,14 +65,14 @@ defmodule Gitspace.CLI.Rebase do
            "--verify/--no-verify and --ff/--no-ff only apply when starting a rebase"
          )}
 
-      opts[:all] && opts[:project] ->
+      opts[:all] && Keyword.has_key?(opts, :project) ->
         {:error, Error.new(:usage, "--all and --project are mutually exclusive")}
 
       opts[:all] && rest != [] ->
         {:error, Error.new(:usage, "--all does not take a target")}
 
-      opts[:project] && rest != [] ->
-        {:error, Error.new(:usage, "--project does not take a target")}
+      Keyword.has_key?(opts, :project) && rest != [] ->
+        {:error, Error.new(:usage, "--project does not take targets")}
 
       true ->
         :ok
@@ -93,28 +93,41 @@ defmodule Gitspace.CLI.Rebase do
 
   defp confirm_batch_abort(_global, _opts, _mode, _rest), do: :ok
 
-  defp entries(config, [], mode, journal, opts) do
+  defp entries(config, rest, mode, journal, opts) do
     include_snoozed? = !!opts[:include_snoozed] or mode in [:continue, :abort]
+    projects = Keyword.get_values(opts, :project)
 
-    if is_binary(opts[:project]) do
-      entries_for_project(config, opts[:project], mode, include_snoozed?)
-    else
-      all_entries(config, mode, journal, include_snoozed?)
+    cond do
+      projects != [] ->
+        projects
+        |> Enum.map(&entries_for_project(config, &1, mode, include_snoozed?))
+        |> combine_entries()
+
+      rest != [] ->
+        rest
+        |> Enum.map(fn target -> target_entries(config, target, mode, opts) end)
+        |> combine_entries()
+
+      true ->
+        all_entries(config, mode, journal, include_snoozed?)
     end
   end
 
-  defp entries(config, [target], mode, _journal, opts) do
+  defp target_entries(config, target, mode, opts) do
     with {:ok, resolved} <- Targets.resolve(config, target) do
       resolved_entries(config, resolved, mode, opts)
     end
   end
 
-  defp entries(_config, _rest, _mode, _journal, _opts) do
-    {:error,
-     Error.new(
-       :usage,
-       "usage: gitspace rebase [<target>|--all|--project P] [--continue|--abort] [--fetch]"
-     )}
+  defp combine_entries(results) do
+    Enum.reduce_while(results, {:ok, []}, fn
+      {:ok, entries}, {:ok, acc} -> {:cont, {:ok, acc ++ entries}}
+      {:error, error}, _acc -> {:halt, {:error, error}}
+    end)
+    |> case do
+      {:ok, entries} -> {:ok, Enum.uniq_by(entries, & &1.path)}
+      {:error, error} -> {:error, error}
+    end
   end
 
   defp all_entries(config, mode, journal, include_snoozed?) do

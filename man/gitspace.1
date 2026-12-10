@@ -544,8 +544,11 @@ and
 are normal repository files and are read by gitspace but never edited by it.
 .SS Work
 .TP
-.B gitspace push TARGET [\-\-dry-run] [\-\-remote NAME] [\-\-force|--force-with-lease]
-Push the checked-out branch to the same-named remote branch.
+.B gitspace push TARGET... [\-\-dry-run] [\-\-remote NAME] [\-\-force|--force-with-lease]
+Push the checked-out branch to the same-named remote branch. Multiple targets
+are resolved first and pushed in order; a checkout reached through more than
+one target is pushed only once. A project target expands to every member of
+its active workspaces.
 .B \-\-force-with-lease
 is the recommended choice after a rebase: the push is rejected when the local
 remote-tracking ref no longer matches the remote. Fetch first for a current
@@ -554,11 +557,12 @@ lease.
 skips that check and can overwrite remote work. The flags are mutually
 exclusive.
 .TP
-.B gitspace rebase [TARGET] [\-\-fetch] [\-\-verify|--no-verify] [\-\-ff|--no-ff]
+.B gitspace rebase [TARGET...] [\-\-fetch] [\-\-verify|--no-verify] [\-\-ff|--no-ff]
 Rebase each worktree onto the ref it was derived from, falling back to its
-configured upstream for plain checkouts. A branch whose push target does not
-exist yet is reported up to date. Conflicts are left in place and the
-remaining worktrees are still attempted.
+configured upstream for plain checkouts. Multiple targets are combined and a
+checkout reached through more than one target is rebased only once. A branch
+whose push target does not exist yet is reported up to date. Conflicts are
+left in place and the remaining worktrees are still attempted.
 .B \-\-fetch
 updates the mirrors before starting.
 .B \-\-verify/--no-verify
@@ -574,7 +578,8 @@ these options only apply when starting a rebase.
 .B \-\-all
 is an explicit batch over every managed worktree.
 .B \-\-project NAME
-selects every active workspace of that project; a project target does the same.
+selects every active workspace of that project; a project target does the
+same. The flag may be repeated to select several projects.
 .B \-\-all
 and
 .B \-\-project

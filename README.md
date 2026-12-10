@@ -823,9 +823,14 @@ gitspace push vemags@JENKINS-123:api                    # push the checked-out b
 gitspace push vemags@JENKINS-123 --dry-run              # all owned members, no changes
 gitspace push vemags@JENKINS-123:api --remote up        # choose the remote
 gitspace push vemags@JENKINS-123:api --force-with-lease # after a rebase
+gitspace push vemags@4711:api vemags@JENKINS-123:api    # several targets at once
+gitspace push project:vemags project:webapp             # all active workspaces of projects
 ```
 
-A push targets the same-named remote branch (`HEAD:refs/heads/<branch>`) and sets that branch
+Multiple targets are resolved first and then pushed in order. A checkout reached through more
+than one target is pushed only once. A project target expands to all members of its active
+workspaces. A push targets the same-named remote branch
+(`HEAD:refs/heads/<branch>`) and sets that branch
 as the upstream. A branch that tracks a differently named upstream is never pushed to that
 upstream; the mismatch is reported and the tracking is updated to the pushed branch. The
 remote is the configured upstream's remote, otherwise `origin`, otherwise the only remote;
@@ -850,9 +855,12 @@ their tracking; the first `gitspace push` corrects a mismatched upstream.
 gitspace rebase                        # every managed worktree
 gitspace rebase --all                  # the same, explicitly
 gitspace rebase --project vemags       # every workspace of one project
+gitspace rebase --project vemags --project webapp  # several projects at once
+gitspace rebase project:vemags project:webapp      # the same, as targets
 gitspace rebase --all --include-snoozed  # batch including snoozed workspaces
 gitspace rebase project:vemags         # the same, as a target
 gitspace rebase vemags@JENKINS-123     # owned members of one workspace
+gitspace rebase vemags@4711 webapp@main  # several workspaces at once
 gitspace rebase vemags@JENKINS-123:api --fetch
 gitspace rebase --all --no-verify       # skip the pre-rebase hook
 gitspace rebase --all --no-ff           # replay all commits, never fast-forward
@@ -862,8 +870,9 @@ gitspace rebase --abort vemags@JENKINS-123:api
 ```
 
 Without a target, `--all` rebases every managed worktree; `--project NAME` or a project target
-limits the batch to that project's active workspaces. `--all` and `--project` take no target and
-are mutually exclusive.
+limits the batch to that project's active workspaces. `--project` may be repeated, and several
+positional targets are combined. A checkout reached through more than one target is rebased only
+once. `--all` and `--project` take no target and are mutually exclusive.
 
 Each worktree is rebased independently onto the ref it was derived from. A topic branch
 created from `main` therefore rebases onto `origin/main`, not onto its own same-named remote

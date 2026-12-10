@@ -1,30 +1,31 @@
 defmodule Gitspace.CLI.Push do
   @moduledoc false
 
-  alias Gitspace.{Checkouts, Error, Targets}
+  alias Gitspace.{Checkouts, Error, Targets, Workspaces}
   alias Gitspace.CLI.Helpers
   alias Gitspace.Git.Publish
   alias Gitspace.Index.Repository
 
   def run(_global, args) do
     with {:ok, opts, rest} <- Helpers.parse(args, strict()),
-         {:ok, target} <- one_arg(rest),
+         {:ok, targets} <- targets(rest),
          {:ok, force} <- force_mode(opts),
          {:ok, config} <- Helpers.load_config(),
          :ok <- Helpers.start_index(config),
-         {:ok, resolved} <- Targets.resolve(config, target),
-         {:ok, entries} <- entries(config, resolved) do
+         {:ok, entries} <- entries_for_targets(config, targets) do
       results =
         entries
         |> Enum.map(&push_entry(&1, opts, force))
         |> Enum.map(&refresh(&1, config, !!opts[:dry_run]))
 
-      data = %{
-        target: target,
-        dry_run: !!opts[:dry_run],
-        force: force,
-        entries: Enum.map(results, &Map.drop(&1, [:checkout]))
-      }
+      data =
+        %{
+          dry_run: !!opts[:dry_run],
+          force: force,
+          targets: targets,
+          entries: Enum.map(results, &Map.drop(&1, [:checkout]))
+        }
+        |> put_single_target(targets)
 
       respond(data)
     end
@@ -51,10 +52,40 @@ defmodule Gitspace.CLI.Push do
     end
   end
 
-  defp one_arg([arg]), do: {:ok, arg}
+  defp targets([_ | _] = targets), do: {:ok, targets}
 
-  defp one_arg(_rest) do
-    {:error, Error.new(:usage, "usage: gitspace push <workspace|workspace:member|checkout>")}
+  defp targets(_rest) do
+    {:error,
+     Error.new(
+       :usage,
+       "usage: gitspace push <workspace|workspace:member|checkout|repo|project>..."
+     )}
+  end
+
+  defp put_single_target(data, [target]), do: Map.put(data, :target, target)
+  defp put_single_target(data, _targets), do: data
+
+  defp entries_for_targets(config, targets) do
+    targets
+    |> Enum.map(&target_entries(config, &1))
+    |> combine_entries()
+  end
+
+  defp target_entries(config, target) do
+    with {:ok, resolved} <- Targets.resolve(config, target) do
+      entries(config, resolved)
+    end
+  end
+
+  defp combine_entries(results) do
+    Enum.reduce_while(results, {:ok, []}, fn
+      {:ok, entries}, {:ok, acc} -> {:cont, {:ok, acc ++ entries}}
+      {:error, error}, _acc -> {:halt, {:error, error}}
+    end)
+    |> case do
+      {:ok, entries} -> {:ok, Enum.uniq_by(entries, & &1.path)}
+      {:error, error} -> {:error, error}
+    end
   end
 
   defp entries(_config, {:workspace, workspace}) do
@@ -80,11 +111,34 @@ defmodule Gitspace.CLI.Push do
     unique_checkout(config, repo, "push")
   end
 
+  defp entries(config, {:project, project}) do
+    entries =
+      config
+      |> Workspaces.list()
+      |> Enum.filter(fn workspace ->
+        elem(Workspaces.parts(workspace), 0) == project.name
+      end)
+      |> Enum.flat_map(fn workspace ->
+        Enum.map(workspace.members, &entry_for(workspace, &1))
+      end)
+
+    case entries do
+      [] ->
+        {:error,
+         Error.new(:not_found, "project #{project.name} has no active workspaces",
+           hint: "create one with `gitspace co #{project.name} --topic ...`"
+         )}
+
+      entries ->
+        {:ok, entries}
+    end
+  end
+
   defp entries(_config, _resolved) do
     {:error,
      Error.new(
        :usage,
-       "push needs a workspace, workspace:member, checkout or unambiguous repo target"
+       "push needs a workspace, workspace:member, checkout, repo or project target"
      )}
   end
 
