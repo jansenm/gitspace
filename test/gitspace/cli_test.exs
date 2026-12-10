@@ -1132,6 +1132,50 @@ defmodule Gitspace.CLITest do
     assert Jason.decode!(explicit)["data"]["fetched"] == ["demo"]
   end
 
+  test "fetch resolves targets and deduplicates mirrors", %{} do
+    {_, 0} = cli(["project", "new", "extra", "--repo", "demo", "--json"])
+
+    {output, 0} = cli(["fetch", "project:extra", "repo:demo", "--json"])
+    data = Jason.decode!(output)["data"]
+
+    assert data["targets"] == ["project:extra", "repo:demo"]
+    assert data["fetched"] == ["demo"]
+    assert data["skipped"] == []
+    assert data["prune"] == true
+
+    {overridden, 0} =
+      cli(["fetch", "repo:demo", "--no-prune", "--tags", "--force", "--json"])
+
+    data = Jason.decode!(overridden)["data"]
+    refute data["prune"]
+    assert data["tags"]
+    assert data["force"]
+  end
+
+  test "fetch defaults to the current workspace or project", %{config: config, path: path} do
+    {from_checkout, 0} = File.cd!(path, fn -> cli(["fetch", "--json"]) end)
+    data = Jason.decode!(from_checkout)["data"]
+    assert data["fetched"] == ["demo"]
+    assert data["targets"] == []
+
+    project_path = Path.join(config.projects_root, "demo")
+    {from_project, 0} = File.cd!(project_path, fn -> cli(["fetch", "--json"]) end)
+    assert Jason.decode!(from_project)["data"]["fetched"] == ["demo"]
+
+    outside = Fixtures.tmp_dir!("outside-fetch")
+
+    {missing, 3} = File.cd!(outside, fn -> cli(["fetch", "--json"]) end)
+    assert Jason.decode!(missing)["error"]["code"] == "not_found"
+  end
+
+  test "fetch --all fetches every mirror and takes no target", %{} do
+    {output, 0} = cli(["fetch", "--all", "--json"])
+    assert Jason.decode!(output)["data"]["fetched"] == ["demo"]
+
+    {invalid, 2} = cli(["fetch", "--all", "demo", "--json"])
+    assert Jason.decode!(invalid)["error"]["code"] == "usage"
+  end
+
   test "repo shows help and repo ls includes the remote URI", %{source: source, repo: repo} do
     {help, 0} = cli(["repo"])
     assert help =~ "gitspace repo add"

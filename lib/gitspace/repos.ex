@@ -754,6 +754,12 @@ defmodule Gitspace.Repos do
     end
   end
 
+  @doc "Fetches an explicit list of repositories with partial-result semantics."
+  @spec fetch_repos(Config.t(), [Repository.t()], keyword()) ::
+          {:ok, [Repository.t()]}
+          | {:partial, [Repository.t()], [{String.t(), Error.t()}]}
+  def fetch_repos(config, repos, opts \\ []), do: fetch_many(config, repos, opts)
+
   @spec fetch_selector(Config.t(), String.t() | :all, keyword()) ::
           {:ok, [Repository.t()]}
           | {:partial, [Repository.t()], [{String.t(), Error.t()}]}
@@ -812,7 +818,7 @@ defmodule Gitspace.Repos do
       repos
       |> Enum.with_index(1)
       |> Enum.map(fn {repo, index} ->
-        notify(progress, {:start, index, total, repo})
+        notify(progress, {:start, index, total, repo.slug})
 
         result =
           case fetch(config, repo, opts) do
@@ -821,8 +827,8 @@ defmodule Gitspace.Repos do
           end
 
         case result do
-          {:ok, repo} -> notify(progress, {:ok, index, total, repo})
-          {:error, slug, error} -> notify(progress, {:error, index, total, slug, error})
+          {:ok, repo} -> notify(progress, {:ok, index, total, repo.slug})
+          {:error, slug, error} -> notify(progress, {:error, index, total, slug, error.message})
         end
 
         result

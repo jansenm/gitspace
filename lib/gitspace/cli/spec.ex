@@ -43,6 +43,7 @@ defmodule Gitspace.CLI.Spec do
     "direnv" => "direnv [target] [--write]",
     "hooks" => "hooks ls|allow|revoke [target]",
     "checkout" => "checkout <project>[@<ref>]",
+    "fetch" => "fetch [target...]",
     "push" => "push <target>...",
     "rebase" => "rebase [target...]",
     "base" => "base <target> [<ref>]",
@@ -254,6 +255,19 @@ defmodule Gitspace.CLI.Spec do
         setup: :boolean,
         no_setup: :boolean
       ],
+      subcommands: [],
+      hidden: false
+    },
+    %{
+      name: "fetch",
+      aliases: [],
+      group: :work,
+      summary: "fetch mirrors for targets",
+      usage: [
+        "gitspace fetch [<workspace|workspace:member|checkout|repo|project>...]",
+        "               [--all] [--prune|--no-prune] [--tags|--no-tags] [--force]"
+      ],
+      flags: [all: :boolean, prune: :boolean, tags: :boolean, force: :boolean],
       subcommands: [],
       hidden: false
     },

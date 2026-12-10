@@ -544,6 +544,16 @@ and
 are normal repository files and are read by gitspace but never edited by it.
 .SS Work
 .TP
+.B gitspace fetch [TARGET...] [\-\-all] [\-\-prune|--no-prune] [\-\-tags|--no-tags] [\-\-force]
+Fetch the mirrors needed by the targets. Without a target, the current
+workspace or checkout is used, falling back to the project containing the
+current directory.
+.B \-\-all
+fetches every mirror and takes no targets. Multiple targets are deduplicated
+by mirror; external checkouts without a mirror are skipped and reported.
+Fetching invalidates cached status but is not a
+.BR \-\-refresh .
+.TP
 .B gitspace push TARGET... [\-\-dry-run] [\-\-remote NAME] [\-\-force|--force-with-lease]
 Push the checked-out branch to the same-named remote branch. Multiple targets
 are resolved first and pushed in order; a checkout reached through more than

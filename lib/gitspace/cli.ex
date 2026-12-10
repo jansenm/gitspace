@@ -12,6 +12,7 @@ defmodule Gitspace.CLI do
     Doctor,
     EnvCommand,
     Exec,
+    Fetch,
     HooksCommand,
     Inventory,
     Log,
@@ -80,7 +81,7 @@ defmodule Gitspace.CLI do
         true
 
       command
-      when command in ~w(ls log status show path env direnv hooks help completion __complete version) ->
+      when command in ~w(ls log status show path env direnv hooks help completion __complete version fetch) ->
         true
 
       "config" ->
@@ -156,6 +157,9 @@ defmodule Gitspace.CLI do
 
         "log" ->
           Log.run(global, command_args)
+
+        "fetch" ->
+          Fetch.run(global, command_args)
 
         "push" ->
           Push.run(global, command_args)
@@ -385,6 +389,26 @@ defmodule Gitspace.CLI do
         fetched or rebased. --clear removes the recorded base and falls back to
         the git upstream. Targets: workspace, workspace:member, checkout or
         repo:<alias> (all its checkouts).
+        """
+
+      "fetch" ->
+        """
+        USAGE
+          gitspace fetch [<workspace|workspace:member|checkout|repo|project>...]
+                         [--all] [--prune|--no-prune] [--tags|--no-tags] [--force]
+
+        Fetches the mirrors needed by the targets. Without a target, the
+        current workspace or checkout is used, falling back to the project
+        containing the current directory. --all fetches every mirror and takes
+        no targets. Multiple targets are deduplicated by mirror.
+
+        External checkouts without a mirror are skipped and reported.
+        --prune is the default (configurable with fetch.prune); --no-prune
+        keeps stale refs. --tags fetches all tags; --no-tags disables tag
+        auto-following. --force updates rewritten refs. Fetching invalidates
+        the cached status; it is not a `--refresh`.
+
+        `gitspace repo fetch` remains the repository-level command.
         """
 
       "push" ->

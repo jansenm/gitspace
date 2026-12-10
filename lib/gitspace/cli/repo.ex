@@ -2,7 +2,7 @@ defmodule Gitspace.CLI.Repo do
   @moduledoc false
 
   alias Gitspace.{Branches, Create, Error, Projects, Repos}
-  alias Gitspace.CLI.{Helpers, Output}
+  alias Gitspace.CLI.{Fetch, Helpers, Output}
 
   defp add_strict,
     do:
@@ -20,11 +20,6 @@ defmodule Gitspace.CLI.Repo do
 
   defp list_strict, do: Helpers.global_strict()
 
-  defp fetch_strict do
-    [all: :boolean, prune: :boolean, tags: :boolean, force: :boolean] ++
-      Helpers.global_strict()
-  end
-
   defp rm_strict, do: [force: :boolean, dry_run: :boolean] ++ Helpers.global_strict()
 
   def run(global, args) do
@@ -34,7 +29,7 @@ defmodule Gitspace.CLI.Repo do
       ["branches" | rest] -> branches(global, rest)
       ["add" | rest] -> add(global, rest)
       ["ls" | rest] -> list(global, rest)
-      ["fetch" | rest] -> fetch(global, rest)
+      ["fetch" | rest] -> Fetch.run_repo(global, rest)
       ["rm" | rest] -> remove(global, rest)
       ["alias" | rest] -> alias_repo(global, rest)
       ["set-url" | rest] -> set_url(global, rest)
@@ -169,100 +164,6 @@ defmodule Gitspace.CLI.Repo do
     end
   end
 
-  defp fetch(global, args) do
-    with {:ok, opts, rest} <- Helpers.parse(args, fetch_strict()),
-         {:ok, selector} <- selector(opts, rest),
-         {:ok, config} <- Helpers.load_config(),
-         :ok <- Helpers.start_index(config),
-         {:ok, target, inline?} <- fetch_target(config, selector) do
-      progress = progress(global)
-      inline = inline? and not is_nil(progress)
-      prune = prune?(opts, config)
-      tags = tags?(opts)
-      force = !!opts[:force]
-      fetch_opts = [prune: prune, tags: tags, force: force]
-
-      case fetch_repos(config, target, progress, fetch_opts) do
-        {:ok, repos} ->
-          data = %{
-            fetched: Enum.map(repos, & &1.slug),
-            failed: [],
-            inline: inline,
-            prune: prune,
-            tags: tags,
-            force: force
-          }
-
-          {:ok, data, &render_fetch/1}
-
-        {:partial, ok, errors} ->
-          data = %{
-            fetched: Enum.map(ok, & &1.slug),
-            failed: Enum.map(errors, fn {slug, error} -> %{repo: slug, error: error.message} end),
-            inline: inline,
-            prune: prune,
-            tags: tags,
-            force: force
-          }
-
-          {:error,
-           Error.new(:partial, "fetch failed for #{length(errors)} repository(ies)",
-             hint: "failed: #{Enum.map_join(errors, ", ", fn {slug, _} -> slug end)}",
-             details: data
-           )}
-
-        {:error, error} ->
-          {:error, error}
-      end
-    end
-  end
-
-  defp fetch_target(_config, :all), do: {:ok, :all, true}
-
-  defp fetch_target(config, "project:" <> name) do
-    with {:ok, project} <- Projects.get(config, name) do
-      {:ok, {:project, project}, true}
-    end
-  end
-
-  defp fetch_target(config, selector) do
-    case Repos.get(config, selector) do
-      {:ok, _repo} ->
-        {:ok, selector, false}
-
-      {:error, _} ->
-        case Projects.get(config, selector) do
-          {:ok, project} -> {:ok, {:project, project}, true}
-          {:error, _} -> {:ok, selector, false}
-        end
-    end
-  end
-
-  defp fetch_repos(config, :all, progress, opts),
-    do: Repos.fetch_selector(config, :all, Keyword.put(opts, :on_progress, progress))
-
-  defp fetch_repos(config, {:project, project}, progress, opts),
-    do: Repos.fetch_project(config, project, Keyword.put(opts, :on_progress, progress))
-
-  defp fetch_repos(config, selector, progress, opts),
-    do: Repos.fetch_selector(config, selector, Keyword.put(opts, :on_progress, progress))
-
-  defp prune?(opts, config) do
-    case opts[:prune] do
-      true -> true
-      false -> false
-      _ -> config.fetch_prune
-    end
-  end
-
-  defp tags?(opts) do
-    case opts[:tags] do
-      true -> true
-      false -> false
-      _ -> nil
-    end
-  end
-
   defp remove(global, args) do
     with {:ok, opts, rest} <- Helpers.parse(args, rm_strict()),
          {:ok, selector} <- one_arg(rest, "gitspace repo rm <repo>"),
@@ -288,24 +189,6 @@ defmodule Gitspace.CLI.Repo do
         end
       end
     end
-  end
-
-  defp selector(opts, []) do
-    if opts[:all],
-      do: {:ok, :all},
-      else: {:error, Error.new(:usage, "usage: gitspace repo fetch <repo|project>|--all")}
-  end
-
-  defp selector(opts, [selector]) do
-    if opts[:all] do
-      {:error, Error.new(:usage, "--all does not take a target")}
-    else
-      {:ok, selector}
-    end
-  end
-
-  defp selector(_opts, _rest) do
-    {:error, Error.new(:usage, "usage: gitspace repo fetch <repo|project>|--all")}
   end
 
   defp one_arg([arg], _usage), do: {:ok, arg}
@@ -477,44 +360,6 @@ defmodule Gitspace.CLI.Repo do
     IO.puts("alias: #{repo.slug}")
     IO.puts("  remote: #{repo.remote_url}")
     IO.puts("  mirror: #{repo.bare_path}")
-  end
-
-  defp progress(%{json: true}), do: nil
-
-  defp progress(_global) do
-    fn
-      {:start, index, total, repo} ->
-        IO.write("fetching #{index}/#{total} #{repo.slug} ... ")
-
-      {:ok, _index, _total, _repo} ->
-        IO.puts("ok")
-
-      {:error, _index, _total, slug, error} ->
-        IO.puts("failed: #{failure_reason(slug, error)}")
-    end
-  end
-
-  defp failure_reason(slug, error) do
-    error.message
-    |> String.replace_prefix("fetch failed for #{slug}: ", "")
-    |> String.split("\n", trim: true)
-    |> List.first()
-    |> case do
-      nil -> "fetch failed"
-      line -> line
-    end
-  end
-
-  defp render_fetch(%{inline: true, fetched: fetched}) do
-    IO.puts("fetched #{length(fetched)} repositories")
-  end
-
-  defp render_fetch(%{fetched: fetched} = data) do
-    Enum.each(fetched, &IO.puts("fetched #{&1}"))
-
-    Enum.each(Map.get(data, :failed, []), fn failure ->
-      IO.puts(:stderr, "failed #{failure.repo}: #{failure.error}")
-    end)
   end
 
   defp render_remove(%{would_remove_mirror: true} = data) do

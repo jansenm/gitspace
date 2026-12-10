@@ -24,7 +24,7 @@ Product scope, CLI contract and acceptance plan live in the planning repository:
 | Creation | `checkout` (`co`), `workspace new|add|setup|destroy`, `project new|env|secret|add|remove`, `repo init|import|add` |
 | Setup, config and health | `setup`, `config list|get|set|export|import`, `doctor check|fix|reindex|debug|keep` |
 | Completion | `completion bash|zsh|fish` |
-| Mirrors | `repo init`, `repo import`, `repo add`, `repo ls`, `repo branches`, `repo fetch <repo\|project>\|--all`, `repo alias`, `repo set-url`, `repo rm` |
+| Mirrors | `fetch [target...]`, `repo init`, `repo import`, `repo add`, `repo ls`, `repo branches`, `repo fetch <repo\|project>\|--all`, `repo alias`, `repo set-url`, `repo rm` |
 | Discovery | `scan` (read-only), `link`, `unlink` |
 | Inventory | `gitspace`, `ls`, `show`, `status`, `path`, `env`, `shell`, `direnv`, `log` |
 | Hooks | `hooks ls|allow|revoke` |
@@ -745,8 +745,20 @@ gitspace ls --snoozed      # only checkouts in snoozed workspaces
 A `?` in a count means the cached status is missing or older than
 `status.max_age_seconds` (default 3600). `gitspace ls --refresh` recomputes the listed
 checkouts; `gitspace --refresh` recomputes every indexed checkout before rendering the inbox.
-`repo fetch --all` and `repo fetch <project>` print one progress line per repository
-(`fetching 1/2 demo ... ok`) as it completes; `--json` remains a single document. Fetch options:
+`gitspace fetch` is the target-aware form. It resolves workspaces, members,
+checkouts, repos and projects, deduplicates mirrors and skips external checkouts without a
+mirror:
+
+```sh
+gitspace fetch                          # current workspace, else current project
+gitspace fetch vemags@4711 webapp@main  # several targets
+gitspace fetch project:vemags repo:api  # project and repo targets
+gitspace fetch --all                    # every mirror
+```
+
+`repo fetch` remains the repository-level form (`<repo>`, `<project>` or `--all`). Both print
+one progress line per repository (`fetching 1/2 demo ... ok`) as it completes; `--json`
+remains a single document. Fetch options:
 
 ```sh
 gitspace repo fetch --all --prune        # default; remove deleted remote branches
