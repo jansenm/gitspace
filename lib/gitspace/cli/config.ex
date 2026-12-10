@@ -14,7 +14,7 @@ defmodule Gitspace.CLI.Config do
       ["set" | rest] -> set(rest)
       ["export" | rest] -> export_bundle(global, rest)
       ["import" | rest] -> import_bundle(global, rest)
-      ["help"] -> {:ok, %{help: help()}, &IO.puts/1}
+      ["help"] -> {:ok, %{help: help()}, fn %{help: help} -> IO.puts(help) end}
       [other | _] -> {:error, Error.new(:usage, "unknown config command: #{other}")}
     end
   end

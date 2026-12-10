@@ -23,6 +23,15 @@ defmodule Gitspace.KeepTest do
     %{config: config, repo: repo, path: path}
   end
 
+  test "doctor keep without a subcommand prints help" do
+    {output, 0} = cli(["doctor", "keep"])
+    assert output =~ "gitspace keep ls"
+    assert output =~ "gitspace keep prune"
+
+    {explicit, 0} = cli(["doctor", "keep", "help"])
+    assert explicit =~ "gitspace keep ls"
+  end
+
   test "classifies redundant and orphaned anchors", %{config: config, repo: repo, path: path} do
     now = System.system_time(:second)
     old = now - 10 * 86_400

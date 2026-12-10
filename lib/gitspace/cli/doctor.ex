@@ -18,7 +18,7 @@ defmodule Gitspace.CLI.Doctor do
       ["reindex" | sub] -> check_mode(global, before ++ sub, :reindex)
       ["debug" | sub] -> debug(before ++ sub)
       ["keep" | sub] -> Gitspace.CLI.Keep.run(global, before ++ sub)
-      ["help"] -> {:ok, %{help: help()}, &IO.puts/1}
+      ["help"] -> {:ok, %{help: help()}, fn %{help: help} -> IO.puts(help) end}
       [other | _] -> {:error, Error.new(:usage, "unknown doctor command: #{other}")}
     end
   end

@@ -11,7 +11,7 @@ defmodule Gitspace.CLI.TasksCommand do
       ["init" | rest] -> init(rest)
       ["allow" | rest] -> allow(global, rest)
       ["revoke" | rest] -> revoke(rest)
-      ["help"] -> {:ok, %{help: help()}, &IO.puts/1}
+      ["help"] -> {:ok, %{help: help()}, fn %{help: help} -> IO.puts(help) end}
       [] -> {:error, Error.new(:usage, "usage: gitspace tasks ls|init|allow|revoke [target]")}
       [other | _] -> {:error, Error.new(:usage, "unknown tasks command: #{other}")}
     end

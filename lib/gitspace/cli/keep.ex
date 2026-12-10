@@ -8,8 +8,8 @@ defmodule Gitspace.CLI.Keep do
     case args do
       ["ls" | rest] -> list(global, rest)
       ["prune" | rest] -> prune(global, rest)
-      ["help"] -> {:ok, %{help: help()}, &IO.puts/1}
-      [] -> {:ok, %{help: help()}, &IO.puts/1}
+      ["help"] -> {:ok, %{help: help()}, fn %{help: help} -> IO.puts(help) end}
+      [] -> {:ok, %{help: help()}, fn %{help: help} -> IO.puts(help) end}
       [other | _] -> {:error, Error.new(:usage, "unknown keep command: #{other}")}
     end
   end
