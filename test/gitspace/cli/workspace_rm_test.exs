@@ -121,6 +121,31 @@ defmodule Gitspace.CLI.WorkspaceRmTest do
     assert Git.run!(["rev-parse", branch["keep_ref"]], cd: repo.bare_path) |> String.trim() == sha
   end
 
+  test "--delete-branch prunes a stale worktree entry before deleting the branch", %{
+    config: config
+  } do
+    {:ok, workspace} = Workspaces.get(config, "vemags@dev")
+    member = Enum.find(workspace.members, &(&1.name == "a"))
+    File.rm_rf!(member.checkout.path)
+
+    {:ok, repo} = Repos.get(config, "a")
+
+    {output, 0} =
+      cli(["workspace", "rm", "vemags@dev", "--delete-branch", "--force", "--yes", "--json"])
+
+    data = Jason.decode!(output)["data"]
+
+    assert Enum.any?(
+             data["deleted_branches"],
+             &(&1["repo"] == "a" and &1["name"] == "feature/dev")
+           )
+
+    assert data["failures"] == []
+
+    assert {:error, _} =
+             Git.run(["rev-parse", "--verify", "refs/heads/feature/dev"], cd: repo.bare_path)
+  end
+
   test "--delete-branch never deletes the default branch", %{config: config} do
     {_, 0} = cli(["co", "a@main", "--json"])
 
