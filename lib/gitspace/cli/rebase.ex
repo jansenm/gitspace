@@ -45,7 +45,9 @@ defmodule Gitspace.CLI.Rebase do
       all: :boolean,
       project: :keep,
       verify: :boolean,
-      ff: :boolean
+      ff: :boolean,
+      autostash: :boolean,
+      autosquash: :boolean
     ] ++ Helpers.global_strict()
   end
 
@@ -57,12 +59,16 @@ defmodule Gitspace.CLI.Rebase do
       opts[:fetch] && (opts[:continue] || opts[:abort]) ->
         {:error, Error.new(:usage, "--fetch only applies when starting a rebase")}
 
-      (Keyword.has_key?(opts, :verify) or Keyword.has_key?(opts, :ff)) and
+      (Keyword.has_key?(opts, :verify) or
+         Keyword.has_key?(opts, :ff) or
+         Keyword.has_key?(opts, :autostash) or
+         Keyword.has_key?(opts, :autosquash)) and
           (opts[:continue] || opts[:abort]) ->
         {:error,
          Error.new(
            :usage,
-           "--verify/--no-verify and --ff/--no-ff only apply when starting a rebase"
+           "--verify/--no-verify, --ff/--no-ff, --autostash/--no-autostash and " <>
+             "--autosquash/--no-autosquash only apply when starting a rebase"
          )}
 
       opts[:all] && Keyword.has_key?(opts, :project) ->

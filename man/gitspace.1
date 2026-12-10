@@ -567,7 +567,7 @@ lease.
 skips that check and can overwrite remote work. The flags are mutually
 exclusive.
 .TP
-.B gitspace rebase [TARGET...] [\-\-fetch] [\-\-verify|--no-verify] [\-\-ff|--no-ff]
+.B gitspace rebase [TARGET...] [\-\-fetch] [\-\-verify|--no-verify] [\-\-ff|--no-ff] [\-\-autostash|--no-autostash] [\-\-autosquash|--no-autosquash]
 Rebase each worktree onto the ref it was derived from, falling back to its
 configured upstream for plain checkouts. Multiple targets are combined and a
 checkout reached through more than one target is rebased only once. A branch
@@ -575,16 +575,31 @@ whose push target does not exist yet is reported up to date. Conflicts are
 left in place and the remaining worktrees are still attempted.
 .B \-\-fetch
 updates the mirrors before starting.
-.B \-\-verify/--no-verify
+.BR \-\-verify/--no-verify ,
+.BR \-\-ff/--no-ff ,
+.BR \-\-autostash/--no-autostash
 and
-.B \-\-ff/--no-ff
+.B \-\-autosquash/--no-autosquash
 are passed through to
 .BR "git rebase" .
-The git defaults are
-.B \-\-verify
+.B \-\-autostash
+lets git stash and restore a dirty working tree; without it a dirty tree is
+refused unless
+.B rebase.autoStash
+is configured.
+.B \-\-autosquash
+applies
+.I fixup!
 and
-.BR \-\-ff ;
-these options only apply when starting a rebase.
+.I squash!
+commits through git's todo machinery without opening an editor. The git
+defaults are
+.BR \-\-verify ,
+.B \-\-ff
+and
+.BR \-\-no-autostash ;
+autosquash is off unless requested. These options only apply when starting a
+rebase.
 .B \-\-all
 is an explicit batch over every managed worktree.
 .B \-\-project NAME

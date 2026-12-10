@@ -343,9 +343,15 @@ defmodule Gitspace.CLI do
         USAGE
           gitspace rebase [<workspace|workspace:member|checkout|project>...]
                           [--fetch] [--verify|--no-verify] [--ff|--no-ff]
+                          [--autostash|--no-autostash]
+                          [--autosquash|--no-autosquash]
           gitspace rebase --all [--fetch] [--verify|--no-verify] [--ff|--no-ff]
+                          [--autostash|--no-autostash]
+                          [--autosquash|--no-autosquash]
           gitspace rebase --project <name> [--project <name>]... [--fetch]
                           [--verify|--no-verify] [--ff|--no-ff]
+                          [--autostash|--no-autostash]
+                          [--autosquash|--no-autosquash]
           gitspace rebase [<target>...|--all|--project <name>...] --continue
           gitspace rebase [<target>...|--all|--project <name>...] --abort [--yes]
 
@@ -367,11 +373,16 @@ defmodule Gitspace.CLI do
         and the working tree is clean. --fetch updates the mirrors before
         starting.
 
-        --verify/--no-verify and --ff/--no-ff are passed through to git
-        rebase when starting. --no-verify skips the pre-rebase hook; --no-ff
-        cherry-picks all commits even when git would fast-forward. The git
-        defaults are --verify and --ff. These options are rejected together
-        with --continue or --abort.
+        --verify/--no-verify, --ff/--no-ff, --autostash/--no-autostash and
+        --autosquash/--no-autosquash are passed through to git rebase when
+        starting. --no-verify skips the pre-rebase hook; --no-ff cherry-picks
+        all commits even when git would fast-forward; --autostash lets git
+        stash a dirty tree and restore it afterwards. Without --autostash,
+        gitspace refuses a dirty tree unless rebase.autoStash is configured.
+        --autosquash applies fixup!/squash! commits through git's todo
+        machinery without opening an editor. The git defaults are --verify,
+        --ff and --no-autostash; autosquash is off unless requested. These
+        options are rejected together with --continue or --abort.
         """
 
       "base" ->

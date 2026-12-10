@@ -39,7 +39,7 @@ defmodule Gitspace.Git.Rebase do
   @spec start(Path.t(), keyword()) :: {:ok, result()} | {:error, failure()}
   def start(worktree, opts \\ []) do
     with {:ok, status} <- Status.read(worktree),
-         :ok <- ensure_clean(status),
+         :ok <- ensure_clean(worktree, status, opts),
          :ok <- ensure_branch(status),
          :ok <- ensure_no_operation(worktree) do
       case rebase_target(worktree, status) do
@@ -195,6 +195,16 @@ defmodule Gitspace.Git.Rebase do
     []
     |> boolean_option(opts, :verify, "--verify", "--no-verify")
     |> boolean_option(opts, :ff, "--ff", "--no-ff")
+    |> boolean_option(opts, :autostash, "--autostash", "--no-autostash")
+    |> boolean_option(opts, :autosquash, "--autosquash", "--no-autosquash")
+    |> interactive_autosquash(opts)
+  end
+
+  # git only applies --autosquash to an interactive todo list. gitspace never
+  # opens an editor, so run the interactive machinery with an accepting
+  # sequence editor to get git's normal autosquash result.
+  defp interactive_autosquash(args, opts) do
+    if Keyword.get(opts, :autosquash) == true, do: args ++ ["--interactive"], else: args
   end
 
   defp boolean_option(args, opts, key, positive, negative) do
@@ -220,13 +230,31 @@ defmodule Gitspace.Git.Rebase do
     end
   end
 
-  defp ensure_clean(%Status{dirty: dirty, untracked: untracked})
+  defp ensure_clean(worktree, %Status{dirty: dirty, untracked: untracked}, opts)
        when dirty > 0 or untracked > 0 do
-    {:error,
-     failure(:refused, "working tree is not clean", "commit or stash changes before rebasing")}
+    if autostash?(worktree, opts) do
+      :ok
+    else
+      {:error,
+       failure(:refused, "working tree is not clean", "commit or stash changes before rebasing")}
+    end
   end
 
-  defp ensure_clean(_status), do: :ok
+  defp ensure_clean(_worktree, _status, _opts), do: :ok
+
+  defp autostash?(worktree, opts) do
+    case Keyword.fetch(opts, :autostash) do
+      {:ok, value} -> value
+      :error -> autostash_config?(worktree)
+    end
+  end
+
+  defp autostash_config?(worktree) do
+    case Git.run(["config", "--bool", "--get", "rebase.autoStash"], cd: worktree) do
+      {:ok, %{stdout: value}} -> String.trim(value) == "true"
+      _ -> false
+    end
+  end
 
   defp ensure_branch(%Status{detached: true}) do
     {:error, failure(:refused, "detached HEAD", "check out a branch before rebasing")}

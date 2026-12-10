@@ -297,9 +297,12 @@ defmodule Gitspace.CLI.Spec do
       usage: [
         "gitspace rebase [<workspace|workspace:member|checkout|repo|project>...] [--fetch]",
         "                [--verify|--no-verify] [--ff|--no-ff]",
+        "                [--autostash|--no-autostash] [--autosquash|--no-autosquash]",
         "gitspace rebase --all [--fetch] [--verify|--no-verify] [--ff|--no-ff]",
+        "                [--autostash|--no-autostash] [--autosquash|--no-autosquash]",
         "gitspace rebase --project <name> [--project <name>]... [--fetch]",
         "                [--verify|--no-verify] [--ff|--no-ff]",
+        "                [--autostash|--no-autostash] [--autosquash|--no-autosquash]",
         "gitspace rebase [<target>...|--all|--project <name>...] --continue",
         "gitspace rebase [<target>...|--all|--project <name>...] --abort [--yes]"
       ],
@@ -310,7 +313,9 @@ defmodule Gitspace.CLI.Spec do
         all: :boolean,
         project: :keep,
         verify: :boolean,
-        ff: :boolean
+        ff: :boolean,
+        autostash: :boolean,
+        autosquash: :boolean
       ],
       subcommands: [],
       hidden: false

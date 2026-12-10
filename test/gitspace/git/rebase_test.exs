@@ -186,6 +186,58 @@ defmodule Gitspace.Git.RebaseTest do
     assert failure.message =~ "not clean"
   end
 
+  test "--autostash stashes and restores a dirty tree", %{bare: bare, path: path} do
+    commit!(path, "base.txt", "base\n", "base")
+    push!(path)
+
+    other = clone!(bare)
+    commit!(other, "remote.txt", "remote\n", "remote change")
+    push!(other)
+
+    Git.run!(["fetch", "origin"], cd: path)
+    dirty = Path.join(path, "base.txt")
+    File.write!(dirty, "dirty\n")
+
+    assert {:error, failure} = Rebase.start(path)
+    assert failure.message =~ "not clean"
+
+    assert {:ok, result} = Rebase.start(path, autostash: true)
+    assert result.status == :rebased
+    assert File.read!(dirty) == "dirty\n"
+    assert Git.run!(["stash", "list"], cd: path) == ""
+  end
+
+  test "honours rebase.autoStash for a dirty tree", %{bare: bare, path: path} do
+    commit!(path, "base.txt", "base\n", "base")
+    push!(path)
+
+    other = clone!(bare)
+    commit!(other, "remote.txt", "remote\n", "remote change")
+    push!(other)
+
+    Git.run!(["fetch", "origin"], cd: path)
+    Git.run!(["config", "rebase.autoStash", "true"], cd: path)
+    File.write!(Path.join(path, "base.txt"), "dirty\n")
+
+    assert {:ok, result} = Rebase.start(path)
+    assert result.status == :rebased
+    assert File.read!(Path.join(path, "base.txt")) == "dirty\n"
+  end
+
+  test "--autosquash applies fixup commits through git's todo machinery", %{path: path} do
+    commit!(path, "base.txt", "base\n", "base")
+    push!(path)
+
+    commit!(path, "first.txt", "first\n", "add first")
+    commit!(path, "fixup.txt", "fixup\n", "fixup! add first")
+
+    assert {:ok, result} = Rebase.start(path, autosquash: true)
+    assert result.status == :rebased
+    assert Git.run!(["log", "--format=%s"], cd: path) =~ "add first"
+    refute Git.run!(["log", "--format=%s"], cd: path) =~ "fixup!"
+    assert File.read!(Path.join(path, "fixup.txt")) == "fixup\n"
+  end
+
   test "refuses a detached HEAD", %{path: path} do
     commit!(path, "base.txt", "base\n", "base")
     push!(path)

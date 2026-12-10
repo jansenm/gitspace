@@ -837,6 +837,12 @@ defmodule Gitspace.CLITest do
 
     {aborted, 2} = cli(["rebase", "--abort", "--no-ff", "--json"])
     assert Jason.decode!(aborted)["error"]["code"] == "usage"
+
+    {autostash, 2} = cli(["rebase", "--continue", "--autostash", "--json"])
+    assert Jason.decode!(autostash)["error"]["code"] == "usage"
+
+    {autosquash, 2} = cli(["rebase", "--abort", "--autosquash", "--json"])
+    assert Jason.decode!(autosquash)["error"]["code"] == "usage"
   end
 
   test "a not-yet-pushed branch is reported up to date in text and JSON", %{
@@ -1078,8 +1084,9 @@ defmodule Gitspace.CLITest do
     assert head(path) == original
   end
 
-  test "rebase refuses a dirty worktree per entry", %{path: path} do
-    File.write!(Path.join(path, "dirty.txt"), "dirty\n")
+  test "rebase refuses a dirty worktree unless autostash is enabled", %{path: path} do
+    dirty = Path.join(path, "README.md")
+    File.write!(dirty, "dirty\n")
 
     {output, 5} = cli(["rebase", "demo@JENKINS-123:demo", "--json"])
     error = Jason.decode!(output)["error"]
@@ -1088,6 +1095,13 @@ defmodule Gitspace.CLITest do
     assert [entry] = error["details"]["entries"]
     assert entry["status"] == "failed"
     assert entry["error"] =~ "not clean"
+
+    {autostashed, 0} =
+      cli(["rebase", "demo@JENKINS-123:demo", "--autostash", "--json"])
+
+    entry = Jason.decode!(autostashed)["data"]["entries"] |> hd()
+    assert entry["status"] in ["rebased", "up_to_date"]
+    assert File.read!(dirty) == "dirty\n"
   end
 
   test "batch continue with nothing in progress is a no-op", %{} do

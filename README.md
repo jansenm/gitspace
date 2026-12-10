@@ -876,6 +876,8 @@ gitspace rebase vemags@4711 webapp@main  # several workspaces at once
 gitspace rebase vemags@JENKINS-123:api --fetch
 gitspace rebase --all --no-verify       # skip the pre-rebase hook
 gitspace rebase --all --no-ff           # replay all commits, never fast-forward
+gitspace rebase --autostash             # stash and restore a dirty tree
+gitspace rebase --autosquash            # apply fixup!/squash! commits
 gitspace rebase --continue             # every worktree with a rebase in progress
 gitspace rebase --abort --yes          # abort and roll back the last batch
 gitspace rebase --abort vemags@JENKINS-123:api
@@ -895,11 +897,14 @@ a push hint instead of failing, so a fresh topic branch never blocks a batch.
 
 A failure is reported per worktree and the remaining ones are still attempted. Conflicts are
 left in place with the conflicting files and progress (`1/3`): resolve them, `git add`, then
-`--continue`, or `--abort`. Starting requires a clean tree, an attached branch and no
-merge/rebase/cherry-pick/revert in progress. `--fetch` refreshes the mirrors before starting.
-`--verify`/`--no-verify` and `--ff`/`--no-ff` are passed through to `git rebase`; the defaults
-are the git defaults (`--verify`, `--ff`). They cannot be combined with `--continue` or
-`--abort`. Batch abort requires `--yes`.
+`--continue`, or `--abort`. Starting requires an attached branch and no
+merge/rebase/cherry-pick/revert in progress. A dirty tree is refused unless `--autostash` is
+given or `rebase.autoStash` is configured. `--fetch` refreshes the mirrors before starting.
+`--verify`/`--no-verify`, `--ff`/`--no-ff`, `--autostash`/`--no-autostash` and
+`--autosquash`/`--no-autosquash` are passed through to `git rebase`; the defaults are the git
+defaults (`--verify`, `--ff`, `--no-autostash`). `--autosquash` uses git's todo machinery
+without opening an editor, so `fixup!` and `squash!` commits are applied automatically. These
+options cannot be combined with `--continue` or `--abort`. Batch abort requires `--yes`.
 
 `--abort` stops in-progress rebases and also **rolls back completed rebases from the last
 batch** (journal at `<data>/rebase.json`). Rollback only happens while the worktree is still
