@@ -76,7 +76,8 @@ expected. An ambiguous substring is an error.
 .SS Inspect
 .TP
 .B gitspace ls
-List indexed checkouts. Filters:
+List indexed checkouts. Rows are sorted by workspace (project, then topic) and
+member name; checkouts without a workspace come last. Filters:
 .BR \-\-repo ,
 .BR \-\-project ,
 .BR \-\-topic ,

@@ -739,6 +739,10 @@ gitspace ls --all          # include checkouts in snoozed workspaces
 gitspace ls --snoozed      # only checkouts in snoozed workspaces
 ```
 
+Rows are sorted by workspace (project, then topic) and member name; checkouts without a
+workspace come last. This keeps every member of a workspace together in text, JSON and
+`--paths` output.
+
 `workspace ls` follows the same rule: actively snoozed workspaces are hidden by default,
 `--all` includes them and `--snoozed` lists only them.
 

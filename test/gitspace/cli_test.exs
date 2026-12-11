@@ -178,6 +178,35 @@ defmodule Gitspace.CLITest do
     assert refreshed["untracked"] == 1
   end
 
+  test "ls keeps the members of a workspace together", %{config: config} do
+    for name <- ["aa", "bb", "cc"] do
+      source = Fixtures.source_repo!()
+      {:ok, _} = Repos.add(config, Fixtures.repo_url(source), name: name)
+    end
+
+    {_, 0} = cli(["project", "new", "multi", "--repo", "aa", "--repo", "cc", "--json"])
+    {_, 0} = cli(["co", "multi@main", "--topic", "one", "--json"])
+
+    {:ok, orphan_repo} = Repos.get(config, "bb")
+    orphan_path = Path.join([config.projects_root, "multi", "one", "bb"])
+
+    {:ok, _} =
+      Gitspace.Checkouts.ensure_missing(orphan_repo, orphan_path, %{
+        state: "missing",
+        last_status_at: DateTime.utc_now()
+      })
+
+    {output, 0} = cli(["ls", "--json"])
+    rows = Jason.decode!(output)["data"]["checkouts"]
+
+    rows =
+      Enum.filter(rows, fn row ->
+        row["project"] == "multi" or row["repo"] == "bb"
+      end)
+
+    assert Enum.map(rows, &(&1["member"] || &1["repo"])) == ["aa", "cc", "bb"]
+  end
+
   test "gitspace --refresh recomputes every indexed checkout", %{config: config} do
     Gitspace.Repo.update_all(Gitspace.Index.Checkout, set: [last_status_at: nil])
 

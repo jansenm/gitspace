@@ -209,6 +209,19 @@ defmodule Gitspace.Inventory do
     |> Enum.filter(&match_project(&1, filters[:project]))
     |> Enum.filter(&match_topic(&1, filters[:topic]))
     |> filter_snoozed(filters[:snoozed], filters[:all])
+    |> sort_rows()
+  end
+
+  defp sort_rows(rows) do
+    Enum.sort_by(rows, fn row ->
+      {
+        if(row.workspace, do: 0, else: 1),
+        row.project || "",
+        row.topic || "",
+        row.member || row.repo || "",
+        row.path || ""
+      }
+    end)
   end
 
   defp filter_snoozed(rows, _snoozed, true), do: rows
