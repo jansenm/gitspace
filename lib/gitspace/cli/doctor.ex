@@ -125,15 +125,11 @@ defmodule Gitspace.CLI.Doctor do
   end
 
   defp check_paths(config) do
-    paths =
-      [
-        {"data", config.data_dir},
-        {"projects", config.projects_root},
-        {"repos", Config.repos_dir(config)}
-      ] ++
-        Enum.map(Projects.list(config), fn project ->
-          {"project #{project.name}", project.path}
-        end)
+    paths = [
+      {"data", config.data_dir},
+      {"projects", config.projects_root},
+      {"repos", Config.repos_dir(config)}
+    ]
 
     problems =
       Enum.flat_map(paths, fn {label, path} ->
@@ -144,10 +140,19 @@ defmodule Gitspace.CLI.Doctor do
         end
       end)
 
-    if problems == [] do
-      check("paths", "ok", "data, projects and repos are writable")
-    else
-      check("paths", "fail", Enum.join(problems, "; "))
+    # A project directory is created on demand for its first workspace and
+    # removed again when the last one is gone. Its absence is therefore normal
+    # while the project definition itself remains.
+    project_problems =
+      config
+      |> Projects.list()
+      |> Enum.filter(&File.dir?(&1.path))
+      |> Enum.reject(&writable?(&1.path))
+      |> Enum.map(&"project #{&1.name} not writable: #{&1.path}")
+
+    case problems ++ project_problems do
+      [] -> check("paths", "ok", "data, projects and repos are writable")
+      problems -> check("paths", "fail", Enum.join(problems, "; "))
     end
   end
 
@@ -295,17 +300,25 @@ defmodule Gitspace.CLI.Doctor do
   end
 
   defp check_workspaces(config) do
-    active = Repo.aggregate(from(w in Workspace, where: w.state == "active"), :count)
+    active_names =
+      from(w in Workspace, where: w.state == "active", select: w.name)
+      |> Repo.all()
 
-    {markers, bad} =
+    active = length(active_names)
+
+    {markers, invalid, missing_paths} =
       config
       |> Projects.list()
-      |> Enum.reduce({[], []}, fn project, {markers, bad} ->
+      |> Enum.reduce({[], [], []}, fn project, {markers, invalid, missing_paths} ->
         if File.dir?(project.path) do
-          {:ok, found, invalid} = Marker.find_all(project.path)
-          {markers ++ found, bad ++ invalid}
+          {:ok, found, bad} = Marker.find_all(project.path)
+          {markers ++ found, invalid ++ bad, missing_paths}
         else
-          {markers, bad ++ [{project.path, :missing_project_path}]}
+          if project_active?(active_names, project.name) do
+            {markers, invalid, [project.path | missing_paths]}
+          else
+            {markers, invalid, missing_paths}
+          end
         end
       end)
 
@@ -319,12 +332,19 @@ defmodule Gitspace.CLI.Doctor do
       |> Repo.all()
       |> Enum.reject(fn {_name, path} -> path && MapSet.member?(marker_paths, path) end)
 
+    issues =
+      [
+        if(invalid != [], do: "#{length(invalid)} invalid marker(s)"),
+        if(missing_paths != [], do: "#{length(missing_paths)} missing project path(s)")
+      ]
+      |> Enum.reject(&is_nil/1)
+
     cond do
-      bad != [] ->
+      issues != [] ->
         check(
           "workspaces",
           "warn",
-          "#{active} active, #{length(markers)} markers, #{length(bad)} invalid marker(s)"
+          "#{active} active, #{length(markers)} markers, #{Enum.join(issues, ", ")}"
         )
 
       legacy > 0 ->
@@ -344,6 +364,12 @@ defmodule Gitspace.CLI.Doctor do
       true ->
         check("workspaces", "ok", "#{active} active, #{length(markers)} marker(s)")
     end
+  end
+
+  defp project_active?(active_names, project_name) do
+    Enum.any?(active_names, fn name ->
+      name == project_name or String.starts_with?(name, project_name <> "@")
+    end)
   end
 
   defp check_sync(config) do

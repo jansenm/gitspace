@@ -301,6 +301,33 @@ defmodule Gitspace.CLITest do
     assert Enum.any?(data["checks"], &(&1["name"] == "index" and &1["status"] == "ok"))
   end
 
+  test "doctor does not fail for an unused project without a directory", %{config: config} do
+    {_, 0} = cli(["project", "new", "idle", "--repo", "demo", "--json"])
+    {:ok, project} = Projects.get(config, "idle")
+    File.rm_rf!(project.path)
+
+    {output, 0} = cli(["doctor", "--json"])
+    data = Jason.decode!(output)["data"]
+
+    assert check(data, "paths")["status"] == "ok"
+    assert check(data, "workspaces")["status"] == "ok"
+    assert data["summary"]["fail"] == 0
+  end
+
+  test "doctor warns when an active project directory is missing", %{config: config} do
+    File.rm_rf!(Path.join(config.projects_root, "demo"))
+
+    {output, 0} = cli(["doctor", "--json"])
+    data = Jason.decode!(output)["data"]
+
+    workspaces = check(data, "workspaces")
+    assert workspaces["status"] == "warn"
+    assert workspaces["detail"] =~ "missing project path"
+    assert data["summary"]["fail"] == 0
+  end
+
+  defp check(data, name), do: Enum.find(data["checks"], &(&1["name"] == name))
+
   test "log reports outgoing and incoming commits", %{
     config: config,
     path: path,
