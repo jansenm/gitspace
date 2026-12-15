@@ -64,7 +64,7 @@ defmodule Gitspace.MixProject do
       {:exile, "~> 0.15"},
       {:dotenvy, "~> 1.2"},
       {:jason, "~> 1.4"},
-      {:ecto_sqlite3, "~> 0.26"},
+      {:ecto_sqlite3, "~> 0.27"},
       {:toml_elixir, "~> 3.3"},
       {:burrito, "~> 1.5.0"},
       {:stream_data, "~> 1.1", only: :test}
