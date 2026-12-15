@@ -116,6 +116,15 @@ defmodule Gitspace.CLI.Output do
     end
   end
 
+  @doc "Whether stdout is a terminal, independent of prompt settings."
+  @spec stdout_tty?() :: boolean()
+  def stdout_tty? do
+    case File.read_link("/proc/self/fd/1") do
+      {:ok, target} -> tty_path?(target)
+      {:error, _} -> match?({:ok, _}, :io.columns())
+    end
+  end
+
   defp terminal? do
     case File.read_link("/proc/self/fd/0") do
       {:ok, target} -> tty_path?(target)

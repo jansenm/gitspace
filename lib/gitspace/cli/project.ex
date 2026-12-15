@@ -83,7 +83,7 @@ defmodule Gitspace.CLI.Project do
           )
         end)
 
-      color = !Map.get(global, :no_color, false) and Output.tty?()
+      color = !Map.get(global, :no_color, false) and Output.stdout_tty?()
 
       {:ok, %{projects: projects}, &render_list(&1, color)}
     end

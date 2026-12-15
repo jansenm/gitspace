@@ -989,8 +989,9 @@ reports redundant anchors and `--fix` prunes those automatically.
   marker is written; a partial run leaves only successful members, so a re-run completes it.
 - **Refs:** local branch → remote branch → tag → commit. Branch identity is per mirror, so
   `main` in one repository never blocks `main` in another.
-- **TTY detection:** read the stdin device (`/proc/self/fd/0`). `:io.columns()` returns
-  `:enotsup` in release-style stdin even under a PTY. `GITSPACE_NO_PROMPT=1` forces off.
+- **TTY detection:** read the stdin device (`/proc/self/fd/0`) for prompts and stdout
+  (`/proc/self/fd/1`) for colour. `:io.columns()` returns `:enotsup` in release-style
+  stdin even under a PTY. `GITSPACE_NO_PROMPT=1` forces prompts off without disabling colour.
 - **Git floor:** 2.42 (`worktree add --orphan` for local repositories).
 - **Packaging:** `mix release` + Burrito 1.5.0 with the host glibc ERTS.
 

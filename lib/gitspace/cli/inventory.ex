@@ -51,7 +51,7 @@ defmodule Gitspace.CLI.Inventory do
         )
 
       verbose = !!global.verbose
-      color = !global.no_color and Output.tty?()
+      color = !global.no_color and Output.stdout_tty?()
 
       if opts[:summary] do
         {:ok, %{workspaces: summarize_workspaces(rows), verbose: verbose},

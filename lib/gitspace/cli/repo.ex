@@ -169,7 +169,7 @@ defmodule Gitspace.CLI.Repo do
         end)
 
       verbose = !!global.verbose or !!opts[:verbose]
-      color = !Map.get(global, :no_color, false) and Output.tty?()
+      color = !Map.get(global, :no_color, false) and Output.stdout_tty?()
 
       {:ok, %{repositories: repositories, verbose: verbose}, &render_list(&1, color)}
     end

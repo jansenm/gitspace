@@ -202,7 +202,7 @@ defmodule Gitspace.CLI.Workspace do
   end
 
   defp occupied_handler(global, opts) do
-    if not global.json and !opts[:dry_run] and Output.tty?() do
+    if not global.json and !opts[:dry_run] and Output.stdout_tty?() do
       &Prompt.occupied/1
     end
   end
