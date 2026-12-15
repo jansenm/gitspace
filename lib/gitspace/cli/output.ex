@@ -4,6 +4,7 @@ defmodule Gitspace.CLI.Output do
   alias Gitspace.Error
 
   @schema_version 1
+  @ansi ~r/\e\[[0-9;]*m/
 
   @spec emit(
           {:ok, term(), fun()}
@@ -82,6 +83,13 @@ defmodule Gitspace.CLI.Output do
     if error.hint, do: IO.puts(:stderr, "hint: #{error.hint}")
     error.exit_code
   end
+
+  @doc "Wraps a table cell in an ANSI colour when enabled."
+  @spec colorize(String.t(), :muted | :warning | :danger, boolean()) :: String.t()
+  def colorize(value, _color, false), do: value
+  def colorize(value, :muted, true), do: IO.ANSI.light_black() <> value <> IO.ANSI.reset()
+  def colorize(value, :warning, true), do: IO.ANSI.yellow() <> value <> IO.ANSI.reset()
+  def colorize(value, :danger, true), do: IO.ANSI.red() <> value <> IO.ANSI.reset()
 
   @spec tty?() :: boolean()
   def tty? do
@@ -184,9 +192,13 @@ defmodule Gitspace.CLI.Output do
   def json_safe(value) when is_pid(value) or is_reference(value) or is_function(value), do: nil
   def json_safe(value), do: value
 
-  defp display_width(value), do: String.length(value)
+  defp display_width(value) do
+    value
+    |> String.replace(@ansi, "")
+    |> String.length()
+  end
 
   defp pad(value, width) do
-    value <> String.duplicate(" ", max(width - String.length(value), 0))
+    value <> String.duplicate(" ", max(width - display_width(value), 0))
   end
 end

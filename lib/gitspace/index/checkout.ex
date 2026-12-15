@@ -16,6 +16,7 @@ defmodule Gitspace.Index.Checkout do
     field(:behind, :integer)
     field(:untracked, :integer)
     field(:unpushed, :integer)
+    field(:branch_commits, :integer)
     field(:last_status_at, :utc_datetime_usec)
     field(:last_seen_at, :utc_datetime_usec)
     field(:created_by, :string)
@@ -28,8 +29,8 @@ defmodule Gitspace.Index.Checkout do
   end
 
   @required ~w(repository_id path kind source state)a
-  @optional ~w(branch head_sha detached dirty ahead behind untracked unpushed last_status_at
-               last_seen_at created_by)a
+  @optional ~w(branch head_sha detached dirty ahead behind untracked unpushed branch_commits
+               last_status_at last_seen_at created_by)a
 
   def changeset(checkout, attrs) do
     checkout

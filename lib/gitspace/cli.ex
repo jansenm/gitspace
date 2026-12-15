@@ -302,10 +302,11 @@ defmodule Gitspace.CLI do
           gitspace ls [--repo R] [--workspace W] [--project P] [--topic T]
                       [--label L] [--state S] [--kind worktree|clone]
                       [--source managed|external] [--all] [--snoozed]
-                      [--refresh] [--verbose] [--paths]
+                      [--summary] [--refresh] [--verbose] [--paths]
 
         --all includes checkouts in snoozed workspaces; --snoozed shows only
-        those. The default hides snoozed workspaces.
+        those. The default hides snoozed workspaces. --summary prints one
+        cumulative row per workspace instead of one row per checkout.
         --verbose adds HASH and MIRROR to the table.
         --refresh recomputes the cached git status of the listed checkouts
         (no fetch).

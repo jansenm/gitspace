@@ -90,6 +90,14 @@ member name; checkouts without a workspace come last. Filters:
 includes checkouts in snoozed workspaces.
 .B \-\-snoozed
 shows only checkouts in snoozed workspaces. The default hides them.
+.B \-\-summary
+prints one cumulative row per workspace instead of one row per checkout.
+.PP
+The UNMERGED column counts commits since the branch base, like
+.BR "gitspace log <target> --branch" .
+Zero counts render as a dash; non-zero counts are coloured on a terminal unless
+.B \-\-no\-color
+is given.
 .B \-\-refresh
 recomputes the cached git status without fetching.
 .B \-\-verbose

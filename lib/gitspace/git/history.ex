@@ -97,6 +97,29 @@ defmodule Gitspace.Git.History do
     end
   end
 
+  @doc """
+  Number of commits on the branch since its base, or nil when not comparable.
+
+  This is the cheap counter behind the `ls` column; `read/2` uses the same
+  base selection but also loads commit details.
+  """
+  @spec branch_count(Path.t(), String.t() | nil) :: non_neg_integer() | nil
+  def branch_count(worktree, default_branch \\ nil) do
+    case Status.read(worktree) do
+      {:ok, %Status{detached: true}} ->
+        nil
+
+      {:ok, status} ->
+        case branch_base(worktree, status, default_branch) do
+          nil -> nil
+          base -> count(worktree, ["#{base}..HEAD"])
+        end
+
+      {:error, _} ->
+        nil
+    end
+  end
+
   defp read_side(_worktree, _args, base, _limit, false) do
     %{enabled: false, base: base, total: 0, commits: [], truncated: false}
   end

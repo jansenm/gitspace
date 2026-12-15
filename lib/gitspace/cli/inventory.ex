@@ -29,6 +29,7 @@ defmodule Gitspace.CLI.Inventory do
   def ls(global, args) do
     with {:ok, opts, rest} <- Helpers.parse(args, ls_strict()),
          :ok <- Helpers.no_extra_args(rest),
+         :ok <- validate_ls_options(opts),
          {:ok, config} <- Helpers.load_config(),
          :ok <- Helpers.start_index(config) do
       progress = if opts[:refresh], do: Progress.callback(global, "refreshing"), else: nil
@@ -50,8 +51,15 @@ defmodule Gitspace.CLI.Inventory do
         )
 
       verbose = !!global.verbose
+      color = !global.no_color and Output.tty?()
 
-      {:ok, %{checkouts: rows, verbose: verbose, paths: !!opts[:paths]}, &render_ls/1}
+      if opts[:summary] do
+        {:ok, %{workspaces: summarize_workspaces(rows), color: color, verbose: verbose},
+         &render_ls_summary/1}
+      else
+        {:ok, %{checkouts: rows, verbose: verbose, paths: !!opts[:paths], color: color},
+         &render_ls/1}
+      end
     end
   end
 
@@ -257,6 +265,7 @@ defmodule Gitspace.CLI.Inventory do
       source: :string,
       all: :boolean,
       snoozed: :boolean,
+      summary: :boolean,
       paths: :boolean,
       refresh: :boolean
     ] ++ Helpers.global_strict()
@@ -350,6 +359,42 @@ defmodule Gitspace.CLI.Inventory do
     IO.puts("next: gitspace ls · gitspace doctor")
   end
 
+  defp validate_ls_options(opts) do
+    if !!opts[:paths] and !!opts[:summary] do
+      {:error, Error.new(:usage, "--paths and --summary are mutually exclusive")}
+    else
+      :ok
+    end
+  end
+
+  defp summarize_workspaces(rows) do
+    rows
+    |> Enum.filter(& &1.workspace)
+    |> Enum.group_by(& &1.workspace)
+    |> Enum.map(fn {workspace, members} ->
+      first = hd(members)
+
+      %{
+        workspace: workspace,
+        project: first.project,
+        topic: first.topic,
+        members: length(members),
+        dirty: sum_field(members, :dirty),
+        ahead: sum_field(members, :ahead),
+        behind: sum_field(members, :behind),
+        unpushed: sum_field(members, :unpushed),
+        untracked: sum_field(members, :untracked),
+        branch_commits: sum_field(members, :branch_commits),
+        snoozed: Enum.any?(members, & &1.snoozed),
+        stats_hidden: Enum.any?(members, & &1.stats_hidden),
+        stale: Enum.any?(members, & &1.stale)
+      }
+    end)
+    |> Enum.sort_by(&{&1.project || "", &1.topic || "", &1.workspace})
+  end
+
+  defp sum_field(rows, field), do: rows |> Enum.map(&(Map.get(&1, field) || 0)) |> Enum.sum()
+
   defp render_ls(%{paths: true, checkouts: rows}) do
     Enum.each(rows, &IO.puts(&1.path))
   end
@@ -367,6 +412,7 @@ defmodule Gitspace.CLI.Inventory do
         "AHEAD",
         "BEHIND",
         "UNPUSHED",
+        "UNMERGED",
         "SNOOZED",
         "AGE"
       ] ++ if(verbose, do: ["HASH", "MIRROR"], else: [])
@@ -378,10 +424,11 @@ defmodule Gitspace.CLI.Inventory do
           row.topic || "-",
           row.member || row.repo,
           ref_label(row),
-          stat(row, :dirty),
-          stat(row, :ahead),
-          stat(row, :behind),
-          stat(row, :unpushed),
+          brief_stat(row, :dirty, Map.get(data, :color, false)),
+          brief_stat(row, :ahead, Map.get(data, :color, false)),
+          brief_stat(row, :behind, Map.get(data, :color, false)),
+          brief_stat(row, :unpushed, Map.get(data, :color, false)),
+          brief_stat(row, :branch_commits, Map.get(data, :color, false)),
           snooze_label(row),
           row.age
         ]
@@ -394,6 +441,26 @@ defmodule Gitspace.CLI.Inventory do
       end)
 
     Output.table(headers, table_rows)
+  end
+
+  defp render_ls_summary(%{workspaces: rows} = data) do
+    color = Map.get(data, :color, false)
+
+    Output.table(
+      ["WORKSPACE", "MEMBERS", "DIRTY", "AHEAD", "BEHIND", "UNPUSHED", "UNMERGED", "SNOOZED"],
+      Enum.map(rows, fn row ->
+        [
+          row.workspace,
+          row.members,
+          brief_stat(row, :dirty, color),
+          brief_stat(row, :ahead, color),
+          brief_stat(row, :behind, color),
+          brief_stat(row, :unpushed, color),
+          brief_stat(row, :branch_commits, color),
+          if(row.snoozed, do: "yes", else: "-")
+        ]
+      end)
+    )
   end
 
   defp short_hash(nil), do: "-"
@@ -414,19 +481,37 @@ defmodule Gitspace.CLI.Inventory do
       IO.puts("snoozed: until #{DateTime.to_iso8601(workspace.snoozed_until)}#{reason}")
     end
 
+    IO.puts(
+      "totals: dirty #{total(workspace.dirty)} · ahead #{total(workspace.ahead)} · " <>
+        "behind #{total(workspace.behind)} · unpushed #{total(workspace.unpushed)} · " <>
+        "unmerged #{total(workspace.branch_commits)}"
+    )
+
     IO.puts("")
 
     Output.table(
-      ["MEMBER", "OWN", "REF", "DIRTY", "AHEAD", "BEHIND", "UNPUSHED", "SNOOZED", "STATE"],
+      [
+        "MEMBER",
+        "OWN",
+        "REF",
+        "DIRTY",
+        "AHEAD",
+        "BEHIND",
+        "UNPUSHED",
+        "UNMERGED",
+        "SNOOZED",
+        "STATE"
+      ],
       Enum.map(workspace.members, fn member ->
         [
           member.handle,
           member.ownership,
           ref_label(member),
-          stat(member, :dirty),
-          stat(member, :ahead),
-          stat(member, :behind),
-          stat(member, :unpushed),
+          brief_stat(member, :dirty, false),
+          brief_stat(member, :ahead, false),
+          brief_stat(member, :behind, false),
+          brief_stat(member, :unpushed, false),
+          brief_stat(member, :branch_commits, false),
           snooze_label(member),
           member.state
         ]
@@ -492,6 +577,7 @@ defmodule Gitspace.CLI.Inventory do
     IO.puts("  ahead:     #{stat(checkout, :ahead)}")
     IO.puts("  behind:    #{stat(checkout, :behind)}")
     IO.puts("  unpushed:  #{stat(checkout, :unpushed)}")
+    IO.puts("  unmerged:  #{stat(checkout, :branch_commits)}")
     IO.puts("  age:       #{checkout.age}")
 
     if checkout.operation do
@@ -700,7 +786,30 @@ defmodule Gitspace.CLI.Inventory do
   defp ref_label(%{head_sha: sha}) when is_binary(sha), do: "(detached #{short_sha(sha)})"
   defp ref_label(_row), do: "(detached)"
 
-  defp stat(row, field), do: number(Map.get(row, field), row.stale, row.stats_hidden)
+  defp stat(row, field) do
+    number(Map.get(row, field), Map.get(row, :stale, false), Map.get(row, :stats_hidden, false))
+  end
+
+  defp brief_stat(row, field, enabled) do
+    case stat(row, field) do
+      value when value in [0, "0"] ->
+        Output.colorize("-", :muted, enabled)
+
+      value when value in ["-", "?"] ->
+        value
+
+      value ->
+        tone =
+          if field in [:dirty, :untracked, :unpushed, :branch_commits],
+            do: :danger,
+            else: :warning
+
+        Output.colorize(to_string(value), tone, enabled)
+    end
+  end
+
+  defp total(value) when value in [nil, 0], do: "-"
+  defp total(value), do: to_string(value)
 
   defp number(value, stale, true), do: if(stale, do: "-", else: number(value, stale))
   defp number(value, stale, _hidden), do: number(value, stale)

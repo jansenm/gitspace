@@ -240,7 +240,8 @@ defmodule Gitspace.CLITest do
     refute plain =~ "PATH"
     refute plain =~ "MIRROR"
     refute plain =~ "HASH"
-    assert plain |> String.split("\n", trim: true) |> Enum.all?(&(String.length(&1) <= 100))
+    # UNMERGED adds one column; keep the compact table within 120 characters.
+    assert plain |> String.split("\n", trim: true) |> Enum.all?(&(String.length(&1) <= 120))
 
     {verbose, 0} = cli(["ls", "--verbose"])
     hash = Path.basename(repo.bare_path, ".git")
@@ -456,6 +457,26 @@ defmodule Gitspace.CLITest do
 
     {status, 0} = cli(["status", "demo@JENKINS-123", "--refresh"])
     assert status =~ "(detached #{short})"
+  end
+
+  test "ls reports unmerged branch commits and a workspace summary", %{path: path} do
+    Fixtures.configure_user(path)
+    Fixtures.write(path, "unmerged.txt", "local\n")
+    Fixtures.commit!(path, "unmerged work")
+
+    {ls, 0} = cli(["ls", "--workspace", "demo@JENKINS-123", "--refresh", "--json"])
+    [row] = Jason.decode!(ls)["data"]["checkouts"]
+    assert row["branch_commits"] == 1
+
+    {summary, 0} = cli(["ls", "--summary", "--refresh", "--json"])
+    [workspace] = Jason.decode!(summary)["data"]["workspaces"]
+    assert workspace["workspace"] == "demo@JENKINS-123"
+    assert workspace["members"] == 1
+    assert workspace["branch_commits"] == 1
+
+    {status, 0} = cli(["status", "demo@JENKINS-123", "--refresh", "--json"])
+    workspace = Jason.decode!(status)["data"]["workspace"]
+    assert workspace["branch_commits"] == 1
   end
 
   test "status --long covers every checkout of a workspace, project or repo", %{path: path} do

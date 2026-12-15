@@ -725,8 +725,8 @@ pays for a new process.
 ## Listing
 
 `gitspace ls` is compact by default: project, topic, member, branch, dirty/ahead/behind/
-unpushed counts, and age. It intentionally omits paths and mirror details so a normal table
-fits in roughly 100 characters.
+unpushed counts, the number of unmerged branch commits, and age. It intentionally omits paths
+and mirror details so a normal table stays readable.
 
 ```sh
 gitspace ls
@@ -737,7 +737,13 @@ gitspace ls --refresh      # recompute git status, no fetch
 gitspace ls --json         # full rows, including path and mirror metadata
 gitspace ls --all          # include checkouts in snoozed workspaces
 gitspace ls --snoozed      # only checkouts in snoozed workspaces
+gitspace ls --summary      # one cumulative row per workspace
 ```
+
+`UNMERGED` is the number of commits since the branch base, matching
+`gitspace log <target> --branch`. Zero counts render as `-` instead of `0` so the interesting
+numbers stand out; on a terminal non-zero counts are also coloured (disable with `--no-color`).
+`--summary` aggregates dirty/ahead/behind/unpushed/unmerged across the members of each workspace.
 
 Rows are sorted by workspace (project, then topic) and member name; checkouts without a
 workspace come last. This keeps every member of a workspace together in text, JSON and
