@@ -96,11 +96,16 @@ defmodule Gitspace.CLI.Output do
 
   Non-zero values are coloured with `tone`.
   """
-  @spec stat_cell(term(), :muted | :warning | :danger, boolean()) :: String.t()
-  def stat_cell(value, _tone, color) when value in [nil, 0],
-    do: colorize("-", :muted, color)
+  @spec stat_cell(term(), :muted | :warning | :danger, boolean(), boolean()) :: String.t()
+  def stat_cell(value, tone, color, stale \\ false)
 
-  def stat_cell(value, tone, color), do: colorize(to_string(value), tone, color)
+  def stat_cell(_value, _tone, color, true), do: colorize("?", :warning, color)
+  def stat_cell(nil, _tone, color, false), do: colorize("?", :warning, color)
+  def stat_cell(0, _tone, color, false), do: colorize("-", :muted, color)
+
+  def stat_cell(value, tone, color, false) do
+    colorize(to_string(value), tone, color)
+  end
 
   @spec tty?() :: boolean()
   def tty? do

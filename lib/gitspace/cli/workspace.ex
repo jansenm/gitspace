@@ -241,7 +241,7 @@ defmodule Gitspace.CLI.Workspace do
         |> filter_label(opts[:label])
         |> filter_project(opts[:project])
         |> filter_snoozed(opts[:snoozed], opts[:all])
-        |> Enum.map(&workspace_map/1)
+        |> Enum.map(&workspace_map(&1, config))
 
       color = !Map.get(global, :no_color, false) and Output.tty?()
 
@@ -283,7 +283,7 @@ defmodule Gitspace.CLI.Workspace do
   defp filter_snoozed(workspaces, _snoozed, _all),
     do: Enum.reject(workspaces, &Workspaces.snoozed?/1)
 
-  defp workspace_map(workspace) do
+  defp workspace_map(workspace, config) do
     owned = Enum.count(workspace.members, &(&1.ownership == "owned"))
     borrowed = Enum.count(workspace.members, &(&1.ownership == "borrowed"))
 
@@ -291,7 +291,7 @@ defmodule Gitspace.CLI.Workspace do
       workspace.members
       |> Enum.map(& &1.checkout)
       |> Enum.reject(&is_nil/1)
-      |> CoreInventory.affected_counts()
+      |> CoreInventory.affected_counts(max_age: config.status_max_age)
 
     Map.merge(
       %{
@@ -801,7 +801,7 @@ defmodule Gitspace.CLI.Workspace do
         do: :danger,
         else: :warning
 
-    Output.stat_cell(Map.get(workspace, field), tone, color)
+    Output.stat_cell(Map.get(workspace, field), tone, color, Map.get(workspace, :stale, false))
   end
 
   defp render_rm(result) do
@@ -995,8 +995,9 @@ defmodule Gitspace.CLI.Workspace do
 
       The DIRTY/AHEAD/BEHIND/UNPUSHED/UNMERGED columns count affected
       checkouts per workspace, not their total changes. Zero counts render
-      as a dash. `project ls` and `repo ls` report the same counts. They use
-      the cached status; run `gitspace ls --refresh` to update it.
+      as a dash; stale or missing status renders as `?`. `project ls` and
+      `repo ls` report the same counts. They use the cached status; run
+      `gitspace ls --refresh` to update it.
 
     MEMBER DIRECTORIES
       Top-level by default. Use --as repo=name to choose a member directory.

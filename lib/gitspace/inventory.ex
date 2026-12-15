@@ -224,21 +224,41 @@ defmodule Gitspace.Inventory do
   checkouts, not sums of their values: `dirty: 2` means two dirty checkouts.
   Rows are checkout structs or checkout rows from `ls/2`.
   """
-  @spec affected_counts(Enumerable.t()) :: %{
+  @spec affected_counts(Enumerable.t(), keyword()) :: %{
           dirty: non_neg_integer(),
           ahead: non_neg_integer(),
           behind: non_neg_integer(),
           untracked: non_neg_integer(),
           unpushed: non_neg_integer(),
-          branch_commits: non_neg_integer()
+          branch_commits: non_neg_integer(),
+          stale: boolean()
         }
-  def affected_counts(rows) do
+  def affected_counts(rows, opts \\ []) do
     rows = Enum.to_list(rows)
+    max_age = Keyword.get(opts, :max_age)
 
-    for field <- [:dirty, :ahead, :behind, :untracked, :unpushed, :branch_commits],
-        into: %{},
-        do: {field, Enum.count(rows, &positive?(Map.get(&1, field)))}
+    counts =
+      for field <- [:dirty, :ahead, :behind, :untracked, :unpushed, :branch_commits],
+          into: %{},
+          do: {field, Enum.count(rows, &positive?(Map.get(&1, field)))}
+
+    Map.put(counts, :stale, Enum.any?(rows, &stale?(&1, max_age)))
   end
+
+  defp stale?(%{stale: stale}, _max_age) when is_boolean(stale), do: stale
+
+  defp stale?(row, max_age) do
+    Map.get(row, :state) in ["missing", "broken", "unavailable"] or
+      not fresh?(row, max_age)
+  end
+
+  defp fresh?(%{last_status_at: nil}, _max_age), do: false
+
+  defp fresh?(%{last_status_at: %DateTime{} = at}, max_age) when is_integer(max_age) do
+    DateTime.diff(DateTime.utc_now(), at, :second) <= max_age
+  end
+
+  defp fresh?(_row, _max_age), do: false
 
   defp positive?(value) when is_integer(value), do: value > 0
   defp positive?(_value), do: false

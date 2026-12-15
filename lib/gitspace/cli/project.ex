@@ -63,7 +63,7 @@ defmodule Gitspace.CLI.Project do
           counts =
             project.members
             |> Enum.flat_map(&Map.get(checkouts_by_repo, &1, []))
-            |> Inventory.affected_counts()
+            |> Inventory.affected_counts(max_age: config.status_max_age)
 
           Map.merge(
             %{
@@ -388,7 +388,7 @@ defmodule Gitspace.CLI.Project do
         do: :danger,
         else: :warning
 
-    Output.stat_cell(Map.get(project, field), tone, color)
+    Output.stat_cell(Map.get(project, field), tone, color, Map.get(project, :stale, false))
   end
 
   defp render_show(project) do

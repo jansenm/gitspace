@@ -157,7 +157,10 @@ defmodule Gitspace.CLI.Repo do
         |> Enum.map(fn %{repo: repo, checkouts: count} ->
           names = Enum.filter(projects, &(repo.remote_key in &1.members)) |> Enum.map(& &1.name)
 
-          counts = Inventory.affected_counts(Map.get(checkouts_by_repo, repo.id, []))
+          counts =
+            Inventory.affected_counts(Map.get(checkouts_by_repo, repo.id, []),
+              max_age: config.status_max_age
+            )
 
           repo
           |> repo_map(count)
@@ -382,7 +385,7 @@ defmodule Gitspace.CLI.Repo do
         do: :danger,
         else: :warning
 
-    Output.stat_cell(Map.get(repo, field), tone, color)
+    Output.stat_cell(Map.get(repo, field), tone, color, Map.get(repo, :stale, false))
   end
 
   defp project_label([]), do: "-"

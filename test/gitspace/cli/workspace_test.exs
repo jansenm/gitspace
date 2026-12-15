@@ -597,6 +597,43 @@ defmodule Gitspace.CLI.WorkspaceTest do
     assert repo["branch_commits"] == 1
   end
 
+  test "workspace, project and repo ls mark stale and missing counts as unknown", %{
+    config: config
+  } do
+    {_, 0} = cli(["workspace", "new", "checked", "--own", "a", "--json"])
+    {_, 0} = cli(["ls", "--workspace", "a@checked", "--refresh"])
+
+    old = DateTime.add(DateTime.utc_now(), -7200, :second)
+    Gitspace.Repo.update_all(Gitspace.Index.Checkout, set: [last_status_at: old])
+
+    {workspaces, 0} = cli(["workspace", "ls", "--json"])
+    assert [workspace] = Jason.decode!(workspaces)["data"]["workspaces"]
+    assert workspace["stale"] == true
+
+    {projects, 0} = cli(["project", "ls", "--json"])
+    project = Enum.find(Jason.decode!(projects)["data"]["projects"], &(&1["name"] == "a"))
+    assert project["stale"] == true
+
+    {repos, 0} = cli(["repo", "ls", "--json"])
+    repo = Enum.find(Jason.decode!(repos)["data"]["repositories"], &(&1["slug"] == "a"))
+    assert repo["stale"] == true
+
+    {text, 0} = cli(["workspace", "ls"])
+    row = Enum.find(String.split(text, "\n"), &String.starts_with?(&1, "a@checked"))
+    assert row =~ "?"
+
+    [checkout] = Gitspace.Checkouts.list(config) |> Enum.filter(&(&1.repository.slug == "a"))
+    Gitspace.Checkouts.mark_missing(checkout, "missing")
+
+    {workspaces, 0} = cli(["workspace", "ls", "--json"])
+    assert [workspace] = Jason.decode!(workspaces)["data"]["workspaces"]
+    assert workspace["stale"] == true
+
+    {text, 0} = cli(["workspace", "ls"])
+    row = Enum.find(String.split(text, "\n"), &String.starts_with?(&1, "a@checked"))
+    assert row =~ "?"
+  end
+
   test "help covers co and workspace" do
     {top, 0} = cli(["--help"])
     assert top =~ "checkout <project>[@<ref>]"
