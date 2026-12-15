@@ -664,6 +664,25 @@ defmodule Gitspace.CLI.WorkspaceTest do
     assert beta["dirty"] == 1
   end
 
+  test "workspace show omits live counters from JSON" do
+    {_, 0} = cli(["workspace", "new", "shown", "--own", "a", "--json"])
+    {_, 0} = cli(["ls", "--workspace", "a@shown", "--refresh"])
+
+    {json, 0} = cli(["show", "a@shown", "--json"])
+    workspace = Jason.decode!(json)["data"]["workspace"]
+
+    for key <-
+          ~w(dirty ahead behind unpushed untracked branch_commits missing at_risk stats_hidden) do
+      refute Map.has_key?(workspace, key), "workspace show leaked #{key}"
+    end
+
+    [member] = workspace["members"]
+
+    for key <- ~w(dirty ahead behind unpushed untracked branch_commits stale stats_hidden) do
+      refute Map.has_key?(member, key), "workspace show member leaked #{key}"
+    end
+  end
+
   test "help covers co and workspace" do
     {top, 0} = cli(["--help"])
     assert top =~ "checkout <project>[@<ref>]"

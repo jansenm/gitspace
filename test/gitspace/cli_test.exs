@@ -112,6 +112,9 @@ defmodule Gitspace.CLITest do
     assert checkout["project"] == "demo"
     assert checkout["workspace"] == "demo@JENKINS-123"
     assert checkout["repo"] == "demo"
+    refute Map.has_key?(checkout, "dirty")
+    refute Map.has_key?(checkout, "branch_commits")
+    refute Map.has_key?(checkout, "stats_hidden")
   end
 
   test "status resolves project/topic/member from the index when the topic directory is slugged",

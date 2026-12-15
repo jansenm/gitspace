@@ -646,7 +646,9 @@ defmodule Gitspace.CLI.Inventory do
       :behind,
       :unpushed,
       :untracked,
+      :branch_commits,
       :stale,
+      :stats_hidden,
       :operation,
       :risk,
       :age,
@@ -657,7 +659,19 @@ defmodule Gitspace.CLI.Inventory do
 
   defp static_workspace(row) do
     row
-    |> Map.drop([:unpushed, :dirty, :missing, :at_risk, :reasons, :last_activity])
+    |> Map.drop([
+      :unpushed,
+      :dirty,
+      :ahead,
+      :behind,
+      :untracked,
+      :branch_commits,
+      :missing,
+      :at_risk,
+      :reasons,
+      :stats_hidden,
+      :last_activity
+    ])
     |> Map.update(:members, [], fn members -> Enum.map(members, &static_checkout/1) end)
   end
 
