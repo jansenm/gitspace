@@ -217,6 +217,32 @@ defmodule Gitspace.Inventory do
     |> sort_rows()
   end
 
+  @doc """
+  Counts how many checkouts are affected per statistic.
+
+  Unlike the workspace totals in `workspace_row/3`, these are counts of
+  checkouts, not sums of their values: `dirty: 2` means two dirty checkouts.
+  Rows are checkout structs or checkout rows from `ls/2`.
+  """
+  @spec affected_counts(Enumerable.t()) :: %{
+          dirty: non_neg_integer(),
+          ahead: non_neg_integer(),
+          behind: non_neg_integer(),
+          untracked: non_neg_integer(),
+          unpushed: non_neg_integer(),
+          branch_commits: non_neg_integer()
+        }
+  def affected_counts(rows) do
+    rows = Enum.to_list(rows)
+
+    for field <- [:dirty, :ahead, :behind, :untracked, :unpushed, :branch_commits],
+        into: %{},
+        do: {field, Enum.count(rows, &positive?(Map.get(&1, field)))}
+  end
+
+  defp positive?(value) when is_integer(value), do: value > 0
+  defp positive?(_value), do: false
+
   defp sort_rows(rows) do
     Enum.sort_by(rows, fn row ->
       {

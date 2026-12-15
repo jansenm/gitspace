@@ -1,7 +1,7 @@
 defmodule Gitspace.CLI.Project do
   @moduledoc false
 
-  alias Gitspace.{Env, Error, Projects, Repo, Workspaces}
+  alias Gitspace.{Checkouts, Env, Error, Inventory, Projects, Repo, Workspaces}
   alias Gitspace.CLI.{EnvFile, Helpers, Output}
 
   def run(global, args) do
@@ -48,28 +48,39 @@ defmodule Gitspace.CLI.Project do
     ] ++ Helpers.global_strict()
   end
 
-  defp list(_global, args) do
+  defp list(global, args) do
     with {:ok, _opts, rest} <- Helpers.parse(args, Helpers.global_strict()),
          :ok <- Helpers.no_extra_args(rest),
          {:ok, config} <- Helpers.load_config(),
          :ok <- Helpers.start_index(config) do
       workspaces = Workspaces.list(config)
+      checkouts_by_repo = config |> Checkouts.list() |> Enum.group_by(& &1.repository.remote_key)
 
       projects =
         config
         |> Projects.list()
         |> Enum.map(fn project ->
-          %{
-            name: project.name,
-            path: project.path,
-            members: length(project.members),
-            workspaces: count_workspaces(workspaces, project),
-            source: project.source,
-            description: project.description
-          }
+          counts =
+            project.members
+            |> Enum.flat_map(&Map.get(checkouts_by_repo, &1, []))
+            |> Inventory.affected_counts()
+
+          Map.merge(
+            %{
+              name: project.name,
+              path: project.path,
+              members: length(project.members),
+              workspaces: count_workspaces(workspaces, project),
+              source: project.source,
+              description: project.description
+            },
+            counts
+          )
         end)
 
-      {:ok, %{projects: projects}, &render_list/1}
+      color = !Map.get(global, :no_color, false) and Output.tty?()
+
+      {:ok, %{projects: projects, color: color}, &render_list/1}
     end
   end
 
@@ -340,13 +351,44 @@ defmodule Gitspace.CLI.Project do
   defp project_arg(_rest, _config, usage),
     do: {:error, Error.new(:usage, "usage: #{usage}")}
 
-  defp render_list(%{projects: projects}) do
+  defp render_list(%{projects: projects} = data) do
+    color = Map.get(data, :color, false)
+
     Output.table(
-      ["NAME", "MEMBERS", "WORKSPACES", "PATH"],
+      [
+        "NAME",
+        "MEMBERS",
+        "WORKSPACES",
+        "DIRTY",
+        "AHEAD",
+        "BEHIND",
+        "UNPUSHED",
+        "UNMERGED",
+        "PATH"
+      ],
       Enum.map(projects, fn project ->
-        [project.name, project.members, project.workspaces, project.path]
+        [
+          project.name,
+          project.members,
+          project.workspaces,
+          project_cell(project, :dirty, color),
+          project_cell(project, :ahead, color),
+          project_cell(project, :behind, color),
+          project_cell(project, :unpushed, color),
+          project_cell(project, :branch_commits, color),
+          project.path
+        ]
       end)
     )
+  end
+
+  defp project_cell(project, field, color) do
+    tone =
+      if field in [:dirty, :unpushed, :branch_commits],
+        do: :danger,
+        else: :warning
+
+    Output.stat_cell(Map.get(project, field), tone, color)
   end
 
   defp render_show(project) do

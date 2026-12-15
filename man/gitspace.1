@@ -399,6 +399,17 @@ lists only actively snoozed workspaces.
 .B \-\-paths
 prints one workspace path per line, for
 .BR fzf .
+.PP
+The DIRTY, AHEAD, BEHIND, UNPUSHED and UNMERGED columns count the affected
+checkouts of each workspace, not their total changes, and render zero as a
+dash.
+.B "project ls"
+and
+.B "repo ls"
+report the same counters.
+They use the cached status; run
+.B "gitspace ls \-\-refresh"
+to update it.
 .TP
 .B gitspace workspace rm WORKSPACE[:MEMBER] [\-\-force] [\-\-delete-branch] [\-\-destroy|\-\-no\-destroy]
 Remove a workspace or one member. For a full workspace removal,

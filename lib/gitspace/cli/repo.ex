@@ -1,7 +1,7 @@
 defmodule Gitspace.CLI.Repo do
   @moduledoc false
 
-  alias Gitspace.{Branches, Create, Error, Projects, Repos}
+  alias Gitspace.{Branches, Checkouts, Create, Error, Inventory, Projects, Repos}
   alias Gitspace.CLI.{Fetch, Helpers, Output}
 
   defp add_strict,
@@ -150,17 +150,25 @@ defmodule Gitspace.CLI.Repo do
          {:ok, config} <- Helpers.load_config(),
          :ok <- Helpers.start_index(config) do
       projects = Projects.list(config)
+      checkouts_by_repo = config |> Checkouts.list() |> Enum.group_by(& &1.repository_id)
 
       repositories =
         Repos.list(config)
         |> Enum.map(fn %{repo: repo, checkouts: count} ->
           names = Enum.filter(projects, &(repo.remote_key in &1.members)) |> Enum.map(& &1.name)
-          Map.put(repo_map(repo, count), :projects, names)
+
+          counts = Inventory.affected_counts(Map.get(checkouts_by_repo, repo.id, []))
+
+          repo
+          |> repo_map(count)
+          |> Map.put(:projects, names)
+          |> Map.merge(counts)
         end)
 
       verbose = !!global.verbose or !!opts[:verbose]
+      color = !Map.get(global, :no_color, false) and Output.tty?()
 
-      {:ok, %{repositories: repositories, verbose: verbose}, &render_list/1}
+      {:ok, %{repositories: repositories, verbose: verbose, color: color}, &render_list/1}
     end
   end
 
@@ -324,9 +332,22 @@ defmodule Gitspace.CLI.Repo do
 
   defp render_list(%{repositories: repositories} = data) do
     verbose = Map.get(data, :verbose, false)
+    color = Map.get(data, :color, false)
 
     headers =
-      ["SLUG", "PROJECT", "REMOTE", "STATE", "DEFAULT", "CHECKOUTS"] ++
+      [
+        "SLUG",
+        "PROJECT",
+        "REMOTE",
+        "STATE",
+        "DEFAULT",
+        "CHECKOUTS",
+        "DIRTY",
+        "AHEAD",
+        "BEHIND",
+        "UNPUSHED",
+        "UNMERGED"
+      ] ++
         if(verbose, do: ["HASH", "MIRROR"], else: [])
 
     rows =
@@ -337,7 +358,12 @@ defmodule Gitspace.CLI.Repo do
           remote_label(repo),
           repo.state,
           repo.default_branch,
-          repo.checkouts
+          repo.checkouts,
+          repo_cell(repo, :dirty, color),
+          repo_cell(repo, :ahead, color),
+          repo_cell(repo, :behind, color),
+          repo_cell(repo, :unpushed, color),
+          repo_cell(repo, :branch_commits, color)
         ]
 
         if verbose do
@@ -348,6 +374,15 @@ defmodule Gitspace.CLI.Repo do
       end)
 
     Output.table(headers, rows)
+  end
+
+  defp repo_cell(repo, field, color) do
+    tone =
+      if field in [:dirty, :unpushed, :branch_commits],
+        do: :danger,
+        else: :warning
+
+    Output.stat_cell(Map.get(repo, field), tone, color)
   end
 
   defp project_label([]), do: "-"

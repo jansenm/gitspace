@@ -91,6 +91,17 @@ defmodule Gitspace.CLI.Output do
   def colorize(value, :warning, true), do: IO.ANSI.yellow() <> value <> IO.ANSI.reset()
   def colorize(value, :danger, true), do: IO.ANSI.red() <> value <> IO.ANSI.reset()
 
+  @doc """
+  Formats a summary count as a muted dash when it is zero.
+
+  Non-zero values are coloured with `tone`.
+  """
+  @spec stat_cell(term(), :muted | :warning | :danger, boolean()) :: String.t()
+  def stat_cell(value, _tone, color) when value in [nil, 0],
+    do: colorize("-", :muted, color)
+
+  def stat_cell(value, tone, color), do: colorize(to_string(value), tone, color)
+
   @spec tty?() :: boolean()
   def tty? do
     if System.get_env("GITSPACE_NO_PROMPT") in ["1", "true", "yes"] do

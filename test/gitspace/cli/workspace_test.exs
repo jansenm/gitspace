@@ -559,17 +559,42 @@ defmodule Gitspace.CLI.WorkspaceTest do
              Path.join([data_root(), "work", "c", "main", "c"])
   end
 
-  test "workspace ls reports active workspaces as JSON" do
-    {_output, 0} = cli(["workspace", "new", "listed", "--own", "a", "--label", "x"])
+  test "workspace ls reports active workspaces and affected repo counts as JSON" do
+    {created, 0} =
+      cli(["workspace", "new", "listed", "--own", "a", "--label", "x", "--json"])
+
+    [member] = Jason.decode!(created)["data"]["members"]
+    Fixtures.configure_user(member["path"])
+    Fixtures.write(member["path"], "local.txt", "local\n")
+    Fixtures.commit!(member["path"], "local work")
+    Fixtures.write(member["path"], "local.txt", "changed\n")
+
+    {_, 0} = cli(["ls", "--workspace", "a@listed", "--refresh"])
+
     {output, 0} = cli(["workspace", "ls", "--json"])
 
     assert [workspace] = Jason.decode!(output)["data"]["workspaces"]
     assert workspace["name"] == "a@listed"
     assert workspace["labels"] == ["x"]
     assert workspace["members"] == 1
+    assert workspace["dirty"] == 1
+    assert workspace["ahead"] == 0
+    assert workspace["behind"] == 0
+    assert workspace["unpushed"] == 1
+    assert workspace["branch_commits"] == 1
 
     {filtered, 0} = cli(["workspace", "ls", "--label", "nope", "--json"])
     assert Jason.decode!(filtered)["data"]["workspaces"] == []
+
+    {projects, 0} = cli(["project", "ls", "--json"])
+    project = Enum.find(Jason.decode!(projects)["data"]["projects"], &(&1["name"] == "a"))
+    assert project["dirty"] == 1
+    assert project["branch_commits"] == 1
+
+    {repos, 0} = cli(["repo", "ls", "--json"])
+    repo = Enum.find(Jason.decode!(repos)["data"]["repositories"], &(&1["slug"] == "a"))
+    assert repo["dirty"] == 1
+    assert repo["branch_commits"] == 1
   end
 
   test "help covers co and workspace" do

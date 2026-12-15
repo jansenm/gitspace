@@ -793,7 +793,7 @@ defmodule Gitspace.CLI.Inventory do
   defp brief_stat(row, field, enabled) do
     case stat(row, field) do
       value when value in [0, "0"] ->
-        Output.colorize("-", :muted, enabled)
+        Output.stat_cell(0, :muted, enabled)
 
       value when value in ["-", "?"] ->
         value
@@ -804,7 +804,7 @@ defmodule Gitspace.CLI.Inventory do
             do: :danger,
             else: :warning
 
-        Output.colorize(to_string(value), tone, enabled)
+        Output.stat_cell(value, tone, enabled)
     end
   end
 

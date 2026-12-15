@@ -2,6 +2,7 @@ defmodule Gitspace.CLI.Workspace do
   @moduledoc false
 
   alias Gitspace.{Create, Env, Error, Hooks, Teardown, Workspaces}
+  alias Gitspace.Inventory, as: CoreInventory
   alias Gitspace.CLI.{EnvFile, Helpers, HookOutput, Inventory, Label, Output, Prompt}
 
   def run(global, args) do
@@ -229,7 +230,7 @@ defmodule Gitspace.CLI.Workspace do
     )
   end
 
-  defp list(_global, args) do
+  defp list(global, args) do
     with {:ok, opts, rest} <- Helpers.parse(args, ls_strict()),
          :ok <- Helpers.no_extra_args(rest),
          {:ok, config} <- Helpers.load_config(),
@@ -242,7 +243,9 @@ defmodule Gitspace.CLI.Workspace do
         |> filter_snoozed(opts[:snoozed], opts[:all])
         |> Enum.map(&workspace_map/1)
 
-      {:ok, %{workspaces: workspaces, paths: !!opts[:paths]}, &render_list/1}
+      color = !Map.get(global, :no_color, false) and Output.tty?()
+
+      {:ok, %{workspaces: workspaces, paths: !!opts[:paths], color: color}, &render_list/1}
     end
   end
 
@@ -284,21 +287,30 @@ defmodule Gitspace.CLI.Workspace do
     owned = Enum.count(workspace.members, &(&1.ownership == "owned"))
     borrowed = Enum.count(workspace.members, &(&1.ownership == "borrowed"))
 
-    %{
-      id: workspace.id,
-      name: workspace.name,
-      description: workspace.description,
-      labels: Enum.map(workspace.labels, & &1.label),
-      snoozed_until: workspace.snoozed_until,
-      snooze_reason: workspace.snooze_reason,
-      snoozed: Workspaces.snoozed?(workspace),
-      members: length(workspace.members),
-      owned: owned,
-      borrowed: borrowed,
-      marker_path: workspace.marker_path,
-      path: workspace.marker_path && Path.dirname(workspace.marker_path),
-      inserted_at: workspace.inserted_at
-    }
+    counts =
+      workspace.members
+      |> Enum.map(& &1.checkout)
+      |> Enum.reject(&is_nil/1)
+      |> CoreInventory.affected_counts()
+
+    Map.merge(
+      %{
+        id: workspace.id,
+        name: workspace.name,
+        description: workspace.description,
+        labels: Enum.map(workspace.labels, & &1.label),
+        snoozed_until: workspace.snoozed_until,
+        snooze_reason: workspace.snooze_reason,
+        snoozed: Workspaces.snoozed?(workspace),
+        members: length(workspace.members),
+        owned: owned,
+        borrowed: borrowed,
+        marker_path: workspace.marker_path,
+        path: workspace.marker_path && Path.dirname(workspace.marker_path),
+        inserted_at: workspace.inserted_at
+      },
+      counts
+    )
   end
 
   defp remove(global, args) do
@@ -746,21 +758,50 @@ defmodule Gitspace.CLI.Workspace do
     end)
   end
 
-  defp render_list(%{workspaces: workspaces}) do
+  defp render_list(%{workspaces: workspaces} = data) do
+    color = Map.get(data, :color, false)
+
     Output.table(
-      ["NAME", "MEMBERS", "OWNED", "BORROWED", "LABELS", "SNOOZED", "DESCRIPTION"],
+      [
+        "NAME",
+        "MEMBERS",
+        "OWNED",
+        "BORROWED",
+        "DIRTY",
+        "AHEAD",
+        "BEHIND",
+        "UNPUSHED",
+        "UNMERGED",
+        "LABELS",
+        "SNOOZED",
+        "DESCRIPTION"
+      ],
       Enum.map(workspaces, fn workspace ->
         [
           workspace.name,
           workspace.members,
           workspace.owned,
           workspace.borrowed,
+          workspace_cell(workspace, :dirty, color),
+          workspace_cell(workspace, :ahead, color),
+          workspace_cell(workspace, :behind, color),
+          workspace_cell(workspace, :unpushed, color),
+          workspace_cell(workspace, :branch_commits, color),
           workspace.labels,
           snooze_label(workspace),
           workspace.description
         ]
       end)
     )
+  end
+
+  defp workspace_cell(workspace, field, color) do
+    tone =
+      if field in [:dirty, :unpushed, :branch_commits],
+        do: :danger,
+        else: :warning
+
+    Output.stat_cell(Map.get(workspace, field), tone, color)
   end
 
   defp render_rm(result) do
@@ -951,6 +992,11 @@ defmodule Gitspace.CLI.Workspace do
     LISTING
       `workspace ls` hides actively snoozed workspaces by default. --all
       includes them, --snoozed lists only them.
+
+      The DIRTY/AHEAD/BEHIND/UNPUSHED/UNMERGED columns count affected
+      checkouts per workspace, not their total changes. Zero counts render
+      as a dash. `project ls` and `repo ls` report the same counts. They use
+      the cached status; run `gitspace ls --refresh` to update it.
 
     MEMBER DIRECTORIES
       Top-level by default. Use --as repo=name to choose a member directory.
