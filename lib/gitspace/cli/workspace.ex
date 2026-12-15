@@ -245,7 +245,7 @@ defmodule Gitspace.CLI.Workspace do
 
       color = !Map.get(global, :no_color, false) and Output.tty?()
 
-      {:ok, %{workspaces: workspaces, paths: !!opts[:paths], color: color}, &render_list/1}
+      {:ok, %{workspaces: workspaces, paths: !!opts[:paths]}, &render_list(&1, color)}
     end
   end
 
@@ -752,15 +752,13 @@ defmodule Gitspace.CLI.Workspace do
   defp snooze_label(%{snoozed: true, snoozed_until: until}), do: DateTime.to_iso8601(until)
   defp snooze_label(_workspace), do: "-"
 
-  defp render_list(%{paths: true, workspaces: workspaces}) do
+  defp render_list(%{paths: true, workspaces: workspaces}, _color) do
     Enum.each(workspaces, fn workspace ->
       if workspace.path, do: IO.puts(workspace.path)
     end)
   end
 
-  defp render_list(%{workspaces: workspaces} = data) do
-    color = Map.get(data, :color, false)
-
+  defp render_list(%{workspaces: workspaces}, color) do
     Output.table(
       [
         "NAME",

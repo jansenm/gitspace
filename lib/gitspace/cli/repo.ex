@@ -171,7 +171,7 @@ defmodule Gitspace.CLI.Repo do
       verbose = !!global.verbose or !!opts[:verbose]
       color = !Map.get(global, :no_color, false) and Output.tty?()
 
-      {:ok, %{repositories: repositories, verbose: verbose, color: color}, &render_list/1}
+      {:ok, %{repositories: repositories, verbose: verbose}, &render_list(&1, color)}
     end
   end
 
@@ -333,9 +333,8 @@ defmodule Gitspace.CLI.Repo do
     IO.puts("  checkout:  #{data.checkout}")
   end
 
-  defp render_list(%{repositories: repositories} = data) do
+  defp render_list(%{repositories: repositories} = data, color) do
     verbose = Map.get(data, :verbose, false)
-    color = Map.get(data, :color, false)
 
     headers =
       [

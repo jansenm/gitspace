@@ -572,8 +572,10 @@ defmodule Gitspace.CLI.WorkspaceTest do
     {_, 0} = cli(["ls", "--workspace", "a@listed", "--refresh"])
 
     {output, 0} = cli(["workspace", "ls", "--json"])
+    decoded = Jason.decode!(output)
+    refute Map.has_key?(decoded["data"], "color")
 
-    assert [workspace] = Jason.decode!(output)["data"]["workspaces"]
+    assert [workspace] = decoded["data"]["workspaces"]
     assert workspace["name"] == "a@listed"
     assert workspace["labels"] == ["x"]
     assert workspace["members"] == 1
@@ -587,12 +589,16 @@ defmodule Gitspace.CLI.WorkspaceTest do
     assert Jason.decode!(filtered)["data"]["workspaces"] == []
 
     {projects, 0} = cli(["project", "ls", "--json"])
-    project = Enum.find(Jason.decode!(projects)["data"]["projects"], &(&1["name"] == "a"))
+    project_data = Jason.decode!(projects)["data"]
+    refute Map.has_key?(project_data, "color")
+    project = Enum.find(project_data["projects"], &(&1["name"] == "a"))
     assert project["dirty"] == 1
     assert project["branch_commits"] == 1
 
     {repos, 0} = cli(["repo", "ls", "--json"])
-    repo = Enum.find(Jason.decode!(repos)["data"]["repositories"], &(&1["slug"] == "a"))
+    repo_data = Jason.decode!(repos)["data"]
+    refute Map.has_key?(repo_data, "color")
+    repo = Enum.find(repo_data["repositories"], &(&1["slug"] == "a"))
     assert repo["dirty"] == 1
     assert repo["branch_commits"] == 1
   end

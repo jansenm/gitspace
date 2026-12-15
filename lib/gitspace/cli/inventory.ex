@@ -54,11 +54,10 @@ defmodule Gitspace.CLI.Inventory do
       color = !global.no_color and Output.tty?()
 
       if opts[:summary] do
-        {:ok, %{workspaces: summarize_workspaces(rows), color: color, verbose: verbose},
-         &render_ls_summary/1}
+        {:ok, %{workspaces: summarize_workspaces(rows), verbose: verbose},
+         &render_ls_summary(&1, color)}
       else
-        {:ok, %{checkouts: rows, verbose: verbose, paths: !!opts[:paths], color: color},
-         &render_ls/1}
+        {:ok, %{checkouts: rows, verbose: verbose, paths: !!opts[:paths]}, &render_ls(&1, color)}
       end
     end
   end
@@ -395,11 +394,11 @@ defmodule Gitspace.CLI.Inventory do
 
   defp sum_field(rows, field), do: rows |> Enum.map(&(Map.get(&1, field) || 0)) |> Enum.sum()
 
-  defp render_ls(%{paths: true, checkouts: rows}) do
+  defp render_ls(%{paths: true, checkouts: rows}, _color) do
     Enum.each(rows, &IO.puts(&1.path))
   end
 
-  defp render_ls(%{checkouts: rows} = data) do
+  defp render_ls(%{checkouts: rows} = data, color) do
     verbose = Map.get(data, :verbose, false)
 
     headers =
@@ -424,11 +423,11 @@ defmodule Gitspace.CLI.Inventory do
           row.topic || "-",
           row.member || row.repo,
           ref_label(row),
-          brief_stat(row, :dirty, Map.get(data, :color, false)),
-          brief_stat(row, :ahead, Map.get(data, :color, false)),
-          brief_stat(row, :behind, Map.get(data, :color, false)),
-          brief_stat(row, :unpushed, Map.get(data, :color, false)),
-          brief_stat(row, :branch_commits, Map.get(data, :color, false)),
+          brief_stat(row, :dirty, color),
+          brief_stat(row, :ahead, color),
+          brief_stat(row, :behind, color),
+          brief_stat(row, :unpushed, color),
+          brief_stat(row, :branch_commits, color),
           snooze_label(row),
           row.age
         ]
@@ -443,9 +442,7 @@ defmodule Gitspace.CLI.Inventory do
     Output.table(headers, table_rows)
   end
 
-  defp render_ls_summary(%{workspaces: rows} = data) do
-    color = Map.get(data, :color, false)
-
+  defp render_ls_summary(%{workspaces: rows}, color) do
     Output.table(
       ["WORKSPACE", "MEMBERS", "DIRTY", "AHEAD", "BEHIND", "UNPUSHED", "UNMERGED", "SNOOZED"],
       Enum.map(rows, fn row ->
@@ -637,7 +634,7 @@ defmodule Gitspace.CLI.Inventory do
 
   defp render_repo_status(%{repo: repo, checkouts: rows}) do
     IO.puts("repository #{repo}")
-    render_ls(%{checkouts: rows, verbose: false})
+    render_ls(%{checkouts: rows, verbose: false}, false)
     render_checkout_details(rows)
   end
 
@@ -754,7 +751,7 @@ defmodule Gitspace.CLI.Inventory do
     IO.puts("project #{project.name}")
     IO.puts("  path: #{project.path}")
     IO.puts("")
-    render_ls(%{checkouts: rows, verbose: false})
+    render_ls(%{checkouts: rows, verbose: false}, false)
     render_checkout_details(rows)
   end
 

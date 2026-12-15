@@ -80,7 +80,7 @@ defmodule Gitspace.CLI.Project do
 
       color = !Map.get(global, :no_color, false) and Output.tty?()
 
-      {:ok, %{projects: projects, color: color}, &render_list/1}
+      {:ok, %{projects: projects}, &render_list(&1, color)}
     end
   end
 
@@ -351,9 +351,7 @@ defmodule Gitspace.CLI.Project do
   defp project_arg(_rest, _config, usage),
     do: {:error, Error.new(:usage, "usage: #{usage}")}
 
-  defp render_list(%{projects: projects} = data) do
-    color = Map.get(data, :color, false)
-
+  defp render_list(%{projects: projects}, color) do
     Output.table(
       [
         "NAME",
