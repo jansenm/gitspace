@@ -754,8 +754,9 @@ workspace come last. This keeps every member of a workspace together in text, JS
 
 `workspace ls`, `project ls` and `repo ls` show the same counters as counts of affected
 checkouts: `DIRTY 2` means two dirty checkouts, not two dirty files. Zero counts render as `-`;
-stale or missing status renders as `?`. The counters use the cached status; run
-`gitspace ls --refresh` to update it.
+stale or missing status renders as `?`. `project ls` counts checkouts in that project's active
+workspaces, while `repo ls` counts every checkout of the repository. The counters use the cached
+status; run `gitspace ls --refresh` to update it.
 
 A `?` in a count means the cached status is missing or older than
 `status.max_age_seconds` (default 3600). `gitspace ls --refresh` recomputes the listed

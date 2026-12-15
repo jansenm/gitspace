@@ -1,7 +1,7 @@
 defmodule Gitspace.CLI.Project do
   @moduledoc false
 
-  alias Gitspace.{Checkouts, Env, Error, Inventory, Projects, Repo, Workspaces}
+  alias Gitspace.{Env, Error, Inventory, Projects, Repo, Workspaces}
   alias Gitspace.CLI.{EnvFile, Helpers, Output}
 
   def run(global, args) do
@@ -54,15 +54,20 @@ defmodule Gitspace.CLI.Project do
          {:ok, config} <- Helpers.load_config(),
          :ok <- Helpers.start_index(config) do
       workspaces = Workspaces.list(config)
-      checkouts_by_repo = config |> Checkouts.list() |> Enum.group_by(& &1.repository.remote_key)
 
       projects =
         config
         |> Projects.list()
         |> Enum.map(fn project ->
+          project_workspaces = Enum.filter(workspaces, &workspace_in_project?(&1, project))
+
           counts =
-            project.members
-            |> Enum.flat_map(&Map.get(checkouts_by_repo, &1, []))
+            project_workspaces
+            |> Enum.flat_map(fn workspace ->
+              workspace.members
+              |> Enum.map(& &1.checkout)
+              |> Enum.reject(&is_nil/1)
+            end)
             |> Inventory.affected_counts(max_age: config.status_max_age)
 
           Map.merge(
@@ -70,7 +75,7 @@ defmodule Gitspace.CLI.Project do
               name: project.name,
               path: project.path,
               members: length(project.members),
-              workspaces: count_workspaces(workspaces, project),
+              workspaces: length(project_workspaces),
               source: project.source,
               description: project.description
             },
@@ -330,10 +335,6 @@ defmodule Gitspace.CLI.Project do
 
   defp workspace_in_project?(workspace, project) do
     workspace.name == project.name or String.starts_with?(workspace.name, project.name <> "@")
-  end
-
-  defp count_workspaces(workspaces, project) do
-    Enum.count(workspaces, &workspace_in_project?(&1, project))
   end
 
   defp name_and_repos([name | repos], _usage) when name != "" and repos != [] do

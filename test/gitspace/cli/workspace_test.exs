@@ -643,6 +643,27 @@ defmodule Gitspace.CLI.WorkspaceTest do
     assert row =~ "?"
   end
 
+  test "project ls counts only checkouts in its own workspaces" do
+    {_, 0} = cli(["project", "new", "alpha", "--repo", "a"])
+    {_, 0} = cli(["project", "new", "beta", "--repo", "a"])
+    {_, 0} = cli(["workspace", "new", "alpha@one", "--own", "a", "--json"])
+    {created, 0} = cli(["workspace", "new", "beta@two", "--own", "a", "--json"])
+    [member] = Jason.decode!(created)["data"]["members"]
+    Fixtures.write(member["path"], "README.md", "changed\n")
+    {_, 0} = cli(["ls", "--workspace", "beta@two", "--refresh"])
+
+    {projects, 0} = cli(["project", "ls", "--json"])
+    projects = Jason.decode!(projects)["data"]["projects"]
+
+    alpha = Enum.find(projects, &(&1["name"] == "alpha"))
+    beta = Enum.find(projects, &(&1["name"] == "beta"))
+
+    assert alpha["workspaces"] == 1
+    assert alpha["dirty"] == 0
+    assert beta["workspaces"] == 1
+    assert beta["dirty"] == 1
+  end
+
   test "help covers co and workspace" do
     {top, 0} = cli(["--help"])
     assert top =~ "checkout <project>[@<ref>]"

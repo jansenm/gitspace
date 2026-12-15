@@ -404,9 +404,9 @@ The DIRTY, AHEAD, BEHIND, UNPUSHED and UNMERGED columns count the affected
 checkouts of each workspace, not their total changes, render zero as a
 dash, and render stale or missing status as a question mark.
 .B "project ls"
-and
+reports the checkouts in that project's active workspaces, and
 .B "repo ls"
-report the same counters.
+counts every checkout of the repository.
 They use the cached status; run
 .B "gitspace ls \-\-refresh"
 to update it.
