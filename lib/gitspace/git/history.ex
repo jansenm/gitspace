@@ -103,20 +103,29 @@ defmodule Gitspace.Git.History do
   This is the cheap counter behind the `ls` column; `read/2` uses the same
   base selection but also loads commit details.
   """
-  @spec branch_count(Path.t(), String.t() | nil) :: non_neg_integer() | nil
-  def branch_count(worktree, default_branch \\ nil) do
-    case Status.read(worktree) do
-      {:ok, %Status{detached: true}} ->
+  @spec branch_count(Path.t(), String.t() | nil, Status.t() | nil) ::
+          non_neg_integer() | nil
+  def branch_count(worktree, default_branch \\ nil, status \\ nil)
+
+  def branch_count(_worktree, _default_branch, %Status{detached: true}), do: nil
+
+  def branch_count(worktree, default_branch, %Status{} = status) do
+    case branch_base(worktree, status, default_branch) do
+      nil ->
         nil
 
-      {:ok, status} ->
-        case branch_base(worktree, status, default_branch) do
-          nil -> nil
-          base -> count(worktree, ["#{base}..HEAD"])
+      base ->
+        case count_result(worktree, ["#{base}..HEAD"]) do
+          {:ok, count} -> count
+          :error -> nil
         end
+    end
+  end
 
-      {:error, _} ->
-        nil
+  def branch_count(worktree, default_branch, nil) do
+    case Status.read(worktree) do
+      {:ok, status} -> branch_count(worktree, default_branch, status)
+      {:error, _} -> nil
     end
   end
 
@@ -193,15 +202,22 @@ defmodule Gitspace.Git.History do
   end
 
   defp count(worktree, args) do
+    case count_result(worktree, args) do
+      {:ok, count} -> count
+      :error -> 0
+    end
+  end
+
+  defp count_result(worktree, args) do
     case Git.run(["rev-list", "--count" | args], cd: worktree) do
       {:ok, %{stdout: out}} ->
         case Integer.parse(String.trim(out)) do
-          {n, _} -> n
-          :error -> 0
+          {count, _} -> {:ok, count}
+          :error -> :error
         end
 
       {:error, _} ->
-        0
+        :error
     end
   end
 

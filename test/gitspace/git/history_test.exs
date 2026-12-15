@@ -114,6 +114,20 @@ defmodule Gitspace.Git.HistoryTest do
     assert [%{subject: "upstream work"}] = history.incoming.commits
   end
 
+  test "branch_count counts commits since the base and accepts a pre-read status", %{bare: bare} do
+    path = Fixtures.worktree!(bare, "origin/main", detach: false, branch: "feature")
+    Git.run!(["config", "branch.feature.gitspace-base", "origin/main"], cd: path)
+
+    Fixtures.write(path, "work.txt", "work\n")
+    Fixtures.commit!(path, "feature work")
+
+    assert History.branch_count(path, "main") == 1
+    assert History.branch_count(path, "main", Git.Status.read!(path)) == 1
+
+    Git.run!(["checkout", "--detach"], cd: path)
+    assert History.branch_count(path, "main") == nil
+  end
+
   test "a branch without upstream falls back to origin/<default> for incoming", %{bare: bare} do
     path = Fixtures.worktree!(bare, "origin/main")
     Git.run!(["checkout", "-B", "topic"], cd: path)

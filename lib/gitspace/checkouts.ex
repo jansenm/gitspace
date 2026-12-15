@@ -30,7 +30,7 @@ defmodule Gitspace.Checkouts do
           Refs.unpushed(root, status,
             remote: repo.origin_kind != "local" or (opts[:source] || "managed") == "external"
           ),
-        branch_commits: History.branch_count(root, repo.default_branch),
+        branch_commits: History.branch_count(root, repo.default_branch, status),
         last_status_at: DateTime.utc_now(),
         last_seen_at: DateTime.utc_now(),
         created_by: opts[:created_by]
@@ -63,7 +63,7 @@ defmodule Gitspace.Checkouts do
                 remote:
                   is_nil(repo) or repo.origin_kind != "local" or checkout.source == "external"
               ),
-            branch_commits: History.branch_count(root, repo && repo.default_branch),
+            branch_commits: History.branch_count(root, repo && repo.default_branch, status),
             last_status_at: now,
             last_seen_at: now
           }
