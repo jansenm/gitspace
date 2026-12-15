@@ -143,7 +143,18 @@ defmodule Gitspace.Checkouts do
                where: c.source == "managed",
                where: c.path not in ^MapSet.to_list(paths)
              )
-             |> Repo.update_all(set: [state: "missing", last_status_at: nil])
+             |> Repo.update_all(
+               set: [
+                 state: "missing",
+                 dirty: nil,
+                 ahead: nil,
+                 behind: nil,
+                 untracked: nil,
+                 unpushed: nil,
+                 branch_commits: nil,
+                 last_status_at: nil
+               ]
+             )
              |> elem(0))
 
         {:ok,
@@ -253,6 +264,7 @@ defmodule Gitspace.Checkouts do
       behind: nil,
       untracked: nil,
       unpushed: nil,
+      branch_commits: nil,
       last_status_at: nil,
       last_seen_at: DateTime.utc_now()
     })
@@ -291,6 +303,13 @@ defmodule Gitspace.Checkouts do
       branch: branch_name(entry.branch),
       head_sha: entry.head,
       detached: is_nil(entry.branch),
+      dirty: nil,
+      ahead: nil,
+      behind: nil,
+      untracked: nil,
+      unpushed: nil,
+      branch_commits: nil,
+      last_status_at: nil,
       last_seen_at: DateTime.utc_now()
     }
   end

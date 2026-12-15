@@ -625,6 +625,9 @@ defmodule Gitspace.CLI.WorkspaceTest do
     [checkout] = Gitspace.Checkouts.list(config) |> Enum.filter(&(&1.repository.slug == "a"))
     Gitspace.Checkouts.mark_missing(checkout, "missing")
 
+    [missing] = Gitspace.Checkouts.list(config) |> Enum.filter(&(&1.repository.slug == "a"))
+    assert missing.branch_commits == nil
+
     {workspaces, 0} = cli(["workspace", "ls", "--json"])
     assert [workspace] = Jason.decode!(workspaces)["data"]["workspaces"]
     assert workspace["stale"] == true

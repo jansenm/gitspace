@@ -102,6 +102,12 @@ defmodule Gitspace.ReposTest do
 
     assert [checkout] = Checkouts.list(config, repo: "demo")
     assert checkout.state == "missing"
+    assert checkout.dirty == nil
+    assert checkout.ahead == nil
+    assert checkout.behind == nil
+    assert checkout.untracked == nil
+    assert checkout.unpushed == nil
+    assert checkout.branch_commits == nil
   end
 
   test "remove refuses while used, then unindexes with force", %{config: config} do
