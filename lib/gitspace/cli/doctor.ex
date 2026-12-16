@@ -459,7 +459,7 @@ defmodule Gitspace.CLI.Doctor do
 
       true ->
         ref =
-          "refs/gitspace/keep/doctor/#{String.slice(entry.head, 0, 8)}-#{System.system_time(:second)}"
+          "refs/gitspace/keep/doctor/#{String.slice(entry.head, 0, 8)}-#{Gitspace.Safety.unique_suffix()}"
 
         Safety.anchor!(bare, ref, entry.head)
         true

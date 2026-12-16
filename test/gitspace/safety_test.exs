@@ -36,6 +36,20 @@ defmodule Gitspace.SafetyTest do
     assert {:ok, _} = Git.run(["cat-file", "-e", sha], cd: bare)
   end
 
+  test "multiple keep refs in the same second get distinct names", %{bare: bare} do
+    path = Fixtures.worktree!(bare, "origin/main")
+    Fixtures.write(path, "agent.txt", "agent\n")
+    Fixtures.commit!(path, "agent work")
+
+    assert {:ok, ref1, sha} = Safety.keep!(bare, path, "same-id")
+    assert {:ok, ref2, ^sha} = Safety.keep!(bare, path, "same-id")
+    refute ref1 == ref2
+
+    for ref <- [ref1, ref2] do
+      assert Git.run!(["rev-parse", "--verify", ref], cd: bare) |> String.trim() == sha
+    end
+  end
+
   test "stash create preserves tracked changes without touching the tree", %{bare: bare} do
     path = Fixtures.worktree!(bare, "origin/main")
     File.write!(Path.join(path, "README.md"), "changed\n")

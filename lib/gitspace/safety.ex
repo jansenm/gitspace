@@ -42,9 +42,17 @@ defmodule Gitspace.Safety do
   @spec keep!(Path.t(), Path.t(), String.t()) :: {:ok, String.t(), String.t()}
   def keep!(bare, worktree, id) do
     sha = Git.run!(["rev-parse", "HEAD"], cd: worktree) |> String.trim()
-    ref = "refs/gitspace/keep/#{sanitize_id(id)}/#{System.system_time(:second)}"
+    ref = "refs/gitspace/keep/#{sanitize_id(id)}/#{unique_suffix()}"
     anchor!(bare, ref, sha)
     {:ok, ref, sha}
+  end
+
+  @doc false
+  @spec unique_suffix() :: String.t()
+  def unique_suffix do
+    "#{System.system_time(:microsecond)}-" <>
+      Integer.to_string(System.unique_integer([:positive])) <>
+      "-" <> Base.encode16(:crypto.strong_rand_bytes(3), case: :lower)
   end
 
   @spec anchor!(Path.t(), String.t(), String.t()) :: :ok

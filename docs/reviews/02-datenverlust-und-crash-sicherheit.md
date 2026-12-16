@@ -98,22 +98,6 @@ Die Erstellung legt zuerst Worktrees an und schreibt den Marker erst danach (`wr
 - Intention vor physischer Aktion persistieren (z. B. temporärer Marker/Journal mit geplanten Membern), oder beim Start/`co` vorhandene valid Worktrees im Zielverzeichnis erkennen und idempotent adoptieren.
 - Expliziter Test: Worktrees anlegen, Marker-Schreiben abbrechen, dann `workspace new` erneut ausführen und `doctor`/`reindex` prüfen.
 
-### F-02-07 – Verwaiste Keep-Refs bei gleicher Sekunde möglich
-
-**Schwere:** Niedrig/Mittel  
-**Orte:** `lib/gitspace/safety.ex:43-46`, `lib/gitspace/teardown.ex:610-630`
-
-Keep-Ref-Namen enthalten `System.system_time(:second)`:
-
-- `Safety.keep!`: `refs/gitspace/keep/<id>/<seconds>`
-- `anchor_branch`: `refs/gitspace/keep/branch/<repo>/<branch>/<seconds>`
-
-Zwei sichernde Operationen mit gleicher ID bzw. gleichem Repo/Branch innerhalb derselben Sekunde (z. B. Skripte, parallele Prozesse, Retry) erzeugen denselben Ref-Namen. `git update-ref` überschreibt dann den früheren Anker; der zuvor gesicherte Commit ist nicht mehr als eigener Keep-Ref erhalten (er kann noch über Reflog/Objekte existieren, aber die beabsichtigte Sicherung ist weg).
-
-**Empfehlung:**
-- Eindeutige Suffixe (UUID, Mikrosekunden + Zähler, Content-Hash) verwenden; bei Kollision neuen Namen versuchen.
-- Test: zwei `keep!`-Aufrufe innerhalb derselben Sekunde erzeugen zwei unterschiedliche Refs.
-
 ### F-02-08 – Workspace-Dateien werden beim Teardown ohne Archiv entfernt
 
 **Schwere:** Niedrig/Mittel (dokumentiertes Verhalten, aber Datenverlust-Risiko)  

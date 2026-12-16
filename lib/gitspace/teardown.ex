@@ -618,7 +618,7 @@ defmodule Gitspace.Teardown do
         ref =
           "refs/gitspace/keep/branch/" <>
             sanitize(target.repo.slug) <>
-            "/" <> sanitize(branch) <> "/" <> Integer.to_string(System.system_time(:second))
+            "/" <> sanitize(branch) <> "/" <> Safety.unique_suffix()
 
         try do
           :ok = Safety.anchor!(bare, ref, sha)
