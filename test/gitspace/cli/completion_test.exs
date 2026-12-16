@@ -2,6 +2,7 @@ defmodule Gitspace.CLI.CompletionTest do
   use Gitspace.IndexCase, async: false
 
   alias Gitspace.{Config, Fixtures, Repos}
+  alias Gitspace.CLI.Spec
 
   setup %{config: config} do
     :ok = Config.save(config)
@@ -48,6 +49,40 @@ defmodule Gitspace.CLI.CompletionTest do
     assert fish =~ "complete -c gitspace"
     assert fish =~ "__complete"
     assert fish =~ "cksum"
+  end
+
+  test "generated completion scripts pass syntax checks in available shells" do
+    dir = Fixtures.tmp_dir!("completion-syntax")
+
+    for shell <- ~w(bash zsh fish), executable = System.find_executable(shell) do
+      {script, 0} = cli(["completion", shell])
+      path = Path.join(dir, "complete.#{shell}")
+      File.write!(path, script)
+
+      {output, status} = System.cmd(executable, ["-n", path], stderr_to_stdout: true)
+      assert status == 0, "#{shell} syntax check failed: #{output}"
+    end
+  end
+
+  test "completion offers every flag declared in Spec" do
+    for command <- Spec.commands(), not command.hidden, command.group != :meta do
+      check_completion_flags(command.name, [])
+
+      for sub <- Spec.visible_subcommands(command), sub.name != "help" do
+        check_completion_flags(command.name, [sub.name])
+      end
+    end
+  end
+
+  defp check_completion_flags(command, path) do
+    words = [command | path] ++ ["-"]
+    index = length(words) - 1
+    values = Gitspace.CLI.Completion.values([Integer.to_string(index) | words])
+    expected = Spec.flag_names_for(command, path)
+    missing = expected -- values
+
+    assert missing == [],
+           "completion for #{Enum.join([command | path], " ")} misses #{inspect(missing)}"
   end
 
   test "completes commands, subcommands and flags" do

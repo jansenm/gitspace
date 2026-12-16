@@ -60,22 +60,6 @@ Die README nennt selbst, dass eine vollständige automatisierte PTY-Suite fehlt.
 - PTY-Testhelfer (z. B. `script`, `expect` oder Python-`pty` über Port) für die wichtigsten Dialoge; mindestens Smoke-Tests für occupied-branch-Dialog, Ja/Nein-Bestätigung, Shell-Job-Control und `NO_PROMPT`.
 - Tests deterministisch mit Timeouts und ohne Abhängigkeit von Host-Terminalgrößen gestalten.
 
-### F-08-04 – Completion-Tests prüfen nur Strings und `__complete`, nicht die Shell-Integration
-
-**Schwere:** Mittel  
-**Orte:** `test/gitspace/cli/completion_test.exs`
-
-Die Tests prüfen, dass die generierten Skripte bestimmte Marker enthalten (`complete -o nospace`, `#compdef`, `complete -c`), und rufen `__complete` direkt auf (inkl. Cache-/Korruptions-/Invalidierungstests). Es fehlt:
-
-- tatsächliches Sourcen/Registrieren in `bash`, `zsh` und `fish` (Syntaxfehler, falsche Optionen, zsh-`compdef`-Nutzung),
-- Verhalten bei Pfaden mit Leerzeichen/Sonderzeichen,
-- parallele Cache-/Stamp-Zugriffe,
-- Konsistenz zwischen `Spec`-Flags und tatsächlich vorgeschlagenen Flags für alle Befehle (z. B. `--no-*`).
-
-**Empfehlung:**
-- CI-Schritt mit den verfügbaren Shells: Skript in `bash -n`/`zsh -n`/`fish -n` prüfen und Completion-Aufrufe mit simulierten `COMP_WORDS`/`words`-Arrays testen.
-- Ein generierter Vollständigkeitstest, der für jeden Befehl/Subcommand die Spec-Flags mit den `__complete`-Ergebnissen vergleicht.
-
 ### F-08-05 – JSON-Vertragstests sind punktuell, keine Golden-/Schema-Tests
 
 **Schwere:** Mittel  
