@@ -43,7 +43,7 @@ defmodule Gitspace.CLI.TasksCommand do
       {:ok,
        %{
          workspace: workspace.name,
-         member: member_name(member),
+         member: Targets.member_name(member),
          path: path,
          tasks: tasks,
          body: body,
@@ -101,11 +101,6 @@ defmodule Gitspace.CLI.TasksCommand do
   rescue
     error ->
       {:error, Error.new(:error, "cannot write #{path}", hint: Exception.message(error))}
-  end
-
-  defp member_name(member) do
-    member.name || (member.checkout.repository && member.checkout.repository.slug) ||
-      Path.basename(member.checkout.path)
   end
 
   defp allow(global, args) do

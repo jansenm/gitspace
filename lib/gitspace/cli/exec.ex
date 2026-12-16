@@ -27,7 +27,7 @@ defmodule Gitspace.CLI.Exec do
             dry_run: true,
             results:
               Enum.map(members, fn current ->
-                %{member: member_name(current), command: command_line, status: nil}
+                %{member: Targets.member_name(current), command: command_line, status: nil}
               end)
           }
 
@@ -64,7 +64,7 @@ defmodule Gitspace.CLI.Exec do
       members
       |> Task.async_stream(
         fn current ->
-          name = member_name(current)
+          name = Targets.member_name(current)
 
           try do
             capture_member(config, workspace, current, name, command, argv)
@@ -93,7 +93,7 @@ defmodule Gitspace.CLI.Exec do
       end)
     else
       Enum.reduce_while(members, [], fn current, results ->
-        name = member_name(current)
+        name = Targets.member_name(current)
         IO.puts("== #{name}")
 
         case run_member(config, workspace, current, name, command, argv) do
@@ -174,22 +174,11 @@ defmodule Gitspace.CLI.Exec do
     members = if member, do: [member], else: workspace.members
 
     Enum.filter(members, fn current ->
-      names = member_names(current)
+      names = Targets.member_names(current)
 
       not Enum.any?(names, &MapSet.member?(excluded, &1)) and
         (MapSet.size(only) == 0 or Enum.any?(names, &MapSet.member?(only, &1)))
     end)
-  end
-
-  defp member_name(member) do
-    member.name || (member.checkout.repository && member.checkout.repository.slug) ||
-      Path.basename(member.checkout.path)
-  end
-
-  defp member_names(member) do
-    [member.name, member.checkout.repository && member.checkout.repository.slug]
-    |> Enum.reject(&is_nil/1)
-    |> Enum.uniq()
   end
 
   defp filter_opts(opts) do

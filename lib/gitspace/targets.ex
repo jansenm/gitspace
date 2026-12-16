@@ -496,10 +496,49 @@ defmodule Gitspace.Targets do
     end)
   end
 
-  defp handle(workspace, member) do
-    repo = member.checkout.repository
-    name = member.name || (repo && repo.slug) || Path.basename(member.checkout.path)
+  @doc "Loaded repository for a checkout or map with repository/repository_id."
+  @spec repository(term()) :: Repository.t() | nil
+  def repository(%{repository: %Repository{} = repo}), do: repo
 
-    "#{workspace.name}:#{name}"
+  def repository(%{repository_id: id}) when is_binary(id) do
+    Repo.get(Repository, id)
   end
+
+  def repository(_), do: nil
+
+  @doc "Repository alias for a checkout, falling back to its path basename."
+  @spec repo_alias(term()) :: String.t() | nil
+  def repo_alias(checkout) do
+    case repository(checkout) do
+      %Repository{slug: slug} -> slug
+      _ -> path_basename(checkout)
+    end
+  end
+
+  @doc "Stable member name: explicit name, repository slug, or path basename."
+  @spec member_name(term()) :: String.t() | nil
+  def member_name(%{checkout: checkout} = member) do
+    member[:name] || repo_alias(checkout) || path_basename(checkout)
+  end
+
+  def member_name(_), do: nil
+
+  @doc "All names a member can be selected by (name and repository alias)."
+  @spec member_names(term()) :: [String.t()]
+  def member_names(%{checkout: checkout} = member) do
+    [member[:name], repo_alias(checkout)]
+    |> Enum.reject(&is_nil/1)
+    |> Enum.uniq()
+  end
+
+  def member_names(_), do: []
+
+  @doc "Workspace member handle as shown in CLI output."
+  @spec handle(map() | struct(), term()) :: String.t()
+  def handle(%{name: workspace_name}, member) do
+    "#{workspace_name}:#{member_name(member)}"
+  end
+
+  defp path_basename(%{path: path}) when is_binary(path), do: Path.basename(path)
+  defp path_basename(_), do: nil
 end

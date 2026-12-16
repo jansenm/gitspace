@@ -282,7 +282,7 @@ defmodule Gitspace.CLI.Rebase do
   defp resolved_entries(_config, {:member, workspace, member}, mode, _opts) do
     if member.ownership == "borrowed" do
       {:error,
-       Error.new(:refused, "#{workspace.name}:#{member_name(member)} is borrowed",
+       Error.new(:refused, "#{workspace.name}:#{Targets.member_name(member)} is borrowed",
          hint: "borrowed checkouts are never rebased"
        )}
     else
@@ -324,44 +324,27 @@ defmodule Gitspace.CLI.Rebase do
 
   defp entry_for_member(workspace, member) do
     %{
-      handle: "#{workspace.name}:#{member_name(member)}",
+      handle: Targets.handle(workspace, member),
       path: member.checkout.path,
       ownership: member.ownership,
       checkout: member.checkout,
-      repo_struct: repository(member.checkout),
-      repo: repo_name(member.checkout),
+      repo_struct: Targets.repository(member.checkout),
+      repo: Targets.repo_alias(member.checkout),
       skip: nil
     }
   end
 
   defp entry_for_checkout(checkout) do
     %{
-      handle: repo_name(checkout),
+      handle: Targets.repo_alias(checkout),
       path: checkout.path,
       ownership: nil,
       checkout: checkout,
-      repo_struct: repository(checkout),
-      repo: repo_name(checkout),
+      repo_struct: Targets.repository(checkout),
+      repo: Targets.repo_alias(checkout),
       skip: nil
     }
   end
-
-  defp member_name(member) do
-    case member.checkout.repository do
-      %Repository{} = repo -> member.name || repo.slug
-      _ -> member.name || Path.basename(member.checkout.path)
-    end
-  end
-
-  defp repo_name(checkout) do
-    case repository(checkout) do
-      %Repository{} = repo -> repo.slug
-      _ -> Path.basename(checkout.path)
-    end
-  end
-
-  defp repository(%{repository: %Repository{} = repo}), do: repo
-  defp repository(%{repository_id: id}), do: Gitspace.Repo.get(Repository, id)
 
   defp maybe_skip(entry, mode) when mode in [:continue, :abort] do
     if entry.ownership != "borrowed" and not rebase_in_progress?(entry) do

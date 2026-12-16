@@ -50,17 +50,6 @@ Beispiele für Rest-Risiko: neue Flags müssen an mehreren Stellen ergänzt werd
 - Mindestens einen Konsistenztest einführen, der für jeden Befehl/Subcommand prüft: Spec-Flags ↔ akzeptierte Parser-Optionen ↔ in Help/Manpage erwähnte Flags.
 - Prosa-Erklärungen dürfen ergänzend bleiben, aber die `USAGE`-Zeilen nur aus einer Quelle erzeugen.
 
-### F-06-04 – Wiederholte Target-/Namens-Helfer in vielen CLI-Modulen
-
-**Schwere:** Mittel  
-**Orte:** `lib/gitspace/cli/base.ex:93-108`, `lib/gitspace/cli/push.ex:182`, `lib/gitspace/cli/rebase.ex:326-341`, `lib/gitspace/cli/exec.ex:184-193`, `lib/gitspace/cli/log.ex:116-117`, `lib/gitspace/cli/tasks_command.ex:106-109`
-
-Mehrere Module definieren quasi identische private Helfer (`member_name/1`, `repo_name/1`, `repository/1`, `member_names/1`). Die Auflösung von `checkout.repository` vs. `repository_id` wird kopiert; unterschiedliche Fallbacks (z. B. `Path.basename` vs. Repo-Slug) können zu abweichenden Handles in Ausgaben und Fehlermeldungen führen.
-
-**Empfehlung:**
-- Gemeinsame Helfer in `Gitspace.Targets` oder `Gitspace.CLI.Targets` zentralisieren (`member_handle/2`, `repo_alias/1`, `repository_of/1`), inklusive Tests für fehlende/ungeladene Beziehungen.
-- `cli/target.ex` als schmale Projektion einführen, die von allen Commands genutzt wird.
-
 ### F-06-05 – Globale Prozesszustände und schwer testbare Kopplungen
 
 **Schwere:** Mittel  

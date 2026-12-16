@@ -74,38 +74,21 @@ defmodule Gitspace.CLI.Base do
 
   defp from_member(workspace, member) do
     %{
-      handle: "#{workspace.name}:#{member_name(member)}",
+      handle: Targets.handle(workspace, member),
       path: member.checkout.path,
-      repo: repo_name(member.checkout),
+      repo: Targets.repo_alias(member.checkout),
       borrowed: member.ownership == "borrowed"
     }
   end
 
   defp from_checkout(checkout) do
     %{
-      handle: repo_name(checkout),
+      handle: Targets.repo_alias(checkout),
       path: checkout.path,
-      repo: repo_name(checkout),
+      repo: Targets.repo_alias(checkout),
       borrowed: false
     }
   end
-
-  defp member_name(member) do
-    case member.checkout.repository do
-      %Gitspace.Index.Repository{} = repo -> member.name || repo.slug
-      _ -> member.name || Path.basename(member.checkout.path)
-    end
-  end
-
-  defp repo_name(checkout) do
-    case repository(checkout) do
-      %Gitspace.Index.Repository{} = repo -> repo.slug
-      _ -> Path.basename(checkout.path)
-    end
-  end
-
-  defp repository(%{repository: %Gitspace.Index.Repository{} = repo}), do: repo
-  defp repository(%{repository_id: id}), do: Gitspace.Repo.get(Gitspace.Index.Repository, id)
 
   defp report(entries) do
     with {:ok, rows} <- collect(entries) do

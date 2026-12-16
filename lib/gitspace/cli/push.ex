@@ -4,7 +4,6 @@ defmodule Gitspace.CLI.Push do
   alias Gitspace.{Checkouts, Error, Targets, Workspaces}
   alias Gitspace.CLI.Helpers
   alias Gitspace.Git.Publish
-  alias Gitspace.Index.Repository
 
   def run(_global, args) do
     with {:ok, opts, rest} <- Helpers.parse(args, strict()),
@@ -95,7 +94,7 @@ defmodule Gitspace.CLI.Push do
   defp entries(_config, {:member, workspace, member}) do
     if member.ownership == "borrowed" do
       {:error,
-       Error.new(:refused, "#{workspace.name}:#{member_name(member)} is borrowed",
+       Error.new(:refused, "#{workspace.name}:#{Targets.member_name(member)} is borrowed",
          hint: "borrowed checkouts are never pushed"
        )}
     else
@@ -163,7 +162,7 @@ defmodule Gitspace.CLI.Push do
 
   defp entry_for(workspace, member) do
     %{
-      handle: "#{workspace.name}:#{member_name(member)}",
+      handle: Targets.handle(workspace, member),
       path: member.checkout.path,
       ownership: member.ownership,
       checkout: member.checkout
@@ -172,25 +171,11 @@ defmodule Gitspace.CLI.Push do
 
   defp checkout_entry(checkout) do
     %{
-      handle: checkout_handle(checkout),
+      handle: Targets.repo_alias(checkout),
       path: checkout.path,
       ownership: nil,
       checkout: checkout
     }
-  end
-
-  defp member_name(member) do
-    case member.checkout.repository do
-      %Repository{} = repo -> member.name || repo.slug
-      _ -> member.name || Path.basename(member.checkout.path)
-    end
-  end
-
-  defp checkout_handle(checkout) do
-    case checkout.repository do
-      %Repository{} = repo -> repo.slug
-      _ -> Path.basename(checkout.path)
-    end
   end
 
   defp push_entry(%{ownership: "borrowed"} = entry, _opts, _force) do

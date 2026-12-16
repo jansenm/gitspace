@@ -3,7 +3,6 @@ defmodule Gitspace.CLI.Fetch do
 
   alias Gitspace.{Error, Projects, Repos, Targets}
   alias Gitspace.CLI.{Helpers, Progress}
-  alias Gitspace.Index.{Checkout, Repository}
 
   @options [all: :boolean, prune: :boolean, tags: :boolean, force: :boolean] ++
              Helpers.global_strict()
@@ -156,17 +155,17 @@ defmodule Gitspace.CLI.Fetch do
 
   defp repositories_for(_config, {:workspace, workspace}) do
     workspace.members
-    |> Enum.map(&repository_for_checkout(&1.checkout))
+    |> Enum.map(&Targets.repository(&1.checkout))
     |> collect_repositories()
   end
 
   defp repositories_for(_config, {:member, _workspace, member}) do
-    [repository_for_checkout(member.checkout)]
+    [Targets.repository(member.checkout)]
     |> collect_repositories()
   end
 
   defp repositories_for(_config, {:checkout, checkout}) do
-    [repository_for_checkout(checkout)]
+    [Targets.repository(checkout)]
     |> collect_repositories()
   end
 
@@ -180,14 +179,6 @@ defmodule Gitspace.CLI.Fetch do
     {:error,
      Error.new(:usage, "fetch needs a workspace, workspace:member, checkout, repo or project")}
   end
-
-  defp repository_for_checkout(%Checkout{repository: %Repository{} = repo}), do: repo
-
-  defp repository_for_checkout(%Checkout{repository_id: id}) when is_binary(id) do
-    Gitspace.Repo.get(Repository, id)
-  end
-
-  defp repository_for_checkout(_checkout), do: nil
 
   defp collect_repositories(repos) do
     repos = Enum.reject(repos, &is_nil/1)

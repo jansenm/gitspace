@@ -4,7 +4,6 @@ defmodule Gitspace.CLI.Log do
   alias Gitspace.{Checkouts, Error, Repos, Targets}
   alias Gitspace.CLI.Helpers
   alias Gitspace.Git.History
-  alias Gitspace.Index.{Checkout, Repository}
 
   def run(_global, args) do
     with {:ok, opts, rest} <- Helpers.parse(args, strict()),
@@ -95,7 +94,7 @@ defmodule Gitspace.CLI.Log do
   end
 
   defp build_entry(workspace, checkout, member) do
-    repo = repository(checkout)
+    repo = Targets.repository(checkout)
 
     handle =
       cond do
@@ -112,9 +111,6 @@ defmodule Gitspace.CLI.Log do
       default_branch: repo && repo.default_branch
     }
   end
-
-  defp repository(%Checkout{repository: %Repository{} = repo}), do: repo
-  defp repository(%Checkout{repository_id: id}), do: Gitspace.Repo.get(Repository, id)
 
   defp maybe_fetch(config, entries, opts) do
     if opts[:fetch] do
