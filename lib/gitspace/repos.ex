@@ -13,6 +13,7 @@ defmodule Gitspace.Repos do
     MirrorIndex,
     Projects,
     Repo,
+    Safety,
     Scan
   }
 
@@ -970,21 +971,32 @@ defmodule Gitspace.Repos do
                )}
 
             true ->
-              with {:ok, bundle} <- local_bundle(config, repo) do
-                bare = repo.bare_path
-                {:ok, _} = Repo.delete(repo)
-                if bare && File.dir?(bare), do: File.rm_rf!(bare)
-                Enum.each(projects, &Projects.delete(config, &1.name))
-                _ = sync_index(config)
+              with {:ok, bundle} <- local_bundle(config, repo),
+                   {:ok, quarantine} <- quarantine_mirror(config, repo) do
+                case Repo.delete(repo) do
+                  {:ok, _} ->
+                    Enum.each(projects, &Projects.delete(config, &1.name))
+                    if quarantine, do: _ = File.rm_rf(quarantine)
+                    _ = sync_index(config)
 
-                {:ok,
-                 %{
-                   repository: repo.slug,
-                   removed_checkouts: count,
-                   mirror_removed: bare,
-                   checkouts_kept: count,
-                   bundle: bundle
-                 }}
+                    {:ok,
+                     %{
+                       repository: repo.slug,
+                       removed_checkouts: count,
+                       mirror_removed: repo.bare_path,
+                       checkouts_kept: count,
+                       bundle: bundle
+                     }}
+
+                  {:error, reason} ->
+                    restore_mirror(quarantine, repo.bare_path)
+
+                    {:error,
+                     Error.new(:error, "cannot remove repository #{repo.slug}",
+                       hint: inspect(reason),
+                       details: %{repo: repo.slug}
+                     )}
+                end
               end
           end
       end
@@ -1020,6 +1032,39 @@ defmodule Gitspace.Repos do
   end
 
   defp local_bundle(_config, _repo), do: {:ok, nil}
+
+  defp quarantine_mirror(_config, %{bare_path: nil}), do: {:ok, nil}
+
+  defp quarantine_mirror(config, %{bare_path: bare} = repo) do
+    if File.dir?(bare) do
+      dir = Path.join([config.data_dir, "trash", "repos"])
+      target = Path.join(dir, "#{repo.slug}-#{Safety.unique_suffix()}.removing.git")
+
+      with :ok <- File.mkdir_p(dir),
+           :ok <- File.rename(bare, target) do
+        {:ok, target}
+      else
+        {:error, reason} ->
+          {:error,
+           Error.new(:error, "cannot move mirror #{bare} aside before removal",
+             hint: :file.format_error(reason) |> to_string(),
+             details: %{mirror: bare}
+           )}
+      end
+    else
+      {:ok, nil}
+    end
+  end
+
+  defp restore_mirror(nil, _bare), do: :ok
+
+  defp restore_mirror(quarantine, bare) do
+    if File.dir?(quarantine) do
+      _ = File.rename(quarantine, bare)
+    end
+
+    :ok
+  end
 
   defp has_refs?(bare) do
     case Git.run(["for-each-ref", "--count=1"], cd: bare) do

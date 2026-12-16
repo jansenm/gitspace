@@ -76,17 +76,6 @@ Pro Member werden nacheinander Worktree-Verzeichnis entfernt, DB-Membership gel�
 - Atomar mit Temp-Datei + `fsync` + Rename; Locking (z. B. Datei-Lock) für parallele Prozesse; Schema-Version und Validierung beim Laden.
 - Test: `rebase.json` nicht schreibbar, Simulation eines Absturzes zwischen zwei Worktrees, zwei parallele `--continue`.
 
-### F-02-05 – `repo rm` löscht DB-Eintrag und Mirror in nicht-atomarer Reihenfolge
-
-**Schwere:** Mittel  
-**Orte:** `lib/gitspace/repos.ex:908-1000`
-
-`Repos.remove/3` schreibt für lokale Repos zuerst ein Bundle, löscht dann den DB-Eintrag (`Repo.delete(repo)`), entfernt danach den Mirror mit `File.rm_rf!(bare)` und ruft `sync_index` auf. Bei einem Abbruch zwischen DB-Delete und `rm_rf` bleibt ein Mirror auf der Platte zurück. Da Mirrors aus `<data>/repos/*.git` wiederentdeckt werden können, kann `doctor reindex` einen vermeintlich entfernten Store wieder sichtbar machen; bei entfernten Remote-Repos ist die Quelle wieder fetchbar, bei lokalen Repos bleibt das Bundle im Trash (gut), aber der Spiegel ist wieder da und verweist ggf. auf fehlende Identität.
-
-**Empfehlung:**
-- Mirror zuerst in einen Trash-/Quarantäne-Pfad verschieben (atomarer Rename), dann DB-Eintrag löschen, dann endgültig aufräumen; oder DB-Löschung als letzten Schritt nach erfolgreichem Entfernen/Umbenennen.
-- `File.rm_rf!`-Fehler behandeln und als partiellen Fehler melden; Recovery-Test mit abgebrochenem `repo rm`.
-
 ### F-02-06 – Workspace-Erstellung: Crash zwischen Worktrees und Marker hinterlässt verwaiste Worktrees
 
 **Schwere:** Mittel  

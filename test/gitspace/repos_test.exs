@@ -135,6 +135,30 @@ defmodule Gitspace.ReposTest do
     assert [] = Checkouts.list(config, repo: "demo")
   end
 
+  test "remove moves the mirror to quarantine before deleting the row", %{config: config} do
+    source = Fixtures.source_repo!()
+    {:ok, repo} = Repos.add(config, Fixtures.repo_url(source), name: "demo")
+    bare = repo.bare_path
+
+    trash = Path.join([config.data_dir, "trash", "repos"])
+    File.mkdir_p!(trash)
+    File.chmod!(trash, 0o555)
+
+    try do
+      assert {:error, error} = Repos.remove(config, "demo")
+      assert error.message =~ "cannot move mirror"
+      assert {:ok, _repo} = Repos.get(config, "demo")
+      assert File.dir?(bare)
+    after
+      File.chmod!(trash, 0o755)
+    end
+
+    assert {:ok, _result} = Repos.remove(config, "demo")
+    refute File.dir?(bare)
+    assert {:error, _} = Repos.get(config, "demo")
+    assert Path.wildcard(Path.join(trash, "*.removing.git")) == []
+  end
+
   test "discover rebuilds mirror rows from the filesystem", %{config: config} do
     source = Fixtures.source_repo!()
     {:ok, _} = Repos.add(config, Fixtures.repo_url(source), name: "demo")
