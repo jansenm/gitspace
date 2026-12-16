@@ -55,12 +55,7 @@ defmodule Gitspace.CLI.Output do
       Jason.encode!(%{
         schema_version: @schema_version,
         ok: false,
-        error: %{
-          code: Atom.to_string(error.code),
-          message: error.message,
-          hint: error.hint,
-          details: json_safe(error.details)
-        }
+        error: error_map(error)
       })
     )
 
@@ -73,8 +68,18 @@ defmodule Gitspace.CLI.Output do
     error.exit_code
   end
 
-  def emit({:partial, _data, _renderer, %Error{} = error}, %{json: true}) do
-    emit({:error, error}, %{json: true})
+  def emit({:partial, data, _renderer, %Error{} = error}, %{json: true}) do
+    IO.puts(
+      Jason.encode!(%{
+        schema_version: @schema_version,
+        ok: false,
+        partial: true,
+        data: json_safe(data),
+        error: error_map(error)
+      })
+    )
+
+    error.exit_code
   end
 
   def emit({:partial, data, renderer, %Error{} = error}, _global) do
@@ -82,6 +87,15 @@ defmodule Gitspace.CLI.Output do
     IO.puts(:stderr, "error: #{error.message}")
     if error.hint, do: IO.puts(:stderr, "hint: #{error.hint}")
     error.exit_code
+  end
+
+  defp error_map(%Error{} = error) do
+    %{
+      code: Atom.to_string(error.code),
+      message: error.message,
+      hint: error.hint,
+      details: json_safe(error.details)
+    }
   end
 
   @doc "Wraps a table cell in an ANSI colour when enabled."

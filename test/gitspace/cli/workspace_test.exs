@@ -220,7 +220,10 @@ defmodule Gitspace.CLI.WorkspaceTest do
         "--json"
       ])
 
-    error = Jason.decode!(output)["error"]
+    decoded = Jason.decode!(output)
+    error = decoded["error"]
+    assert decoded["partial"] == true
+    assert decoded["data"]["workspace"] == "a@partial"
     assert error["code"] == "partial"
     assert error["details"]["workspace"] == "a@partial"
     assert [member] = error["details"]["members"]

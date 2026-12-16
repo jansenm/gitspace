@@ -1025,8 +1025,11 @@ defmodule Gitspace.CLITest do
     Fixtures.commit!(path, "local change")
 
     {conflict, 4} = cli(["rebase", "--json"])
-    error = Jason.decode!(conflict)["error"]
+    decoded = Jason.decode!(conflict)
+    error = decoded["error"]
 
+    assert decoded["partial"] == true
+    assert [%{"status" => "conflict"}] = decoded["data"]["entries"]
     assert error["code"] == "conflict"
     assert [entry] = error["details"]["entries"]
     assert entry["status"] == "conflict"
