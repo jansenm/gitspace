@@ -253,7 +253,8 @@ defmodule Gitspace.CLI do
       json: "--json" in args,
       no_color: "--no-color" in args,
       verbose: "--verbose" in args,
-      yes: "--yes" in args
+      yes: "--yes" in args,
+      include_snoozed: "--include-snoozed" in args
     }
   end
 

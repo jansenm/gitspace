@@ -9,6 +9,7 @@ defmodule Gitspace.CLI.Rebase do
 
   def run(global, args) do
     with {:ok, opts, rest} <- Helpers.parse(args, strict()),
+         opts = include_snoozed_opt(opts, global),
          :ok <- validate_options(opts, rest),
          {:ok, mode} <- mode(opts),
          :ok <- confirm_batch_abort(global, opts, mode, rest),
@@ -32,6 +33,10 @@ defmodule Gitspace.CLI.Rebase do
 
       respond(data)
     end
+  end
+
+  defp include_snoozed_opt(opts, global) do
+    if global.include_snoozed, do: Keyword.put(opts, :include_snoozed, true), else: opts
   end
 
   defp journal(mode, config) when mode in [:abort, :continue], do: RebaseJournal.load(config)

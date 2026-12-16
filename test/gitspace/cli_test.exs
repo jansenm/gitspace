@@ -641,6 +641,10 @@ defmodule Gitspace.CLITest do
     [entry] = Jason.decode!(included)["data"]["entries"]
     assert entry["path"] == path
 
+    {leading, 0} = cli(["--include-snoozed", "rebase", "--all", "--json"])
+    [leading_entry] = Jason.decode!(leading)["data"]["entries"]
+    assert leading_entry["path"] == path
+
     {explicit, 0} = cli(["rebase", "demo@JENKINS-123:demo", "--json"])
     assert is_list(Jason.decode!(explicit)["data"]["entries"])
   end

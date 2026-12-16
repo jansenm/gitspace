@@ -28,7 +28,7 @@ defmodule Gitspace.CLI.Spec do
           hidden: boolean()
         }
 
-  @global_flags ~w(--json --no-color --verbose --yes --help --version -h)
+  @global_flags ~w(--json --no-color --verbose --yes --include-snoozed --help --version -h)
 
   @flag_aliases %{"c" => "-c"}
 
