@@ -11,29 +11,6 @@ Die Dokumentation ist funktional breit: README und `gitspace(1)` beschreiben fas
 
 ## Befunde
 
-### F-09-03 – Kein Backup-/Restore-/Upgrade-Runbook für dauerhafte Daten
-
-**Schwere:** Mittel/Hoch (betriebskritisch)  
-**Orte:** `README.md` (FILES/Recovery-Abschnitte), `man/gitspace.1:847-900` (FILES), `lib/gitspace/config.ex`, `lib/gitspace/projects.ex`, `lib/gitspace/trust.ex`, `lib/gitspace/marker.ex`, `lib/gitspace/bundle.ex`, `lib/gitspace/rebase_journal.ex`
-
-Es ist nirgends systematisch dokumentiert, welche Daten dauerhaft und welche wegwerfbar sind und wie man sie sichert/wiederherstellt. Aus dem Code ergibt sich:
-
-- **Dauerhaft:** `$XDG_CONFIG_HOME/gitspace/config.toml` (oder `GITSPACE_CONFIG`), `<data>/projects.toml`, `<data>/repos/<sha256>.git` (Mirrors; bei lokalen Repos die einzige Kopie!), `<data>/repos/remotes.txt` (Cache/Metadaten), `<data>/trust.json` (Hook-/Task-Trust, maschinenlokal), Workspace-Marker `<project.path>/<topic>/.gitspace.json`, Projektmarker `.gitspace-project.json`, Projekt-/Workspace-`.env*`/`.env.secrets`/`.envrc.local`, lokale Checkout-Verzeichnisse.
-- **Wegwerfbar/regenerierbar:** `<data>/index.sqlite3` (+ WAL/SHM) via `doctor reindex`; Completion-Cache/Stamp; ggf. `remotes.txt`.
-- **Sicherungen/Archive:** `<data>/trash/...` (archivierte Worktrees, Bundles, untracked.tar.gz) und `refs/gitspace/keep/...` in Mirrors; `<data>/rebase.json` (Rollback-Journal).
-
-Es fehlen Hinweise zu:
-
-- konsistentem Backup (DB kann im WAL-Modus nicht einfach im laufenden Betrieb kopiert werden; Mirrors und Checkouts sollten konsistent/gestoppt gesichert werden),
-- Restore-Reihenfolge und anschließendem `doctor reindex`/`doctor check`,
-- Aufbewahrung/Löschung von `<data>/trash` (wächst unbegrenzt; siehe Review 02),
-- Schema-Versionen (`config`/`projects`/`marker`/`bundle`/`trust`) und was bei einem Upgrade/unsupported schema passiert,
-- Upgrade-Hinweis für das Burrito-Binary/den Extraktions-Cache (der „Burrito caveats“-Abschnitt ist entwicklerorientiert; Nutzer brauchen eine klare Upgrade-/Cache-Hinweis).
-
-**Empfehlung:**
-- `docs/operations.md` (oder Manpage-Abschnitt OPERATIONS) mit „Was ist dauerhaft?“, Backup-/Restore-Rezept, Upgrade-/Migrationsablauf, Trash-Retention und Disaster-Recovery (`doctor reindex` aus Markern + Mirrors) erstellen.
-- Im `doctor`-Check ggf. auf fehlende Backups/verwaiste Mirrors hinweisen; im `setup`/Upgrade-Pfad Schema-Versionen melden.
-
 ### F-09-04 – Kein Troubleshooting-/Diagnose-Runbook
 
 **Schwere:** Mittel  
