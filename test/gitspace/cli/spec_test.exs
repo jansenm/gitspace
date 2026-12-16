@@ -58,12 +58,12 @@ defmodule Gitspace.CLI.SpecTest do
   end
 
   test "every spec flag is documented in command help and the manpage" do
-    man = File.read!("man/gitspace.1")
+    man = File.read!("man/gitspace.1") |> String.replace("\\-", "-")
 
     for command <- Spec.commands(), not command.hidden, command.group != :meta do
       help = help_text([command.name])
 
-      for flag <- Spec.flag_names(command) do
+      for flag <- Spec.flag_names(command.name) do
         assert help =~ flag, "#{command.name} help misses #{flag}"
         assert man =~ flag, "manpage misses #{flag} for #{command.name}"
       end
@@ -71,7 +71,7 @@ defmodule Gitspace.CLI.SpecTest do
       for sub <- Spec.visible_subcommands(command), sub.name != "help" do
         sub_help = help_text([command.name, sub.name])
 
-        for flag <- Spec.flag_names(command, sub.name) do
+        for flag <- Spec.flag_names(command.name, sub.name) do
           assert sub_help =~ flag, "#{command.name} #{sub.name} help misses #{flag}"
           assert man =~ flag, "manpage misses #{flag} for #{command.name} #{sub.name}"
         end

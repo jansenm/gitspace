@@ -197,7 +197,7 @@ user input and needs no task trust.
 .B \-\-jobs
 runs members concurrently and captures each member's output.
 .TP
-.B gitspace run TASK [TARGET]
+.B gitspace run TASK [TARGET] [\-\-only M] [\-\-exclude M] [\-\-jobs N] [\-\-require\-all] [\-\-no\-deps] [\-\-keep\-going] [\-\-dry\-run] [\-\-json] [\-\- args...]
 Run a repository-defined task in every member that defines it. Repository tasks
 are executed only when their current content hash is trusted; use
 .BR "gitspace tasks allow" .
@@ -607,7 +607,7 @@ lease.
 skips that check and can overwrite remote work. The flags are mutually
 exclusive.
 .TP
-.B gitspace rebase [TARGET...] [\-\-fetch] [\-\-verify|--no-verify] [\-\-ff|--no-ff] [\-\-autostash|--no-autostash] [\-\-autosquash|--no-autosquash]
+.B gitspace rebase [TARGET...] [\-\-fetch] [\-\-verify|--no-verify] [\-\-ff|--no-ff] [\-\-autostash|--no-autostash] [\-\-autosquash|--no-autosquash] [\-\-upstream]
 Rebase each worktree onto the ref it was derived from, falling back to its
 configured upstream for plain checkouts. Multiple targets are combined and a
 checkout reached through more than one target is rebased only once. A branch

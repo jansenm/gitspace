@@ -1068,7 +1068,7 @@ defmodule Gitspace.CLI.Spec do
           name: "init",
           aliases: [],
           summary: "suggest tasks from build files",
-          usage: [],
+          usage: ["gitspace tasks init [<target>] [--force] [--dry-run]"],
           flags: [force: :boolean, dry_run: :boolean],
           subcommands: [],
           hidden: false
