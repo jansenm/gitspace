@@ -423,6 +423,32 @@ defmodule Gitspace.CLI.WorkspaceTest do
     assert Jason.decode!(conflict)["error"]["code"] == "usage"
   end
 
+  test "mutating commands wait on the data lock while reads still work", %{
+    config: config
+  } do
+    {_, 0} = cli(["co", "a@main", "--topic", "locked", "--json"])
+    lock_path = Path.join(config.data_dir, ".gitspace.lock")
+    assert {:ok, lock} = Gitspace.Lock.acquire(lock_path, timeout: 100)
+
+    previous = System.get_env("GITSPACE_LOCK_TIMEOUT")
+    System.put_env("GITSPACE_LOCK_TIMEOUT", "50")
+
+    try do
+      {output, 5} = cli(["workspace", "label", "add", "a@locked", "blocked", "--json"])
+
+      assert Jason.decode!(output)["error"]["message"] =~ "mutating"
+
+      {list, 0} = cli(["workspace", "ls", "--json"])
+      assert Jason.decode!(list)["ok"]
+    after
+      if previous,
+        do: System.put_env("GITSPACE_LOCK_TIMEOUT", previous),
+        else: System.delete_env("GITSPACE_LOCK_TIMEOUT")
+
+      Gitspace.Lock.release(lock)
+    end
+  end
+
   test "workspace ls rejects removed active and torn-down flags" do
     {output, 2} = cli(["workspace", "ls", "--active", "--json"])
     assert Jason.decode!(output)["error"]["code"] == "usage"

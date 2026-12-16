@@ -1,7 +1,7 @@
 defmodule Gitspace.CLI do
   @moduledoc "Command dispatcher, global flags, help and exit codes."
 
-  alias Gitspace.Error
+  alias Gitspace.{Error, Lock}
 
   alias Gitspace.CLI.{
     Base,
@@ -51,6 +51,24 @@ defmodule Gitspace.CLI do
       global.verbose and command_name(args) != "ls"
     )
 
+    if needs_lock?(args) do
+      case Lock.acquire(lock_path(), timeout: lock_timeout()) do
+        {:ok, lock} ->
+          try do
+            execute(args, global)
+          after
+            Lock.release(lock)
+          end
+
+        {:error, error} ->
+          Output.emit({:error, error}, global)
+      end
+    else
+      execute(args, global)
+    end
+  end
+
+  defp execute(args, global) do
     try do
       args
       |> dispatch(global)
@@ -72,6 +90,66 @@ defmodule Gitspace.CLI do
       # Completion snapshots are invalidated by mutations only. Reads such as
       # `ls` or `status` must not wake the shell cache.
       unless read_only?(args), do: Completion.touch()
+    end
+  end
+
+  defp needs_lock?(args) do
+    case command_name(args) do
+      nil ->
+        false
+
+      command when command in ~w(checkout co fetch push rebase base link unlink setup) ->
+        true
+
+      "workspace" ->
+        subcommand(args) in ~w(new add label env setup destroy edit snooze unsnooze rm)
+
+      "project" ->
+        subcommand(args) in ~w(new edit add remove rm env secret)
+
+      "repo" ->
+        subcommand(args) not in [nil, "ls", "branches", "help"]
+
+      "doctor" ->
+        subcommand(args) not in [nil, "check", "debug", "help"]
+
+      "hooks" ->
+        subcommand(args) in ~w(allow revoke)
+
+      "tasks" ->
+        subcommand(args) in ~w(init allow revoke)
+
+      "config" ->
+        subcommand(args) in ~w(set import)
+
+      "direnv" ->
+        "--write" in args
+
+      _ ->
+        false
+    end
+  end
+
+  defp lock_path do
+    config_path = Gitspace.Config.config_path()
+
+    if File.exists?(config_path) do
+      case Gitspace.Config.load_optional() do
+        {:ok, %Gitspace.Config{data_dir: data_dir}} when is_binary(data_dir) ->
+          Path.join(data_dir, ".gitspace.lock")
+
+        _ ->
+          config_path <> ".lock"
+      end
+    else
+      config_path <> ".lock"
+    end
+  end
+
+  defp lock_timeout do
+    case Integer.parse(System.get_env("GITSPACE_LOCK_TIMEOUT", "10000")) do
+      {timeout, ""} when timeout >= 0 -> timeout
+      _ -> 10_000
     end
   end
 
