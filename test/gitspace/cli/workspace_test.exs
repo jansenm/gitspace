@@ -858,6 +858,107 @@ defmodule Gitspace.CLI.WorkspaceTest do
     assert beta["dirty"] == 1
   end
 
+  test "workspace, project and repo ls refresh cached counts with --refresh" do
+    {created, 0} =
+      cli(["workspace", "new", "refreshed", "--own", "a", "--json"])
+
+    [member] = Jason.decode!(created)["data"]["members"]
+    {_, 0} = cli(["ls", "--workspace", "a@refreshed", "--refresh"])
+    Fixtures.write(member["path"], "README.md", "changed\n")
+
+    old = DateTime.add(DateTime.utc_now(), -7200, :second)
+
+    reset = fn ->
+      Gitspace.Repo.update_all(Gitspace.Index.Checkout,
+        set: [last_status_at: old, dirty: 0, untracked: 0]
+      )
+    end
+
+    reset.()
+
+    {workspaces, 0} = cli(["workspace", "ls", "--json"])
+
+    workspace =
+      Enum.find(Jason.decode!(workspaces)["data"]["workspaces"], &(&1["name"] == "a@refreshed"))
+
+    assert workspace["stale"] == true
+    assert workspace["dirty"] == 0
+
+    {workspaces, 0} = cli(["workspace", "ls", "--refresh", "--json"])
+
+    workspace =
+      Enum.find(Jason.decode!(workspaces)["data"]["workspaces"], &(&1["name"] == "a@refreshed"))
+
+    refute workspace["stale"]
+    assert workspace["dirty"] == 1
+
+    reset.()
+
+    {projects, 0} = cli(["project", "ls", "--json"])
+    project = Enum.find(Jason.decode!(projects)["data"]["projects"], &(&1["name"] == "a"))
+    assert project["stale"] == true
+    assert project["dirty"] == 0
+
+    {projects, 0} = cli(["project", "ls", "--refresh", "--json"])
+    project = Enum.find(Jason.decode!(projects)["data"]["projects"], &(&1["name"] == "a"))
+    refute project["stale"]
+    assert project["dirty"] == 1
+
+    reset.()
+
+    {repos, 0} = cli(["repo", "ls", "--json"])
+    repo = Enum.find(Jason.decode!(repos)["data"]["repositories"], &(&1["slug"] == "a"))
+    assert repo["stale"] == true
+    assert repo["dirty"] == 0
+
+    {repos, 0} = cli(["repo", "ls", "--refresh", "--json"])
+    repo = Enum.find(Jason.decode!(repos)["data"]["repositories"], &(&1["slug"] == "a"))
+    refute repo["stale"]
+    assert repo["dirty"] == 1
+
+    reset.()
+    {text, 0} = cli(["workspace", "ls", "--refresh"])
+    assert text =~ "refreshing 1/1"
+  end
+
+  test "show --refresh updates cached branch and head fields" do
+    {created, 0} = cli(["workspace", "new", "shown", "--own", "a", "--json"])
+    [member] = Jason.decode!(created)["data"]["members"]
+    {_, 0} = cli(["ls", "--workspace", "a@shown", "--refresh"])
+
+    {before, 0} = cli(["show", "a@shown", "--json"])
+
+    old_head =
+      before
+      |> Jason.decode!()
+      |> get_in(["data", "workspace", "members"])
+      |> hd()
+      |> Map.fetch!("head_sha")
+
+    Fixtures.configure_user(member["path"])
+    Fixtures.write(member["path"], "next.txt", "next\n")
+    Fixtures.commit!(member["path"], "next")
+
+    {cached, 0} = cli(["show", "a@shown", "--json"])
+
+    assert cached
+           |> Jason.decode!()
+           |> get_in(["data", "workspace", "members"])
+           |> hd()
+           |> Map.fetch!("head_sha") == old_head
+
+    {fresh, 0} = cli(["show", "a@shown", "--refresh", "--json"])
+
+    new_head =
+      fresh
+      |> Jason.decode!()
+      |> get_in(["data", "workspace", "members"])
+      |> hd()
+      |> Map.fetch!("head_sha")
+
+    refute new_head == old_head
+  end
+
   test "workspace show omits live counters from JSON" do
     {_, 0} = cli(["workspace", "new", "shown", "--own", "a", "--json"])
     {_, 0} = cli(["ls", "--workspace", "a@shown", "--refresh"])

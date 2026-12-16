@@ -2,7 +2,7 @@ defmodule Gitspace.CLI.Project do
   @moduledoc false
 
   alias Gitspace.{Env, Error, Inventory, Projects, Repo, Workspaces}
-  alias Gitspace.CLI.{EnvFile, Helpers, Output}
+  alias Gitspace.CLI.{EnvFile, Helpers, Output, Progress}
 
   def run(global, args) do
     case args do
@@ -49,11 +49,27 @@ defmodule Gitspace.CLI.Project do
   end
 
   defp list(global, args) do
-    with {:ok, _opts, rest} <- Helpers.parse(args, Helpers.global_strict()),
+    with {:ok, opts, rest} <- Helpers.parse(args, list_strict()),
          :ok <- Helpers.no_extra_args(rest),
          {:ok, config} <- Helpers.load_config(),
          :ok <- Helpers.start_index(config) do
       workspaces = Workspaces.list(config)
+
+      refreshed =
+        if opts[:refresh] do
+          checkouts =
+            Enum.flat_map(workspaces, fn workspace ->
+              workspace.members
+              |> Enum.map(& &1.checkout)
+              |> Enum.reject(&is_nil/1)
+            end)
+
+          Inventory.refresh_checkouts(config, checkouts,
+            progress: Progress.callback(global, "refreshing")
+          )
+        else
+          %{}
+        end
 
       projects =
         config
@@ -65,7 +81,9 @@ defmodule Gitspace.CLI.Project do
             project_workspaces
             |> Enum.flat_map(fn workspace ->
               workspace.members
-              |> Enum.map(& &1.checkout)
+              |> Enum.map(fn member ->
+                Map.get(refreshed, member.checkout_id, member.checkout)
+              end)
               |> Enum.reject(&is_nil/1)
             end)
             |> Inventory.affected_counts(max_age: config.status_max_age)
@@ -89,12 +107,18 @@ defmodule Gitspace.CLI.Project do
     end
   end
 
-  defp show(_global, args) do
-    with {:ok, _opts, rest} <- Helpers.parse(args, Helpers.global_strict()),
+  defp list_strict, do: [refresh: :boolean] ++ Helpers.global_strict()
+
+  defp show(global, args) do
+    with {:ok, opts, rest} <- Helpers.parse(args, [refresh: :boolean] ++ Helpers.global_strict()),
          {:ok, config} <- Helpers.load_config(),
          :ok <- Helpers.start_index(config),
          {:ok, project} <- project_arg(rest, config, "gitspace project show [<name>]") do
-      {:ok, project_map(config, project), &render_show/1}
+      progress =
+        if opts[:refresh], do: Progress.callback(global, "refreshing"), else: nil
+
+      {:ok, project_map(config, project, refresh: opts[:refresh], progress: progress),
+       &render_show/1}
     end
   end
 
@@ -303,8 +327,20 @@ defmodule Gitspace.CLI.Project do
     end
   end
 
-  defp project_map(config, project) do
+  defp project_map(config, project, opts \\ []) do
     workspaces = Enum.filter(Workspaces.list(config), &workspace_in_project?(&1, project))
+
+    if opts[:refresh] do
+      checkouts =
+        Enum.flat_map(workspaces, fn workspace ->
+          workspace.members
+          |> Enum.map(& &1.checkout)
+          |> Enum.reject(&is_nil/1)
+        end)
+
+      Inventory.refresh_checkouts(config, checkouts, progress: opts[:progress])
+    end
+
     repos = Repo.all(Gitspace.Index.Repository) |> Map.new(&{&1.remote_key, &1})
 
     members =
@@ -457,7 +493,8 @@ defmodule Gitspace.CLI.Project do
       gitspace project new <name> [--repo <alias>]... [--at <path>]
                                 [--description D] [--branch-template T]
                                 [--default-ref REF] [--json]
-      gitspace project show [<name>] [--json]
+      gitspace project ls [--refresh] [--json]
+      gitspace project show [<name>] [--refresh] [--json]
       gitspace project edit [<name>] [--description D] [--clear-description] [--json]
       gitspace project add <name> <repo>...
       gitspace project remove <name> <repo>...

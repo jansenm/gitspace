@@ -36,7 +36,7 @@ Further documentation:
 or redirect stdout). Those exceptions return a usage error (exit 2) when combined with
 `--json` and are listed by `gitspace help` and `gitspace help <command>`.
 
-513 checks (509 tests, 4 properties) in ~120 s.
+515 checks (511 tests, 4 properties) in ~145 s.
 
 ## Commands
 
@@ -702,7 +702,8 @@ gitspace workspace ls --snoozed
 
 Cached git statistics are hidden for a snoozed workspace while they are stale,
 so an old “3 unpushed” cannot look current. A refresh (`gitspace --refresh`,
-`status --refresh`, or `ls --refresh`) makes the numbers visible again. Snooze
+`status --refresh`, `ls --refresh`, or `--refresh` on `workspace ls`/`project ls`/`repo ls`)
+makes the numbers visible again. Snooze
 metadata lives in the workspace marker and survives a reindex.
 
 `gitspace repo fetch` remains repository-level; it is not filtered by workspace
@@ -795,9 +796,10 @@ workspace come last. This keeps every member of a workspace together in text, JS
 checkouts: `DIRTY 2` means two dirty checkouts, not two dirty files. Zero counts render as `-`;
 stale or missing status renders as `?`. `project ls` counts checkouts in that project's active
 workspaces, while `repo ls` counts every checkout of the repository. The counters use the cached
-status; run `gitspace ls --refresh` to update it. The first view refreshes up to
-`status.initial_refresh_limit` (default 20) checkouts without a status; if more are
-unknown, the inbox shows how many were refreshed and how many remain pending.
+status; add `--refresh` to any of these commands (or run `gitspace ls --refresh`) to update it
+before printing. `show` accepts `--refresh` too for its cached branch/head fields. The first
+view refreshes up to `status.initial_refresh_limit` (default 20) checkouts without a status; if
+more are unknown, the inbox shows how many were refreshed and how many remain pending.
 
 A `?` in a count means the cached status is missing or older than
 `status.max_age_seconds` (default 3600). `gitspace ls --refresh` recomputes the listed
@@ -829,8 +831,10 @@ gitspace repo fetch --all --force        # force-update rewritten refs
 `?` appear until a `status`/`ls --refresh` runs.
 
 Long local operations report progress inline in text mode: `gitspace --refresh`,
-`gitspace ls --refresh`, `gitspace status <workspace|project|repo> --refresh`, and
-`gitspace doctor fix`/`doctor reindex`. With `--json`, stdout stays a single valid JSON
+`gitspace ls --refresh`, `gitspace status <target> --refresh`,
+`gitspace workspace ls --refresh`, `gitspace project ls --refresh`, `gitspace repo ls --refresh`,
+`gitspace show <target> --refresh`, and `gitspace doctor fix`/`doctor reindex`. With `--json`,
+stdout stays a single valid JSON
 document and progress lines are suppressed; hook output, `--verbose` git argv, and
 diagnostic/warning messages may still appear on stderr.
 

@@ -4,7 +4,7 @@ defmodule Gitspace.CLI.Workspace do
   alias Gitspace.{Create, Env, Error, Hooks, Teardown, Workspaces}
   # CLI adapter for inbox/ls/status; the domain read models are Gitspace.Inventory.
   alias Gitspace.Inventory, as: CoreInventory
-  alias Gitspace.CLI.{EnvFile, Helpers, HookOutput, Inventory, Label, Output, Prompt}
+  alias Gitspace.CLI.{EnvFile, Helpers, HookOutput, Inventory, Label, Output, Progress, Prompt}
 
   def run(global, args) do
     case args do
@@ -263,7 +263,24 @@ defmodule Gitspace.CLI.Workspace do
         |> filter_label(opts[:label])
         |> filter_project(opts[:project])
         |> filter_snoozed(opts[:snoozed], opts[:all])
-        |> Enum.map(&workspace_map(&1, config))
+
+      refreshed =
+        if opts[:refresh] do
+          checkouts =
+            Enum.flat_map(workspaces, fn workspace ->
+              workspace.members
+              |> Enum.map(& &1.checkout)
+              |> Enum.reject(&is_nil/1)
+            end)
+
+          CoreInventory.refresh_checkouts(config, checkouts,
+            progress: Progress.callback(global, "refreshing")
+          )
+        else
+          %{}
+        end
+
+      workspaces = Enum.map(workspaces, &workspace_map(&1, config, refreshed))
 
       color = !Map.get(global, :no_color, false) and Output.tty?()
 
@@ -277,7 +294,8 @@ defmodule Gitspace.CLI.Workspace do
       project: :string,
       all: :boolean,
       snoozed: :boolean,
-      paths: :boolean
+      paths: :boolean,
+      refresh: :boolean
     ] ++ Helpers.global_strict()
   end
 
@@ -303,13 +321,13 @@ defmodule Gitspace.CLI.Workspace do
   defp filter_snoozed(workspaces, _snoozed, _all),
     do: Enum.reject(workspaces, &Workspaces.snoozed?/1)
 
-  defp workspace_map(workspace, config) do
+  defp workspace_map(workspace, config, refreshed) do
     owned = Enum.count(workspace.members, &(&1.ownership == "owned"))
     borrowed = Enum.count(workspace.members, &(&1.ownership == "borrowed"))
 
     counts =
       workspace.members
-      |> Enum.map(& &1.checkout)
+      |> Enum.map(fn member -> Map.get(refreshed, member.checkout_id, member.checkout) end)
       |> Enum.reject(&is_nil/1)
       |> CoreInventory.affected_counts(max_age: config.status_max_age)
 
@@ -971,7 +989,7 @@ defmodule Gitspace.CLI.Workspace do
       gitspace workspace snooze <workspace> [--for 7d|--until DATE] [--reason TEXT]
       gitspace workspace unsnooze <workspace>
       gitspace workspace ls [--project P] [--label L] [--all] [--snoozed]
-                            [--paths] [--json]
+                            [--refresh] [--paths] [--json]
       gitspace workspace label add|rm|set|ls <workspace> ...
       gitspace workspace env edit|ls|path [<workspace>] [--local]
       gitspace workspace edit <workspace> [--description D] [--clear-description]
@@ -1028,8 +1046,8 @@ defmodule Gitspace.CLI.Workspace do
       The DIRTY/AHEAD/BEHIND/UNPUSHED/UNMERGED columns count affected
       checkouts per workspace, not their total changes. Zero counts render
       as a dash; stale or missing status renders as `?`. `project ls` and
-      `repo ls` report the same counts. They use the cached status; run
-      `gitspace ls --refresh` to update it.
+      `repo ls` report the same counts. They use the cached status; add
+      `--refresh` (or run `gitspace ls --refresh`) to update it before printing.
 
     MEMBER DIRECTORIES
       Top-level by default. Use --as repo=name to choose a member directory.

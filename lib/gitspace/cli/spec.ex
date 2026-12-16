@@ -110,8 +110,8 @@ defmodule Gitspace.CLI.Spec do
       aliases: [],
       group: :inspect,
       summary: "identity and definition",
-      usage: ["gitspace show <workspace|workspace:member|checkout|repo|project>"],
-      flags: [],
+      usage: ["gitspace show <workspace|workspace:member|checkout|repo|project> [--refresh]"],
+      flags: [refresh: :boolean],
       subcommands: [],
       hidden: false
     },
@@ -497,14 +497,15 @@ defmodule Gitspace.CLI.Spec do
           aliases: [],
           summary: "list workspaces",
           usage: [
-            "gitspace workspace ls [--project P] [--label L] [--all] [--snoozed] [--paths] [--json]"
+            "gitspace workspace ls [--project P] [--label L] [--all] [--snoozed] [--refresh] [--paths] [--json]"
           ],
           flags: [
             project: :string,
             label: :string,
             all: :boolean,
             snoozed: :boolean,
-            paths: :boolean
+            paths: :boolean,
+            refresh: :boolean
           ],
           subcommands: [],
           hidden: false
@@ -641,8 +642,8 @@ defmodule Gitspace.CLI.Spec do
           name: "ls",
           aliases: [],
           summary: "list projects",
-          usage: ["gitspace project ls [--json]"],
-          flags: [],
+          usage: ["gitspace project ls [--refresh] [--json]"],
+          flags: [refresh: :boolean],
           subcommands: [],
           hidden: false
         },
@@ -770,8 +771,8 @@ defmodule Gitspace.CLI.Spec do
           name: "show",
           aliases: [],
           summary: "hidden alias for show project:<name>",
-          usage: ["gitspace project show [<name>] [--json]"],
-          flags: [],
+          usage: ["gitspace project show [<name>] [--refresh] [--json]"],
+          flags: [refresh: :boolean],
           subcommands: [],
           hidden: true
         }
@@ -820,8 +821,8 @@ defmodule Gitspace.CLI.Spec do
           name: "ls",
           aliases: [],
           summary: "list repositories",
-          usage: ["gitspace repo ls"],
-          flags: [],
+          usage: ["gitspace repo ls [--verbose] [--refresh]"],
+          flags: [refresh: :boolean],
           subcommands: [],
           hidden: false
         },

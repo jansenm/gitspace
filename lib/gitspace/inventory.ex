@@ -243,6 +243,21 @@ defmodule Gitspace.Inventory do
     |> sort_rows()
   end
 
+  @doc "Refreshes the given checkouts and returns them keyed by checkout id."
+  @spec refresh_checkouts(Config.t(), [Checkout.t()], keyword()) :: %{String.t() => Checkout.t()}
+  def refresh_checkouts(%Config{} = config, checkouts, opts \\ []) do
+    checkouts =
+      checkouts
+      |> List.wrap()
+      |> List.flatten()
+      |> Enum.reject(&is_nil/1)
+      |> Enum.uniq_by(& &1.id)
+
+    config
+    |> Checkouts.refresh_many(checkouts, on_progress: opts[:progress])
+    |> Map.new(&{&1.id, &1})
+  end
+
   @doc """
   Counts how many checkouts are affected per statistic.
 
@@ -350,9 +365,9 @@ defmodule Gitspace.Inventory do
     checkout_row(config, checkout, membership)
   end
 
-  @spec show_checkout(Config.t(), Checkout.t()) :: map()
-  def show_checkout(%Config{} = config, %Checkout{} = checkout) do
-    row = checkout_status(config, checkout)
+  @spec show_checkout(Config.t(), Checkout.t(), keyword()) :: map()
+  def show_checkout(%Config{} = config, %Checkout{} = checkout, opts \\ []) do
+    row = checkout_status(config, checkout, refresh: opts[:refresh])
 
     memberships =
       from(m in WorkspaceMember,
@@ -363,7 +378,7 @@ defmodule Gitspace.Inventory do
       |> Repo.all()
 
     Map.merge(row, %{
-      head: checkout.head_sha,
+      head: row.head_sha,
       created_by: checkout.created_by,
       inserted_at: checkout.inserted_at,
       updated_at: checkout.updated_at,
@@ -371,10 +386,19 @@ defmodule Gitspace.Inventory do
     })
   end
 
-  @spec show_workspace(Config.t(), String.t()) :: {:ok, map()} | {:error, Error.t()}
-  def show_workspace(config, name) do
+  @spec show_workspace(Config.t(), String.t(), keyword()) ::
+          {:ok, map()} | {:error, Error.t()}
+  def show_workspace(config, name, opts \\ []) do
     with {:ok, workspace} <- Workspaces.get(config, name) do
-      refreshed = refresh_unknown(config, Enum.map(workspace.members, & &1.checkout), nil)
+      checkouts = Enum.map(workspace.members, & &1.checkout)
+
+      refreshed =
+        if opts[:refresh] do
+          refresh_all(config, checkouts, opts[:progress])
+        else
+          refresh_unknown(config, checkouts, opts[:progress])
+        end
+
       row = workspace_row(config, workspace, refreshed)
 
       {:ok,
@@ -446,15 +470,7 @@ defmodule Gitspace.Inventory do
   end
 
   defp refresh_all(config, checkouts, progress) do
-    checkouts =
-      checkouts
-      |> List.wrap()
-      |> List.flatten()
-      |> Enum.uniq_by(& &1.id)
-
-    config
-    |> Checkouts.refresh_many(checkouts, on_progress: progress)
-    |> Map.new(&{&1.id, &1})
+    refresh_checkouts(config, checkouts, progress: progress)
   end
 
   defp memberships_by_checkout do

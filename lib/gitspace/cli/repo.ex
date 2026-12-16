@@ -2,7 +2,7 @@ defmodule Gitspace.CLI.Repo do
   @moduledoc false
 
   alias Gitspace.{Branches, Checkouts, Create, Error, Inventory, Projects, Repos}
-  alias Gitspace.CLI.{Fetch, Helpers, Output}
+  alias Gitspace.CLI.{Fetch, Helpers, Output, Progress}
 
   defp add_strict,
     do:
@@ -18,7 +18,7 @@ defmodule Gitspace.CLI.Repo do
   defp branches_strict,
     do: [tags: :boolean, match: :string, regex: :string] ++ Helpers.global_strict()
 
-  defp list_strict, do: Helpers.global_strict()
+  defp list_strict, do: [refresh: :boolean] ++ Helpers.global_strict()
 
   defp rm_strict, do: [force: :boolean, dry_run: :boolean] ++ Helpers.global_strict()
 
@@ -150,7 +150,20 @@ defmodule Gitspace.CLI.Repo do
          {:ok, config} <- Helpers.load_config(),
          :ok <- Helpers.start_index(config) do
       projects = Projects.list(config)
-      checkouts_by_repo = config |> Checkouts.list() |> Enum.group_by(& &1.repository_id)
+
+      checkouts =
+        Checkouts.list(config)
+        |> then(fn checkouts ->
+          if opts[:refresh] do
+            Checkouts.refresh_many(config, checkouts,
+              on_progress: Progress.callback(global, "refreshing")
+            )
+          else
+            checkouts
+          end
+        end)
+
+      checkouts_by_repo = Enum.group_by(checkouts, & &1.repository_id)
 
       repositories =
         Repos.list(config)
@@ -426,7 +439,7 @@ defmodule Gitspace.CLI.Repo do
       gitspace repo import <path> [--name N] [--no-link]
       gitspace repo branches <repo> [--match GLOB|--regex RE] [--tags]
       gitspace repo add <url-or-path> [--name N] [--remote NAME] [--project P] [--no-fetch]
-      gitspace repo ls [--verbose]
+      gitspace repo ls [--verbose] [--refresh]
       gitspace repo fetch [<repo>|--all] [--prune|--no-prune] [--tags|--no-tags] [--force]
       gitspace repo rm <repo> [--force] [--dry-run] [--yes]
       gitspace repo alias <repo> <name>
@@ -434,7 +447,8 @@ defmodule Gitspace.CLI.Repo do
 
     LISTING
       `repo ls` is compact by default: slug, projects, remote, state, default
-      branch and checkout count. `--verbose` adds the mirror hash and path.
+      branch and checkout count. `--verbose` adds the mirror hash and path;
+      `--refresh` recomputes cached checkout status before showing the counts.
 
     FETCH
       `--prune` removes remote-tracking refs for deleted branches; it is the

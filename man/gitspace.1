@@ -110,11 +110,14 @@ adds the mirror hash and path.
 prints one checkout path per line, for
 .BR fzf .
 .TP
-.B gitspace show TARGET
+.B gitspace show TARGET [\-\-refresh]
 Print the identity and definition of a workspace, checkout, project or
-repository. No live git state is included; use
+repository. No live git statistics are included; use
 .B status
 for that.
+.B \-\-refresh
+recomputes the target's cached git status and branch information before
+printing; it never fetches.
 .TP
 .B gitspace status TARGET
 Print the live state: dirty and untracked files, ahead/behind, unpushed
@@ -413,6 +416,9 @@ lists only actively snoozed workspaces.
 .B \-\-paths
 prints one workspace path per line, for
 .BR fzf .
+.B \-\-refresh
+recomputes the cached git status of the listed workspaces' checkouts without
+fetching.
 .PP
 The DIRTY, AHEAD, BEHIND, UNPUSHED and UNMERGED columns count the affected
 checkouts of each workspace, not their total changes, render zero as a
@@ -421,9 +427,11 @@ dash, and render stale or missing status as a question mark.
 reports the checkouts in that project's active workspaces, and
 .B "repo ls"
 counts every checkout of the repository.
-They use the cached status; run
-.B "gitspace ls \-\-refresh"
-to update it.
+They use the cached status; pass
+.B \-\-refresh
+to any of them (or run
+.BR "gitspace ls \-\-refresh" )
+to update it before printing.
 .TP
 .B gitspace workspace rm WORKSPACE[:MEMBER] [\-\-force] [\-\-delete-branch] [\-\-destroy|\-\-no\-destroy] [\-\-dry\-run] [\-\-yes] [\-\-json]
 Remove a workspace or one member. For a full workspace removal,
@@ -455,8 +463,10 @@ and
 .B \-\-default-ref
 set the derivation defaults.
 .TP
-.B gitspace project ls
-List projects.
+.B gitspace project ls [\-\-refresh] [\-\-json]
+List projects. With
+.BR \-\-refresh ,
+recompute cached checkout status before showing the counters.
 .TP
 .B gitspace project edit [NAME] [\-\-description D|--clear-description]
 Change the project description. Without NAME, the project containing the
@@ -489,8 +499,12 @@ history into a bare mirror.
 Register a remote-backed repository and create its mirror. A path uses one of
 the checkout's remotes as the URL; the checkout itself is not indexed.
 .TP
-.B gitspace repo ls
+.B gitspace repo ls [\-\-verbose] [\-\-refresh]
 List registered repositories and their checkouts.
+.B \-\-verbose
+adds the mirror hash and path;
+.B \-\-refresh
+recomputes cached checkout status before showing the counters.
 .TP
 .B gitspace repo branches REPO
 List the repository's local and remote branches and, with

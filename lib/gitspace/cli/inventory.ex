@@ -99,26 +99,40 @@ defmodule Gitspace.CLI.Inventory do
     end
   end
 
-  def show(_global, args) do
-    with {:ok, _opts, rest} <- Helpers.parse(args, Helpers.global_strict()),
+  def show(global, args) do
+    with {:ok, opts, rest} <- Helpers.parse(args, [refresh: :boolean] ++ Helpers.global_strict()),
          {:ok, target} <- one_arg(rest, "gitspace show <target>"),
          {:ok, config} <- Helpers.load_config(),
          :ok <- Helpers.start_index(config),
          {:ok, resolved} <- Targets.resolve(config, target) do
+      refresh = opts[:refresh]
+      progress = if refresh, do: Progress.callback(global, "refreshing"), else: nil
+
       case resolved do
         {:workspace, workspace} ->
-          case Inventory.show_workspace(config, workspace.name) do
+          case Inventory.show_workspace(config, workspace.name,
+                 refresh: refresh,
+                 progress: progress
+               ) do
             {:ok, row} -> {:ok, %{workspace: static_workspace(row)}, &render_show_workspace/1}
             {:error, error} -> {:error, error}
           end
 
         {:member, _workspace, member} ->
-          {:ok, %{checkout: static_checkout(Inventory.show_checkout(config, member.checkout))},
-           &render_show_checkout/1}
+          checkout =
+            config
+            |> Inventory.show_checkout(member.checkout, refresh: refresh)
+            |> static_checkout()
+
+          {:ok, %{checkout: checkout}, &render_show_checkout/1}
 
         {:checkout, checkout} ->
-          {:ok, %{checkout: static_checkout(Inventory.show_checkout(config, checkout))},
-           &render_show_checkout/1}
+          checkout =
+            config
+            |> Inventory.show_checkout(checkout, refresh: refresh)
+            |> static_checkout()
+
+          {:ok, %{checkout: checkout}, &render_show_checkout/1}
 
         {:project, project} ->
           members =
@@ -129,18 +143,35 @@ defmodule Gitspace.CLI.Inventory do
               end
             end)
 
+          workspaces = project_workspaces(config, project)
+
+          if refresh do
+            checkouts =
+              Enum.flat_map(workspaces, fn workspace ->
+                workspace.members
+                |> Enum.map(& &1.checkout)
+                |> Enum.reject(&is_nil/1)
+              end)
+
+            Inventory.refresh_checkouts(config, checkouts, progress: progress)
+          end
+
           {:ok,
            %{
              project: project,
              members: members,
-             workspaces: project_workspaces(config, project)
+             workspaces: workspaces
            }, &render_show_project/1}
 
         {:repo, repo} ->
+          checkouts =
+            Inventory.ls(config, repo: repo.slug, refresh: refresh, progress: progress)
+            |> Enum.map(&static_checkout/1)
+
           {:ok,
            %{
              repo: repo_map(repo),
-             checkouts: Enum.map(Inventory.ls(config, repo: repo.slug), &static_checkout/1)
+             checkouts: checkouts
            }, &render_show_repo/1}
       end
     end

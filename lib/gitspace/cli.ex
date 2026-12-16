@@ -745,7 +745,11 @@ defmodule Gitspace.CLI do
       "show" ->
         """
         USAGE
-          gitspace show <workspace|workspace:member|checkout|repo|path>
+          gitspace show <workspace|workspace:member|checkout|repo|project> [--refresh]
+
+        Prints identity and definition without live git statistics. --refresh
+        recomputes the target's cached git status and branch information first.
+        It never fetches.
         """
 
       "path" ->
@@ -760,7 +764,7 @@ defmodule Gitspace.CLI do
           gitspace repo init <name> [--branch B] [--topic T] [--path P]
           gitspace repo import <path> [--name N] [--no-link]
           gitspace repo add <url-or-path> [--name N] [--remote NAME] [--project P] [--no-fetch]
-          gitspace repo ls
+          gitspace repo ls [--verbose] [--refresh]
           gitspace repo fetch [<repo|project>|--all] [--prune|--no-prune]
                               [--tags|--no-tags] [--force]
           gitspace repo rm <repo> [--force] [--dry-run] [--yes]
@@ -769,6 +773,8 @@ defmodule Gitspace.CLI do
 
         `repo init` creates an empty local repository with its first checkout;
         `repo import` adopts an existing clone without a remote.
+        `repo ls --refresh` recomputes cached checkout status before showing
+        the counters (no fetch).
         `repo fetch <project>` fetches every mirror in the project;
         `repo fetch --all` fetches every mirror. Both print one progress line
         per repository as it completes; `--json` stays a single document.
