@@ -156,8 +156,8 @@ defmodule Gitspace.CLI.Spec do
         "gitspace exec [target] [--only M] [--exclude M] [--jobs N] [--keep-going] [--dry-run] [--json] -- <command>"
       ],
       flags: [
-        only: :string,
-        exclude: :string,
+        only: :keep,
+        exclude: :keep,
         jobs: :integer,
         keep_going: :boolean,
         dry_run: :boolean
@@ -176,8 +176,8 @@ defmodule Gitspace.CLI.Spec do
         "gitspace run <task> [target] [--jobs N] [--no-deps] [--keep-going] [--dry-run] [--json] [-- args...]"
       ],
       flags: [
-        only: :string,
-        exclude: :string,
+        only: :keep,
+        exclude: :keep,
         jobs: :integer,
         require_all: :boolean,
         no_deps: :boolean,

@@ -52,6 +52,41 @@ defmodule Gitspace.CLI.TasksTest do
     assert output =~ "a b\nc;d"
   end
 
+  test "exec accepts repeated and comma-separated --only/--exclude", %{workspace: _workspace} do
+    {json, 0} =
+      cli([
+        "exec",
+        "vemags@dev",
+        "--jobs",
+        "2",
+        "--only",
+        "a",
+        "--only",
+        "b",
+        "--json",
+        "--",
+        "pwd"
+      ])
+
+    members = json |> Jason.decode!() |> get_in(["data", "results"]) |> Enum.map(& &1["member"])
+    assert Enum.sort(members) == ["a", "b"]
+
+    {comma, 0} = cli(["exec", "vemags@dev", "--json", "--only", "a,b", "--", "pwd"])
+
+    comma_members =
+      comma |> Jason.decode!() |> get_in(["data", "results"]) |> Enum.map(& &1["member"])
+
+    assert Enum.sort(comma_members) == ["a", "b"]
+
+    {excluded, 0} =
+      cli(["exec", "vemags@dev", "--json", "--exclude", "b", "--", "pwd"])
+
+    excluded_members =
+      excluded |> Jason.decode!() |> get_in(["data", "results"]) |> Enum.map(& &1["member"])
+
+    assert excluded_members == ["a"]
+  end
+
   test "exec supports --only", %{workspace: workspace} do
     a = member_path(workspace, "a")
     b = member_path(workspace, "b")

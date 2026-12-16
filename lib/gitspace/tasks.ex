@@ -688,13 +688,22 @@ defmodule Gitspace.Tasks do
 
   defp name_set(nil), do: MapSet.new()
 
-  defp name_set(value) when is_binary(value) do
+  defp name_set(values) when is_list(values) do
+    values
+    |> Enum.flat_map(&normalize_names/1)
+    |> MapSet.new()
+  end
+
+  defp name_set(value), do: value |> normalize_names() |> MapSet.new()
+
+  defp normalize_names(value) when is_binary(value) do
     value
     |> String.split(",", trim: true)
     |> Enum.map(&String.trim/1)
     |> Enum.reject(&(&1 == ""))
-    |> MapSet.new()
   end
+
+  defp normalize_names(_value), do: []
 
   defp visit_all(keys, state) do
     Enum.reduce_while(keys, {:ok, state}, fn key, {:ok, state} ->

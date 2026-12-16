@@ -7,6 +7,7 @@ defmodule Gitspace.CLI.Run do
   def run(global, args) do
     with {before, command_args} <- split_args(args),
          {:ok, opts, rest} <- Helpers.parse(before, strict()),
+         opts = filter_opts(opts),
          {:ok, jobs} <- jobs(opts[:jobs]),
          {:ok, task, target} <- target(rest),
          {:ok, config} <- Helpers.load_config(),
@@ -119,10 +120,16 @@ defmodule Gitspace.CLI.Run do
     {:error, Error.new(:usage, "--jobs must be a positive integer")}
   end
 
+  defp filter_opts(opts) do
+    opts
+    |> Keyword.put(:only, Keyword.get_values(opts, :only))
+    |> Keyword.put(:exclude, Keyword.get_values(opts, :exclude))
+  end
+
   defp strict do
     [
-      only: :string,
-      exclude: :string,
+      only: :keep,
+      exclude: :keep,
       jobs: :integer,
       keep_going: :boolean,
       dry_run: :boolean,
