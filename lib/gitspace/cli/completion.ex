@@ -20,8 +20,6 @@ defmodule Gitspace.CLI.Completion do
 
   alias Gitspace.CLI.Spec
 
-  @config_keys ~w(paths.data projects.root branch.template git.minimum_version status.max_age_seconds log.max_commits fetch.prune)
-
   @spec run(map(), [String.t()]) :: {:ok, map(), fun()} | {:error, Gitspace.Error.t()}
   def run(_global, args) do
     case args do
@@ -277,7 +275,7 @@ defmodule Gitspace.CLI.Completion do
     do: {:data, [:targets]}
 
   defp positional_values("config", sub, []) when sub in ["get", "set"] do
-    {:static, @config_keys}
+    {:static, Gitspace.CLI.Config.keys()}
   end
 
   defp positional_values(_command, _sub, _args), do: {:static, []}

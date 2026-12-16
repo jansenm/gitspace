@@ -273,6 +273,9 @@ defmodule Gitspace.CLI.CompletionTest do
   test "completes config keys and shell names" do
     {keys, 0} = cli(["__complete", "2", "config", "get", ""])
     assert "projects.root" in lines(keys)
+    assert "direnv.enabled" in lines(keys)
+    assert "hooks.auto" in lines(keys)
+    assert "hooks.destroy" in lines(keys)
 
     {shells, 0} = cli(["__complete", "1", "completion", ""])
     assert "bash" in lines(shells)

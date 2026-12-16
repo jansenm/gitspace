@@ -6,6 +6,9 @@ defmodule Gitspace.CLI.Config do
 
   @keys ~w(paths.data projects.root branch.template git.minimum_version status.max_age_seconds log.max_commits fetch.prune direnv.enabled hooks.auto hooks.ref hooks.trusted_refs hooks.destroy)
 
+  @doc false
+  def keys, do: @keys
+
   def run(global, args) do
     case args do
       [] -> list([])
