@@ -5,7 +5,7 @@ defmodule Gitspace.Checkouts do
 
   alias Gitspace.{Config, Error, Git, Repo}
   alias Gitspace.Git.{History, Refs, Status, Worktree}
-  alias Gitspace.Index.{Checkout, Repository}
+  alias Gitspace.Index.{Checkout, Repository, WorkspaceMember}
 
   @spec import(Config.t(), Repository.t(), Path.t(), keyword()) ::
           {:ok, Checkout.t(), boolean()} | {:error, Error.t()}
@@ -210,6 +210,10 @@ defmodule Gitspace.Checkouts do
     query
     |> filter_repo(filters[:repo])
     |> filter_workspace_label(filters[:workspace], filters[:label])
+    |> filter_project(filters[:project])
+    |> filter_topic(filters[:topic])
+    |> filter_snoozed(filters[:snoozed], filters[:all], filters[:filter_snoozed])
+    |> filter_unassigned(filters[:unassigned])
     |> filter_state(filters[:state])
     |> filter_kind(filters[:kind])
     |> filter_source(filters[:source])
@@ -422,6 +426,83 @@ defmodule Gitspace.Checkouts do
       distinct: true
     )
   end
+
+  defp filter_project(query, nil), do: query
+
+  defp filter_project(query, project) do
+    ids =
+      from(m in WorkspaceMember,
+        join: w in assoc(m, :workspace),
+        where: w.state == "active",
+        where:
+          fragment(
+            "CASE WHEN instr(?, '@') > 0 THEN substr(?, 1, instr(?, '@') - 1) END = ?",
+            w.name,
+            w.name,
+            w.name,
+            ^project
+          ),
+        select: m.checkout_id
+      )
+
+    from(c in query, where: c.id in subquery(ids))
+  end
+
+  defp filter_topic(query, nil), do: query
+
+  defp filter_topic(query, topic) do
+    ids =
+      from(m in WorkspaceMember,
+        join: w in assoc(m, :workspace),
+        where: w.state == "active",
+        where:
+          fragment(
+            "CASE WHEN instr(?, '@') > 0 THEN substr(?, instr(?, '@') + 1) ELSE ? END = ?",
+            w.name,
+            w.name,
+            w.name,
+            w.name,
+            ^topic
+          ),
+        select: m.checkout_id
+      )
+
+    from(c in query, where: c.id in subquery(ids))
+  end
+
+  defp filter_snoozed(query, _snoozed, _all, flag) when flag != true, do: query
+  defp filter_snoozed(query, _snoozed, true, true), do: query
+
+  defp filter_snoozed(query, true, _all, true) do
+    from(c in query, where: c.id in subquery(snoozed_checkout_ids()))
+  end
+
+  defp filter_snoozed(query, _snoozed, _all, true) do
+    from(c in query, where: c.id not in subquery(snoozed_checkout_ids()))
+  end
+
+  defp snoozed_checkout_ids do
+    now = DateTime.utc_now()
+
+    from(m in WorkspaceMember,
+      join: w in assoc(m, :workspace),
+      where: w.state == "active" and w.snoozed_until > ^now,
+      select: m.checkout_id
+    )
+  end
+
+  defp filter_unassigned(query, true) do
+    member_ids =
+      from(m in WorkspaceMember,
+        join: w in assoc(m, :workspace),
+        where: w.state == "active",
+        select: m.checkout_id
+      )
+
+    from(c in query, where: c.id not in subquery(member_ids))
+  end
+
+  defp filter_unassigned(query, _unassigned), do: query
 
   defp filter_state(query, nil), do: query
   defp filter_state(query, state), do: from(c in query, where: c.state == ^state)

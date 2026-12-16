@@ -71,11 +71,19 @@ defmodule Gitspace.CLI.Project do
           %{}
         end
 
+      workspaces_by_project =
+        Enum.group_by(workspaces, fn workspace ->
+          case Workspaces.parts(workspace) do
+            {nil, topic} -> topic
+            {project, _topic} -> project
+          end
+        end)
+
       projects =
         config
         |> Projects.list()
         |> Enum.map(fn project ->
-          project_workspaces = Enum.filter(workspaces, &workspace_in_project?(&1, project))
+          project_workspaces = Map.get(workspaces_by_project, project.name, [])
 
           counts =
             project_workspaces

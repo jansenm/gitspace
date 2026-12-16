@@ -11,25 +11,6 @@ Die wichtigste Performance-Maßnahme ist bereits eingebaut: Der Status-Cache (TT
 
 ## Befunde
 
-### F-07-03 – Voll-Loads und In-Memory-Filter im Read-Model
-
-**Schwere:** Mittel  
-**Orte:** `lib/gitspace/inventory.ex:13-85,197-218,448-455`, `lib/gitspace/cli/project.ex:56-88`, `lib/gitspace/workspaces.ex:87-133`, `lib/gitspace/checkouts.ex:175-194`
-
-- `Inventory.ls/2` lädt alle Checkouts inkl. `repository`-Preload, danach alle aktiven Memberships inkl. `workspace`-Preload (`memberships_by_checkout/0`), und filtert `project`/`topic`/Snooze erst in Elixir.
-- `Inventory.inbox/1` lädt `Workspaces.list/1` (alle Workspaces inkl. Members/Checkouts/Repositories/Labels), zusätzlich `Checkouts.list(source: "external")` und `Checkouts.list(source: "managed")`, und baut daraus die Mengen.
-- `CLI.Project.list/2` lädt alle Workspaces und filtert pro Projekt (`Enum.filter` in einer Schleife über Projekte) → O(Projekte × Workspaces × Members).
-- `Workspaces.get/2` lädt bei einem Topic-Kurznamen **alle** aktiven Workspaces mit vollen Preloads und filtert per `String.ends_with?`.
-- `Projects.get/2`/`list/1` laden und parsen `projects.toml` bei jedem Aufruf erneut; in Schleifen (z. B. `Resolve_members`, `Bundles`) kann das mehrfach pro Befehl passieren.
-
-**Auswirkung:** Mit tausenden Checkouts/Workspaces steigen Speicher- und CPU-Bedarf der reinen Listenbefehle, obwohl SQLite Filter/Counts effizient liefern könnte.
-
-**Empfehlung:**
-- Filter (`project`, `topic`, `workspace`, `label`, `source`, `state`) in SQL-Joins/`where` verlagern, statt nach `Repo.all` zu filtern; Projekt-/Topic-Spalten wo sinnvoll denormalisieren oder über Workspace-Joins filtern.
-- Counts per `Repo.aggregate`/`select count` statt Voll-Load; `project ls` mit einem Query/Group-by statt N Schleifen.
-- `Projects`-Datei innerhalb eines CLI-Laufs einmal laden und durchreichen (oder kurzer Prozess-Cache mit Invalidierung) — unter Beachtung der Nebenläufigkeits-/Stale-Fragen.
-- `Workspaces.get/2` Topic-Fallback als SQL-Suffix-Suche oder über `project@topic`-Parsing lösen, ohne alle Workspaces zu preloaden.
-
 ### F-07-04 – Reindex und `doctor` verursachen viele Einzeloperationen
 
 **Schwere:** Mittel  

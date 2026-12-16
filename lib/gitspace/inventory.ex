@@ -10,20 +10,14 @@ defmodule Gitspace.Inventory do
   @spec inbox(Config.t(), keyword()) :: map()
   def inbox(%Config{} = config, opts \\ []) do
     workspaces = Workspaces.list(config)
-    member_ids = member_ids(workspaces)
 
     all_workspace_checkouts =
       workspaces
       |> Enum.flat_map(& &1.members)
       |> Enum.map(& &1.checkout)
 
-    external =
-      Checkouts.list(config, source: "external")
-      |> Enum.reject(&MapSet.member?(member_ids, &1.id))
-
-    orphans =
-      Checkouts.list(config, source: "managed")
-      |> Enum.reject(&MapSet.member?(member_ids, &1.id))
+    external = Checkouts.list(config, source: "external", unassigned: true)
+    orphans = Checkouts.list(config, source: "managed", unassigned: true)
 
     all = all_workspace_checkouts ++ external ++ orphans
 
@@ -221,10 +215,10 @@ defmodule Gitspace.Inventory do
 
   @spec ls(Config.t(), keyword()) :: [map()]
   def ls(%Config{} = config, filters \\ []) do
-    memberships = memberships_by_checkout()
+    query_filters = Keyword.put(filters, :filter_snoozed, true)
 
     checkouts =
-      Checkouts.list(config, filters)
+      Checkouts.list(config, query_filters)
       |> then(fn checkouts ->
         if filters[:refresh] do
           Checkouts.refresh_many(config, checkouts, on_progress: filters[:progress])
@@ -233,13 +227,12 @@ defmodule Gitspace.Inventory do
         end
       end)
 
+    memberships = memberships_by_checkout(Enum.map(checkouts, & &1.id))
+
     checkouts
     |> Enum.map(fn checkout ->
       checkout_row(config, checkout, Map.get(memberships, checkout.id))
     end)
-    |> Enum.filter(&match_project(&1, filters[:project]))
-    |> Enum.filter(&match_topic(&1, filters[:topic]))
-    |> filter_snoozed(filters[:snoozed], filters[:all])
     |> sort_rows()
   end
 
@@ -315,16 +308,6 @@ defmodule Gitspace.Inventory do
       }
     end)
   end
-
-  defp filter_snoozed(rows, _snoozed, true), do: rows
-  defp filter_snoozed(rows, true, _all), do: Enum.filter(rows, & &1.snoozed)
-  defp filter_snoozed(rows, _snoozed, _all), do: Enum.reject(rows, & &1.snoozed)
-
-  defp match_project(_row, nil), do: true
-  defp match_project(row, project), do: row.project == project
-
-  defp match_topic(_row, nil), do: true
-  defp match_topic(row, topic), do: row.topic == topic
 
   defp membership_parts(nil), do: {nil, nil}
 
@@ -473,22 +456,29 @@ defmodule Gitspace.Inventory do
     refresh_checkouts(config, checkouts, progress: progress)
   end
 
-  defp memberships_by_checkout do
-    from(m in WorkspaceMember,
-      join: w in assoc(m, :workspace),
-      where: w.state == "active",
-      preload: [:workspace]
-    )
-    |> Repo.all()
-    |> Enum.group_by(& &1.checkout_id)
-    |> Map.new(fn {checkout_id, [member | _]} -> {checkout_id, member} end)
-  end
+  defp memberships_by_checkout(checkout_ids \\ nil) do
+    if checkout_ids == [] do
+      %{}
+    else
+      query =
+        from(m in WorkspaceMember,
+          join: w in assoc(m, :workspace),
+          where: w.state == "active",
+          preload: [:workspace]
+        )
 
-  defp member_ids(workspaces) do
-    workspaces
-    |> Enum.flat_map(& &1.members)
-    |> Enum.map(& &1.checkout_id)
-    |> MapSet.new()
+      query =
+        if is_list(checkout_ids) do
+          from(m in query, where: m.checkout_id in ^checkout_ids)
+        else
+          query
+        end
+
+      query
+      |> Repo.all()
+      |> Enum.group_by(& &1.checkout_id)
+      |> Map.new(fn {checkout_id, [member | _]} -> {checkout_id, member} end)
+    end
   end
 
   # Workspace rows carry the flag directly; checkout rows nest it under `risk`.

@@ -167,6 +167,24 @@ defmodule Gitspace.CLITest do
     assert checkout["path"] == path
   end
 
+  test "ls filters project and topic through the indexed workspace membership" do
+    {by_project, 0} = cli(["ls", "--project", "demo", "--json"])
+
+    assert [%{"workspace" => "demo@JENKINS-123"}] =
+             Jason.decode!(by_project)["data"]["checkouts"]
+
+    {by_topic, 0} = cli(["ls", "--topic", "JENKINS-123", "--json"])
+
+    assert [%{"workspace" => "demo@JENKINS-123"}] =
+             Jason.decode!(by_topic)["data"]["checkouts"]
+
+    {missing, 0} = cli(["ls", "--project", "nope", "--json"])
+    assert Jason.decode!(missing)["data"]["checkouts"] == []
+
+    {topic_miss, 0} = cli(["ls", "--topic", "nope", "--json"])
+    assert Jason.decode!(topic_miss)["data"]["checkouts"] == []
+  end
+
   test "ls --refresh recomputes cached status without fetching", %{path: path} do
     Gitspace.Repo.update_all(Gitspace.Index.Checkout, set: [last_status_at: nil])
     File.write!(Path.join(path, "dirty.txt"), "x\n")
