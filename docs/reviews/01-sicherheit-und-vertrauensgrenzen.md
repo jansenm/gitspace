@@ -52,17 +52,6 @@ Hooks mischen `System.get_env()` mit der aufgelösten Workspace-Umgebung; Tasks 
 - Prozessumgebung für Repository-Dateien nur per Whitelist oder Opt-in interpolieren; alternativ bei Interpolation aus Prozessvariablen eine Warnung/Quelle `process:<NAME>` ausweisen.
 - Im Review-Dokument/README klar als Vertrauensgrenze dokumentieren; Tests für `env --values` mit `${PROCESS_VAR}`.
 
-### F-01-07 – `.env`-Dateien können sicherheitsrelevante Variablen überschreiben
-
-**Schwere:** Niedrig/Mittel  
-**Orte:** `lib/gitspace/env.ex:12-20,155-180,523-543`, `lib/gitspace/direnv.ex:32-67`
-
-Reserviert sind nur `GITSPACE_*`-Variablen. Repo-/Workspace-`.env`-Dateien dürfen u. a. `PATH`, `SHELL`, `LD_PRELOAD`, `GIT_*`, `PROMPT_COMMAND` oder `BASH_ENV` setzen. Über `gitspace shell`, Hooks, Tasks und `.envrc` wirken diese Werte auf gestartete Prozesse. Für `PATH` ist das Feature vermutlich gewollt (Burrito-PATH-Handling), für dynamische Linker-/Shell-Startvariablen ist es eine Ausführungsfläche.
-
-**Empfehlung:**
-- Sicherheitskritische Schlüssel (`LD_PRELOAD`, `LD_LIBRARY_PATH`, `BASH_ENV`, `ENV`, `SHELLOPTS`, `PROMPT_COMMAND`, ggf. `PATH`) explizit dokumentieren oder für Repo-Dateien einschränken; Secrets bleiben in `.env.local`/`.env.secrets`.
-- Test, der das gewünschte Verhalten für `PATH` und die Ablehnung reservierter Schlüssel festhält.
-
 ## Positiv aufgefallen
 
 - `Trust.save/2` schreibt atomar über `.tmp` und setzt `0600` (`lib/gitspace/trust.ex:57-80`).

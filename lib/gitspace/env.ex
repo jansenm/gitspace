@@ -15,6 +15,10 @@ defmodule Gitspace.Env do
 
   Secrets therefore override same-named non-secrets, files override the
   process environment, and `GITSPACE_*` are reserved and always win.
+  Security-sensitive loader and shell-startup variables (`LD_PRELOAD`,
+  `LD_LIBRARY_PATH`, `LD_AUDIT`, `BASH_ENV`, `ENV`, `SHELLOPTS`, `BASHOPTS`,
+  `PROMPT_COMMAND`, `PS4`) are rejected in dotenv files; `PATH` remains
+  intentionally overridable.
   """
 
   import Ecto.Query
@@ -24,6 +28,7 @@ defmodule Gitspace.Env do
 
   @key_regex ~r/^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=/m
   @reserved "GITSPACE_"
+  @blocked_keys ~w(LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT BASH_ENV ENV SHELLOPTS BASHOPTS PROMPT_COMMAND PS4)
   @context_sources [
     "project .env",
     "repo .env",
@@ -163,12 +168,7 @@ defmodule Gitspace.Env do
       {:ok, body} ->
         keys = keys_defined(body)
 
-        if Enum.any?(keys, &String.starts_with?(&1, @reserved)) do
-          {:error,
-           Error.new(:invalid_config, "reserved GITSPACE_ variable in #{path}",
-             hint: "remove GITSPACE_* assignments from #{path}"
-           )}
-        else
+        with :ok <- validate_keys(keys, path) do
           display(path, body, keys, context)
         end
 
@@ -520,17 +520,40 @@ defmodule Gitspace.Env do
     end
   end
 
+  defp validate_keys(keys, path, source \\ nil)
+
+  defp validate_keys(keys, path, source) do
+    cond do
+      Enum.any?(keys, &String.starts_with?(&1, @reserved)) ->
+        label = if source, do: " in #{source}", else: ""
+
+        {:error,
+         Error.new(:invalid_config, "reserved GITSPACE_ variable#{label}",
+           hint: "remove GITSPACE_* assignments from #{path}"
+         )}
+
+      blocked = Enum.find(keys, &(&1 in @blocked_keys)) ->
+        {:error,
+         Error.new(:invalid_config, "blocked security-sensitive variable #{blocked} in #{path}",
+           hint:
+             "remove #{blocked} from #{path}; gitspace refuses dotenv values for loader and shell startup variables"
+         )}
+
+      true ->
+        :ok
+    end
+  end
+
+  @doc false
+  @spec blocked_key?(String.t()) :: boolean()
+  def blocked_key?(key), do: key in @blocked_keys
+
   defp load_layer(source, path, base, values) do
     case File.read(path) do
       {:ok, body} ->
         keys = keys_defined(body)
 
-        if Enum.any?(keys, &String.starts_with?(&1, @reserved)) do
-          {:error,
-           Error.new(:invalid_config, "reserved GITSPACE_ variable in #{source}",
-             hint: "remove GITSPACE_* assignments from #{path}"
-           )}
-        else
+        with :ok <- validate_keys(keys, path, source) do
           interp_base = Map.merge(values, base)
 
           case parse(body, interp_base) do

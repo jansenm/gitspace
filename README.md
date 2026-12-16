@@ -331,7 +331,10 @@ Project and repo environment is plain dotenv. It is loaded explicitly by `env`,
 Layer order, lowest to highest: process environment, project `.env`, repo `.env`,
 workspace `.env`, project `.env.secrets`, repo `.env.local`, workspace `.env.local`,
 `GITSPACE_*`. Secrets override same-named non-secrets, files override the process
-environment, and `GITSPACE_*` always win. Burrito's internal runtime directories are
+environment, and `GITSPACE_*` always win. Dotenv files may override `PATH`, but
+security-sensitive loader and shell startup variables (`LD_PRELOAD`, `LD_LIBRARY_PATH`,
+`LD_AUDIT`, `BASH_ENV`, `ENV`, `SHELLOPTS`, `BASHOPTS`, `PROMPT_COMMAND`, `PS4`) are
+rejected. Burrito's internal runtime directories are
 removed from the exported `PATH`, so a packaged `gitspace` does not leak its extracted
 ERTS into the shell.
 

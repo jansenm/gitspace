@@ -238,6 +238,33 @@ defmodule Gitspace.EnvTest do
     assert error.hint =~ "command substitution"
   end
 
+  test "security-sensitive loader and shell variables are rejected in dotenv files", %{
+    config: config,
+    project_path: project_path,
+    workspace_path: workspace_path
+  } do
+    for key <- ~w(LD_PRELOAD LD_LIBRARY_PATH BASH_ENV ENV SHELLOPTS PROMPT_COMMAND) do
+      File.write!(Path.join(project_path, ".env"), "#{key}=/tmp/evil\n")
+
+      assert {:error, error} = Env.resolve(config, "demo@dev:a")
+      assert error.code == :invalid_config
+      assert error.message =~ key
+      assert error.hint =~ "blocked" or error.hint =~ "remove"
+
+      assert {:error, error} = Env.file_entries(Path.join(project_path, ".env"))
+      assert error.code == :invalid_config
+      assert error.message =~ key
+    end
+
+    File.write!(Path.join(workspace_path, ".env"), "PROMPT_COMMAND=evil\n")
+    assert {:error, error} = Env.resolve(config, "demo@dev:a")
+    assert error.code == :invalid_config
+
+    File.rm!(Path.join(workspace_path, ".env"))
+    File.write!(Path.join(project_path, ".env"), "PATH=/custom/bin\n")
+    assert {:ok, _data} = Env.resolve(config, "demo@dev:a")
+  end
+
   test "shell -c runs in the target with env and GITSPACE context", %{config: config} do
     out = Path.join(config.data_dir, "shell-out")
 

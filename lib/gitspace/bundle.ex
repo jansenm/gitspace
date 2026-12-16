@@ -413,7 +413,8 @@ defmodule Gitspace.Bundle do
 
   defp valid_env_key?(key) do
     is_binary(key) and Regex.match?(~r/^[A-Za-z_][A-Za-z0-9_]*$/, key) and
-      not String.starts_with?(key, "GITSPACE_")
+      not String.starts_with?(key, "GITSPACE_") and
+      not Gitspace.Env.blocked_key?(key)
   end
 
   defp resolve_members(name, members, repos) do
