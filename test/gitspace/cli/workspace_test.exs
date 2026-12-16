@@ -340,6 +340,38 @@ defmodule Gitspace.CLI.WorkspaceTest do
     assert Jason.decode!(output)["error"]["code"] == "usage"
   end
 
+  test "co --as accepts repo=name for multi-member projects and rejects bare names" do
+    {_, 0} = cli(["project", "new", "multi", "--repo", "a", "--repo", "b", "--json"])
+
+    {multi, 0} =
+      cli([
+        "co",
+        "multi@main",
+        "--topic",
+        "named",
+        "--only",
+        "a,b",
+        "--as",
+        "a=x",
+        "--as",
+        "b=y",
+        "--json"
+      ])
+
+    multi_data = Jason.decode!(multi)["data"]
+    assert Enum.sort(Enum.map(multi_data["members"], & &1["name"])) == ["x", "y"]
+
+    {bare_multi, 2} =
+      cli(["co", "multi@main", "--topic", "bare", "--only", "a,b", "--as", "one", "--json"])
+
+    assert Jason.decode!(bare_multi)["error"]["code"] == "usage"
+
+    {bad_selector, 2} =
+      cli(["co", "a@main", "--topic", "bad", "--as", "nope=x", "--json"])
+
+    assert Jason.decode!(bad_selector)["error"]["code"] == "usage"
+  end
+
   test "co --topic names the workspace and derives the owned branch" do
     {output, 0} =
       cli(["co", "a@main", "--topic", "JENKINS-42", "--json"])

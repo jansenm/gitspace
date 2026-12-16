@@ -63,6 +63,7 @@ defmodule Gitspace.Create do
          {:ok, project} <- resolve_project_target(config, target),
          {:ok, members} <- Projects.resolve_members(config, project),
          {:ok, selected} <- select_members(members, opts),
+         {:ok, member_names} <- co_member_names(selected, opts),
          {:ok, topic} <- co_topic(ref, opts, project, selected),
          :ok <- validate_co_options(opts, topic),
          {:ok, branch_mode} <- co_branch_mode(opts, ref) do
@@ -70,7 +71,7 @@ defmodule Gitspace.Create do
         Enum.map(selected, fn repo ->
           %{
             repo: repo,
-            member_name: single_member_name(selected, opts),
+            member_name: Map.get(member_names, repo.slug),
             ownership: "owned",
             ref: ref,
             branch_mode: branch_mode
@@ -213,8 +214,51 @@ defmodule Gitspace.Create do
     |> Enum.uniq()
   end
 
-  defp single_member_name([_repo], opts), do: opts[:as]
-  defp single_member_name(_members, _opts), do: nil
+  defp co_member_names(selected, opts) do
+    values = opts[:as] |> List.wrap() |> Enum.reject(&is_nil/1)
+
+    Enum.reduce_while(values, {:ok, %{}}, fn value, {:ok, acc} ->
+      case String.split(value, "=", parts: 2) do
+        [selector, name] when selector != "" and name != "" ->
+          cond do
+            Map.has_key?(acc, selector) ->
+              {:halt, {:error, Error.new(:usage, "duplicate --as for #{selector}")}}
+
+            Enum.any?(selected, &(&1.slug == selector)) ->
+              {:cont, {:ok, Map.put(acc, selector, name)}}
+
+            true ->
+              {:halt,
+               {:error,
+                Error.new(:usage, "no such member for --as: #{selector}",
+                  hint: "use repo=name with a selected repository alias"
+                )}}
+          end
+
+        [name] when name != "" ->
+          case selected do
+            [repo] ->
+              if Map.has_key?(acc, repo.slug) do
+                {:halt, {:error, Error.new(:usage, "duplicate --as for #{repo.slug}")}}
+              else
+                {:cont, {:ok, Map.put(acc, repo.slug, name)}}
+              end
+
+            _ ->
+              {:halt,
+               {:error,
+                Error.new(:usage, "--as needs repo=name when checking out several members",
+                  hint: "for example --as #{hd(selected).slug}=#{name}"
+                )}}
+          end
+
+        _ ->
+          {:halt,
+           {:error,
+            Error.new(:usage, "invalid --as #{inspect(value)}", hint: "use repo=name or name")}}
+      end
+    end)
+  end
 
   defp co_topic(ref, opts, project, selected) do
     cond do
@@ -652,8 +696,7 @@ defmodule Gitspace.Create do
           {:error, reason} ->
             {:error,
              Error.new(:conflict, "invalid workspace marker at #{marker_path}",
-               hint:
-                 "run `gitspace doctor reindex` or remove the directory after inspecting it",
+               hint: "run `gitspace doctor reindex` or remove the directory after inspecting it",
                details: %{reason: inspect(reason)}
              )}
         end

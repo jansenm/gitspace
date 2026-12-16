@@ -239,7 +239,7 @@ defmodule Gitspace.CLI.Spec do
       usage: [
         "gitspace checkout <project>[@<ref>] [--topic T] [--only M,...] [--exclude M,...]",
         "                              [--as-is] [--branch B] [--base REF] [--detach]",
-        "                              [--as DIR] [--label L]... [--fetch] [--setup|--no-setup]",
+        "                              [--as [REPO=]DIR]... [--label L]... [--fetch] [--setup|--no-setup]",
         "                              [--json]"
       ],
       flags: [
