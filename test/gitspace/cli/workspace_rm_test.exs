@@ -1,7 +1,11 @@
 defmodule Gitspace.CLI.WorkspaceRmTest do
   use Gitspace.IndexCase, async: false
 
-  alias Gitspace.{Config, Fixtures, Git, Projects, Repos, Workspaces}
+  import Ecto.Query
+
+  alias Gitspace.{Config, Fixtures, Git, Projects, Repos, Teardown, TeardownJournal, Workspaces}
+  alias Gitspace.Git.Worktree
+  alias Gitspace.Index.{Checkout, WorkspaceMember}
 
   setup %{config: config} do
     :ok = Config.save(config)
@@ -187,6 +191,109 @@ defmodule Gitspace.CLI.WorkspaceRmTest do
 
     assert Git.run!(["rev-parse", "--verify", "refs/heads/main"], cd: repo.bare_path)
            |> String.trim() != ""
+  end
+
+  test "refuses to start teardown when the journal cannot be written", %{config: config} do
+    {:ok, workspace} = Workspaces.get(config, "vemags@dev")
+    journal_path = TeardownJournal.path(config, workspace.id)
+    File.mkdir_p!(journal_path)
+
+    try do
+      {output, 1} = cli(["workspace", "rm", "vemags@dev", "--yes", "--json"])
+      assert Jason.decode!(output)["error"]["message"] =~ "teardown journal"
+
+      assert {:ok, _} = Workspaces.get(config, "vemags@dev")
+      assert File.dir?(Path.join([config.projects_root, "vemags", "dev", "a"]))
+    after
+      File.rm_rf!(journal_path)
+    end
+  end
+
+  test "resumes teardown after the worktree was removed", %{config: config} do
+    {:ok, workspace} = Workspaces.get(config, "vemags@dev")
+    {:ok, plan} = Teardown.plan(config, workspace, delete_branch: true)
+    assert :ok = TeardownJournal.save(config, workspace, plan.targets)
+
+    member = Enum.find(workspace.members, &(&1.name == "a"))
+    {:ok, repo} = Repos.get(config, "a")
+    {:ok, _} = Worktree.remove(repo.bare_path, member.checkout.path, force: true)
+
+    {output, 0} = cli(["workspace", "rm", "vemags@dev", "--delete-branch", "--yes", "--json"])
+    data = Jason.decode!(output)["data"]
+
+    assert data["tombstoned"]
+
+    for name <- ["a", "b"] do
+      {:ok, repo} = Repos.get(config, name)
+
+      assert {:error, _} =
+               Git.run(["rev-parse", "--verify", "refs/heads/feature/dev"], cd: repo.bare_path)
+    end
+
+    assert TeardownJournal.load(config, workspace.id) == nil
+  end
+
+  test "resumes teardown after membership was removed but branch deletion was pending", %{
+    config: config
+  } do
+    {:ok, workspace} = Workspaces.get(config, "vemags@dev")
+    {:ok, plan} = Teardown.plan(config, workspace, delete_branch: true)
+    assert :ok = TeardownJournal.save(config, workspace, plan.targets)
+
+    member = Enum.find(workspace.members, &(&1.name == "a"))
+    {:ok, repo} = Repos.get(config, "a")
+    {:ok, _} = Worktree.remove(repo.bare_path, member.checkout.path, force: true)
+    Repo.delete_all(from(m in WorkspaceMember, where: m.id == ^member.id))
+
+    assert Repo.get_by(Checkout, path: member.checkout.path)
+
+    {output, 0} = cli(["workspace", "rm", "vemags@dev", "--delete-branch", "--yes", "--json"])
+    data = Jason.decode!(output)["data"]
+
+    assert data["tombstoned"]
+    refute Repo.get_by(Checkout, path: member.checkout.path)
+
+    for name <- ["a", "b"] do
+      {:ok, repo} = Repos.get(config, name)
+
+      assert {:error, _} =
+               Git.run(["rev-parse", "--verify", "refs/heads/feature/dev"], cd: repo.bare_path)
+    end
+
+    assert TeardownJournal.load(config, workspace.id) == nil
+  end
+
+  test "branch deletion failure keeps the branch and reports a partial tombstone", %{
+    config: config
+  } do
+    {:ok, workspace} = Workspaces.get(config, "vemags@dev")
+    {:ok, repo_a} = Repos.get(config, "a")
+    lock = Path.join(repo_a.bare_path, "refs/heads/feature/dev.lock")
+    File.mkdir_p!(Path.dirname(lock))
+    File.write!(lock, "")
+
+    try do
+      {output, 7} = cli(["workspace", "rm", "vemags@dev", "--delete-branch", "--yes", "--json"])
+      data = Jason.decode!(output)["data"]
+
+      assert data["tombstoned"]
+
+      assert Enum.any?(data["failures"], fn failure ->
+               failure["repo"] == "a" and failure["reason"] =~ "branch kept" and
+                 failure["hint"] =~ "workspace removal continues"
+             end)
+
+      assert Git.run!(["rev-parse", "--verify", "refs/heads/feature/dev"], cd: repo_a.bare_path)
+
+      {:ok, repo_b} = Repos.get(config, "b")
+
+      assert {:error, _} =
+               Git.run(["rev-parse", "--verify", "refs/heads/feature/dev"], cd: repo_b.bare_path)
+
+      assert TeardownJournal.load(config, workspace.id) == nil
+    after
+      File.rm(lock)
+    end
   end
 
   test "dry-run reports the plan without changing anything", %{config: config} do

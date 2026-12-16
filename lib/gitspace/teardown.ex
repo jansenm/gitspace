@@ -18,9 +18,21 @@ defmodule Gitspace.Teardown do
 
   import Ecto.Query
 
-  alias Gitspace.{AtomicFile, Config, Error, Marker, Projects, Prune, Repo, Safety, Workspaces}
+  alias Gitspace.{
+    AtomicFile,
+    Config,
+    Error,
+    Marker,
+    Projects,
+    Prune,
+    Repo,
+    Safety,
+    TeardownJournal,
+    Workspaces
+  }
+
   alias Gitspace.Git.Worktree
-  alias Gitspace.Index.{Checkout, Workspace, WorkspaceMember}
+  alias Gitspace.Index.{Checkout, Repository, Workspace, WorkspaceMember}
 
   @type target :: map()
   @type plan :: %{
@@ -71,13 +83,91 @@ defmodule Gitspace.Teardown do
 
       {:ok, result(plan, planned, [], true, false, false, plan.delete_branches)}
     else
-      with :ok <- refuse_risky(plan, force),
-           {:ok, archives} <- archive_risky(config, plan, force) do
-        {removed, failures, deleted} = remove_targets(config, plan, force, archives)
-        finalize(config, plan, removed, failures, deleted)
+      with :ok <- refuse_risky(plan, force) do
+        plan = %{plan | targets: merge_journal_targets(config, plan.workspace, plan.targets)}
+
+        case TeardownJournal.save(config, plan.workspace, plan.targets) do
+          :ok ->
+            case archive_risky(config, plan, force) do
+              {:ok, archives} ->
+                {removed, failures, deleted} = remove_targets(config, plan, force, archives)
+
+                case finalize(config, plan, removed, failures, deleted) do
+                  {:error, _error} = error ->
+                    error
+
+                  result ->
+                    TeardownJournal.clear(config, plan.workspace.id)
+                    result
+                end
+
+              {:error, error} ->
+                {:error, error}
+            end
+
+          {:error, error} ->
+            {:error, error}
+        end
       end
     end
   end
+
+  defp merge_journal_targets(config, workspace, targets) do
+    case TeardownJournal.load(config, workspace.id) do
+      nil ->
+        targets
+
+      %{"targets" => raw_targets} ->
+        existing = MapSet.new(targets, & &1.member.id)
+
+        resumed =
+          raw_targets
+          |> Enum.map(&TeardownJournal.decode_target/1)
+          |> Enum.reject(&is_nil/1)
+          |> Enum.reject(&MapSet.member?(existing, &1.member_id))
+          |> Enum.map(&resume_target/1)
+
+        targets ++ resumed
+    end
+  end
+
+  defp resume_target(decoded) do
+    repo =
+      case decoded.repo_id && Repo.get(Repository, decoded.repo_id) do
+        %Repository{} = repo ->
+          repo
+
+        _ ->
+          %{
+            id: decoded.repo_id,
+            slug: decoded.repo,
+            bare_path: decoded.bare_path,
+            default_branch: nil
+          }
+      end
+
+    %{
+      member: %{id: decoded.member_id},
+      name: decoded.name,
+      repo: repo,
+      checkout: %{id: decoded.checkout_id, path: decoded.path, branch: decoded.branch},
+      ownership: decoded.ownership,
+      path: decoded.path,
+      branch: decoded.branch,
+      head: nil,
+      present?: File.exists?(decoded.path),
+      risk: nil,
+      risk_error: nil,
+      action: if(decoded.ownership == "borrowed", do: :unlink, else: :remove),
+      archive: nil,
+      branch_action: decode_branch_action(decoded.branch_action),
+      branch_reason: nil
+    }
+  end
+
+  defp decode_branch_action("delete"), do: :delete
+  defp decode_branch_action("force_delete"), do: :force_delete
+  defp decode_branch_action(_), do: :keep
 
   @spec remove(Config.t(), Workspace.t(), keyword()) ::
           {:ok, map()} | {:partial, map(), [map()]} | {:error, Error.t()}
@@ -592,9 +682,13 @@ defmodule Gitspace.Teardown do
 
                 {:error, result} ->
                   {:error,
-                   Error.new(:error, "cannot delete branch #{target.repo.slug}:#{branch}",
-                     hint: String.trim(result.stderr),
-                     details: %{path: bare, branch: branch}
+                   Error.new(
+                     :error,
+                     "cannot delete branch #{target.repo.slug}:#{branch}; branch kept",
+                     hint:
+                       String.trim(result.stderr) <>
+                         "; workspace removal continues and the branch remains available",
+                     details: %{path: bare, branch: branch, branch_kept: true}
                    )}
               end
             end
@@ -1052,9 +1146,15 @@ defmodule Gitspace.Teardown do
   defp add_reason(reasons, false, _reason), do: reasons
 
   defp failure(target, error) do
+    repo =
+      case target[:repo] do
+        %{slug: slug} -> slug
+        other -> other
+      end
+
     %{
-      member: target[:name] || target[:repo],
-      repo: target[:repo],
+      member: target[:name] || repo,
+      repo: repo,
       code: error.code,
       reason: error.message,
       hint: error.hint,

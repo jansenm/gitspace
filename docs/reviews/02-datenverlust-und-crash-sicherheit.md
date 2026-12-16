@@ -11,22 +11,6 @@ Die Sicherheitsphilosophie ist grundsätzlich gut: riskante Worktrees werden vor
 
 ## Befunde
 
-### F-02-03 – Teardown-Entfernung ist über mehrere Schritte nicht atomar
-
-**Schwere:** Mittel/Hoch  
-**Orte:** `lib/gitspace/teardown.ex:530-605,682-698,750-800`
-
-Pro Member werden nacheinander Worktree-Verzeichnis entfernt, DB-Membership gelöscht, Checkout ggf. gelöscht und danach der Branch gelöscht. Ein Abbruch dazwischen führt zu:
-
-- Worktree weg, DB-Membership noch da → `doctor reindex` markiert Checkout als missing, Workspace enthält weiterhin ein Geist-Mitglied; Marker wird erst am Ende neu geschrieben.
-- Worktree und Membership weg, Branch aber noch da → Branch bleibt erhalten (kein Datenverlust), aber der Benutzer sieht kein „deleted“-Ergebnis; bei `--delete-branch` ist der Zustand unklar.
-- Bei mehreren Mitgliedern kann ein Fehler beim Branch-Löschen nach bereits entferntem Worktree einen `:partial`-Status erzeugen, obwohl das Workspace-Tombstone ggf. bereits geschrieben wurde (`finalize/7` wertet `failures` erst danach aus).
-
-**Empfehlung:**
-- Schritte als idempotente Recovery-Operationen modellieren: Marker zunächst auf den Zielzustand (z. B. `pending_removal` mit Member-Liste) schreiben, dann physische Schritte ausführen, dann finalisieren; Wiederanlauf kann jeden Zwischenzustand fortsetzen.
-- Klar definieren, ob Branch-Löschfehler ein Workspace-Tombstone verhindern oder als Warnung mit erhaltenem Branch gemeldet werden.
-- Tests für Abbruch nach jedem Schritt (Worktree entfernt, Membership entfernt, Branch-Löschen fehlgeschlagen).
-
 ### F-02-06 – Workspace-Erstellung: Crash zwischen Worktrees und Marker hinterlässt verwaiste Worktrees
 
 **Schwere:** Mittel  
