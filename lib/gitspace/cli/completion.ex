@@ -179,9 +179,9 @@ defmodule Gitspace.CLI.Completion do
     else
       cleaned = strip_globals(before)
       command = Enum.at(cleaned, 0)
-      sub = subcommand(command, Enum.at(cleaned, 1))
+      rest = Enum.drop(cleaned, 1)
 
-      Spec.global_flags() ++ Spec.flag_names(command, sub)
+      Spec.global_flags() ++ Spec.flag_names_for(command, positional_args(rest))
     end
   end
 
@@ -249,6 +249,9 @@ defmodule Gitspace.CLI.Completion do
       _ -> {:static, []}
     end
   end
+
+  defp positional_values("doctor", "keep", []),
+    do: {:static, ["ls", "prune"]}
 
   defp positional_values("workspace", "env", []),
     do: {:static, ["edit", "ls", "path"]}

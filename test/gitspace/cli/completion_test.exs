@@ -117,6 +117,14 @@ defmodule Gitspace.CLI.CompletionTest do
     {label_subcommands, 0} = cli(["__complete", "2", "workspace", "label", ""])
     assert Enum.sort(lines(label_subcommands)) == ["add", "ls", "rm", "set"]
 
+    {keep_subcommands, 0} = cli(["__complete", "2", "doctor", "keep", ""])
+    assert Enum.sort(lines(keep_subcommands)) == ["ls", "prune"]
+
+    {prune_flags, 0} = cli(["__complete", "3", "doctor", "keep", "prune", "--"])
+    assert "--older-than" in lines(prune_flags)
+    assert "--dry-run" in lines(prune_flags)
+    assert "--gc" in lines(prune_flags)
+
     {label_workspaces, 0} =
       cli(["__complete", "3", "workspace", "label", "add", ""])
 

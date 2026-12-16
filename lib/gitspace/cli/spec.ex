@@ -1226,6 +1226,25 @@ defmodule Gitspace.CLI.Spec do
     end
   end
 
+  @spec flag_names_for(String.t(), [String.t()]) :: [String.t()]
+  def flag_names_for(command_name, tokens) do
+    case command(command_name) do
+      nil -> []
+      spec -> flags(descend(spec, tokens))
+    end
+  end
+
+  defp descend(%{subcommands: subcommands} = spec, [token | rest]) do
+    child =
+      Enum.find(subcommands, fn subcommand ->
+        subcommand.name == token or token in subcommand.aliases
+      end)
+
+    if child, do: descend(child, rest), else: spec
+  end
+
+  defp descend(spec, _tokens), do: spec
+
   defp flags(%{flags: flags}), do: Enum.map(flags, &flag_option/1)
 
   @spec value_flags() :: [String.t()]
