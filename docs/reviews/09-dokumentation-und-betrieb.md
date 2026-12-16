@@ -11,23 +11,6 @@ Die Dokumentation ist funktional breit: README und `gitspace(1)` beschreiben fas
 
 ## Befunde
 
-### F-09-04 – Kein Troubleshooting-/Diagnose-Runbook
-
-**Schwere:** Mittel  
-**Orte:** `README.md` (Known limits, Decisions, Burrito caveats), `lib/gitspace/cli/doctor.ex`, `lib/gitspace/cli/doctor.ex:54-64`, `lib/gitspace/cli/keep.ex:136-150`
-
-`doctor` ist das zentrale Diagnosewerkzeug, aber die Doku erklärt nicht systematisch:
-
-- was `doctor`, `doctor fix` und `doctor reindex` jeweils genau verändern (inkl. Risiken: `doctor fix` prunt Worktree-Metadaten/Keep-Refs und registriert Mirrors; kein `--dry-run`),
-- welche Checks existieren (git, paths, index, repositories, mirrors, checkouts, workspaces, keep, sync) und was `warn` vs. `fail` bedeutet,
-- welche Befehle bei typischen Störungen zuerst laufen (korrupter Marker, fehlender Mirror, DB locked, Config-Schema, untrusted Hook, occupied branch, fehlgeschlagener Rebase),
-- welche Diagnosearitfakte man bei einem Bugreport sammeln sollte (`gitspace doctor debug --json`, `gitspace doctor check --json`, `--verbose`-Ausgabe, Version, OS, `erl_crash.dump`),
-- wo Logs landen (es gibt kein Logfile; Ausgaben gehen auf stderr, Git-Kommandos nur mit `--verbose`).
-
-**Empfehlung:**
-- Troubleshooting-Abschnitt mit Symptom → Diagnosebefehl → sichere Wiederherstellung; explizit warnen, dass `doctor fix`/`reindex` schreibende Reparaturen sind.
-- `doctor fix --dry-run` erwägen oder in Doku den aktuellen Umfang klar beschreiben; Diagnose-/Support-Bundle-Befehl (oder dokumentierte Sammlung) ergänzen.
-
 ### F-09-05 – Referenz der Konfiguration und Umgebungsvariablen ist unvollständig/verstreut
 
 **Schwere:** Niedrig/Mittel  
