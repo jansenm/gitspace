@@ -46,16 +46,38 @@ defmodule Gitspace.Git do
           exit: non_neg_integer() | :epipe
         }
 
+  @verbose_key {__MODULE__, :verbose}
+
+  @doc "Enables or disables git command tracing for the current process."
+  @spec with_verbose(boolean(), (-> result)) :: result when result: var
+  def with_verbose(flag, fun) when is_function(fun, 0) do
+    previous = Process.get(@verbose_key, :unset)
+    Process.put(@verbose_key, !!flag)
+
+    try do
+      fun.()
+    after
+      if previous == :unset,
+        do: Process.delete(@verbose_key),
+        else: Process.put(@verbose_key, previous)
+    end
+  end
+
+  @doc "Whether git command tracing is enabled for the current process."
+  @spec verbose?() :: boolean()
+  def verbose?, do: Process.get(@verbose_key, false)
+
   @spec run([String.t()], keyword()) :: {:ok, result()} | {:error, result()}
   def run(args, opts \\ []) when is_list(args) do
-    cwd = Keyword.get(opts, :cd, File.cwd!())
+    cwd = Keyword.get(opts, :cd, Gitspace.EnvSource.cwd!())
     timeout = Keyword.get(opts, :timeout, 60_000)
     extra_env = Keyword.get(opts, :env, [])
     locks? = Keyword.get(opts, :locks, false)
+    verbose = Keyword.get(opts, :verbose, verbose?())
 
     command = build_command(args, extra_env, locks?)
 
-    if Application.get_env(:gitspace, :verbose, false) do
+    if verbose do
       IO.puts(:stderr, "$ (cd #{cwd} && #{Enum.join(command, " ")})")
     end
 

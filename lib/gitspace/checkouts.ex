@@ -89,19 +89,22 @@ defmodule Gitspace.Checkouts do
     progress = opts[:on_progress]
     total = length(checkouts)
     jobs = concurrency(opts)
+    verbose = Git.verbose?()
 
     checkouts
     |> Enum.with_index(1)
     |> Task.async_stream(
       fn {checkout, index} ->
         result =
-          try do
-            refresh(config, checkout)
-          rescue
-            error -> {:error, Error.new(:error, Exception.message(error))}
-          catch
-            kind, reason -> {:error, Error.new(:error, "#{kind}: #{inspect(reason)}")}
-          end
+          Git.with_verbose(verbose, fn ->
+            try do
+              refresh(config, checkout)
+            rescue
+              error -> {:error, Error.new(:error, Exception.message(error))}
+            catch
+              kind, reason -> {:error, Error.new(:error, "#{kind}: #{inspect(reason)}")}
+            end
+          end)
 
         {checkout, index, result}
       end,

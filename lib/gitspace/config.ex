@@ -10,7 +10,7 @@ defmodule Gitspace.Config do
   and ephemeral environments without running `setup` first.
   """
 
-  alias Gitspace.AtomicFile
+  alias Gitspace.{AtomicFile, EnvSource}
 
   @schema_version 1
   @sync_names ~w(nextcloud dropbox onedrive icloud iclouddrive google-drive)
@@ -114,7 +114,7 @@ defmodule Gitspace.Config do
 
   @spec config_path() :: Path.t()
   def config_path do
-    System.get_env("GITSPACE_CONFIG") || Path.join(config_home(), "config.toml")
+    EnvSource.get("GITSPACE_CONFIG") || Path.join(config_home(), "config.toml")
   end
 
   @spec config_home() :: Path.t()
@@ -352,7 +352,7 @@ defmodule Gitspace.Config do
   end
 
   defp env_or(variable, default) do
-    case System.get_env(variable) do
+    case EnvSource.get(variable) do
       nil -> default
       "" -> default
       value -> value
@@ -360,7 +360,7 @@ defmodule Gitspace.Config do
   end
 
   defp xdg_dir(variable, fallback) do
-    case System.get_env(variable) do
+    case EnvSource.get(variable) do
       nil -> Path.join(System.user_home!(), fallback)
       "" -> Path.join(System.user_home!(), fallback)
       dir -> dir

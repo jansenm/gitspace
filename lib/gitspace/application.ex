@@ -5,7 +5,7 @@ defmodule Gitspace.Application do
 
   @impl true
   def start(_type, _args) do
-    if System.get_env("__BURRITO") == "1" do
+    if Gitspace.EnvSource.get("__BURRITO") == "1" do
       Gitspace.Burrito.main()
     end
 

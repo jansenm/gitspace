@@ -1,7 +1,7 @@
 defmodule Gitspace.CLI.Output do
   @moduledoc "Text tables, JSON envelopes and terminal detection."
 
-  alias Gitspace.Error
+  alias Gitspace.{EnvSource, Error}
 
   @schema_version 1
   @ansi ~r/\e\[[0-9;]*m/
@@ -127,7 +127,7 @@ defmodule Gitspace.CLI.Output do
 
   @spec tty?() :: boolean()
   def tty? do
-    if System.get_env("GITSPACE_NO_PROMPT") in ["1", "true", "yes"] do
+    if EnvSource.get("GITSPACE_NO_PROMPT") in ["1", "true", "yes"] do
       false
     else
       terminal?()

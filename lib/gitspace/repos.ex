@@ -821,6 +821,7 @@ defmodule Gitspace.Repos do
     progress = opts[:on_progress]
     total = length(repos)
     jobs = concurrency(opts)
+    verbose = Git.verbose?()
 
     results =
       repos
@@ -828,17 +829,19 @@ defmodule Gitspace.Repos do
       |> Task.async_stream(
         fn {repo, index} ->
           result =
-            try do
-              case fetch(config, repo, opts) do
-                {:ok, repo} -> {:ok, repo}
-                {:error, error} -> {:error, repo.slug, error}
+            Git.with_verbose(verbose, fn ->
+              try do
+                case fetch(config, repo, opts) do
+                  {:ok, repo} -> {:ok, repo}
+                  {:error, error} -> {:error, repo.slug, error}
+                end
+              rescue
+                error -> {:error, repo.slug, Error.new(:error, Exception.message(error))}
+              catch
+                kind, reason ->
+                  {:error, repo.slug, Error.new(:error, "#{kind}: #{inspect(reason)}")}
               end
-            rescue
-              error -> {:error, repo.slug, Error.new(:error, Exception.message(error))}
-            catch
-              kind, reason ->
-                {:error, repo.slug, Error.new(:error, "#{kind}: #{inspect(reason)}")}
-            end
+            end)
 
           {index, repo.slug, result}
         end,

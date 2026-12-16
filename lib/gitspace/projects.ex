@@ -149,7 +149,7 @@ defmodule Gitspace.Projects do
   directory wins. The current directory is used by default.
   """
   @spec current(Config.t(), Path.t()) :: {:ok, t()} | {:error, Error.t()}
-  def current(%Config{} = config, path \\ File.cwd!()) do
+  def current(%Config{} = config, path \\ Gitspace.EnvSource.cwd!()) do
     path = Path.expand(path)
     projects = load!(config)
 

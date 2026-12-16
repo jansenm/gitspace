@@ -12,7 +12,7 @@ defmodule Gitspace.CLI.Completion do
   lists in `<config>.complete.json`. Mutating commands bump `<config>.stamp`.
   """
 
-  alias Gitspace.{Config, Projects, Repos, Workspaces}
+  alias Gitspace.{Config, EnvSource, Projects, Repos, Workspaces}
   alias Gitspace.AtomicFile
   alias Gitspace.CLI.Helpers
   alias Gitspace.CLI.Spec
@@ -551,8 +551,8 @@ defmodule Gitspace.CLI.Completion do
 
   defp current_env do
     %{
-      "GITSPACE_DATA" => System.get_env("GITSPACE_DATA"),
-      "GITSPACE_PROJECTS_ROOT" => System.get_env("GITSPACE_PROJECTS_ROOT")
+      "GITSPACE_DATA" => EnvSource.get("GITSPACE_DATA"),
+      "GITSPACE_PROJECTS_ROOT" => EnvSource.get("GITSPACE_PROJECTS_ROOT")
     }
   end
 

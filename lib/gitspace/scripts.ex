@@ -7,7 +7,7 @@ defmodule Gitspace.Scripts do
   whether that fails the operation.
   """
 
-  alias Gitspace.{Config, Env, Error}
+  alias Gitspace.{Config, Env, EnvSource, Error}
 
   @type result ::
           {:ok, non_neg_integer()}
@@ -34,11 +34,11 @@ defmodule Gitspace.Scripts do
 
       base =
         if config.env_inherit_process do
-          System.get_env()
+          EnvSource.all()
         else
           # System.cmd/Port merge the provided env over the inherited one;
           # explicit nil values unset all parent variables.
-          Map.new(System.get_env(), fn {key, _value} -> {key, nil} end)
+          Map.new(EnvSource.all(), fn {key, _value} -> {key, nil} end)
         end
 
       env =

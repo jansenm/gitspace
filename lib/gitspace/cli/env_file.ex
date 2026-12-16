@@ -1,6 +1,7 @@
 defmodule Gitspace.CLI.EnvFile do
   @moduledoc false
 
+  alias Gitspace.EnvSource
   alias Gitspace.{Env, Error}
   alias Gitspace.CLI.{Output, Terminal}
 
@@ -129,7 +130,7 @@ defmodule Gitspace.CLI.EnvFile do
 
   defp run_editor(path) do
     editor =
-      [System.get_env("VISUAL"), System.get_env("EDITOR"), "vi"]
+      [EnvSource.get("VISUAL"), EnvSource.get("EDITOR"), "vi"]
       |> Enum.find(fn value -> is_binary(value) and String.trim(value) != "" end)
       |> String.trim()
 

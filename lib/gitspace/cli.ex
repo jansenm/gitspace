@@ -1,7 +1,7 @@
 defmodule Gitspace.CLI do
   @moduledoc "Command dispatcher, global flags, help and exit codes."
 
-  alias Gitspace.{Error, Lock}
+  alias Gitspace.{EnvSource, Error, Git, Lock}
 
   alias Gitspace.CLI.{
     Base,
@@ -44,13 +44,14 @@ defmodule Gitspace.CLI do
   def run(args, global \\ nil) do
     args = Enum.map(args, &to_string/1)
     global = global || global(args)
+    verbose = global.verbose and command_name(args) != "ls"
 
-    Application.put_env(
-      :gitspace,
-      :verbose,
-      global.verbose and command_name(args) != "ls"
-    )
+    Git.with_verbose(verbose, fn ->
+      run_with_lock(args, global)
+    end)
+  end
 
+  defp run_with_lock(args, global) do
     if needs_lock?(args) do
       case Lock.acquire(lock_path(), timeout: lock_timeout()) do
         {:ok, lock} ->
@@ -147,7 +148,7 @@ defmodule Gitspace.CLI do
   end
 
   defp lock_timeout do
-    case Integer.parse(System.get_env("GITSPACE_LOCK_TIMEOUT", "10000")) do
+    case Integer.parse(EnvSource.get("GITSPACE_LOCK_TIMEOUT") || "10000") do
       {timeout, ""} when timeout >= 0 -> timeout
       _ -> 10_000
     end

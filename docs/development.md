@@ -45,6 +45,11 @@ CI runs `make ci` (see `.github/workflows/ci.yml`).
 - **TTY detection:** read the stdin device (`/proc/self/fd/0`) for prompts and stdout
   (`/proc/self/fd/1`) for colour. `:io.columns()` returns `:enotsup` in release-style
   stdin even under a PTY. `GITSPACE_NO_PROMPT=1` forces prompts off without disabling colour.
+- **Process context:** the CLI is process-oriented. Git verbose tracing is
+  process-local (`Git.with_verbose/2`), environment/cwd lookups go through
+  `Gitspace.EnvSource` (overridable per process for tests), and `Index`
+  intentionally owns one global `Gitspace.Repo` per BEAM. Multiple isolated
+  configurations need separate OS processes.
 - **Git floor:** 2.42 (`worktree add --orphan` for local repositories).
 - **Packaging:** `mix release` + Burrito 1.5.0 with the host glibc ERTS.
 

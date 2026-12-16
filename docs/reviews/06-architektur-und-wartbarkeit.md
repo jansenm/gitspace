@@ -31,20 +31,6 @@ Diese Module bündeln jeweils Planung, Validierung, Git-/Dateisystem-/DB-Ausfüh
 - Reine Planungsfunktionen von IO/Git/DB trennen, damit Zustandsübergänge als Unit-/Property-Tests ohne echte Repos prüfbar sind (viele Plan-Funktionen sind bereits fast rein – das ist eine gute Basis).
 - Renderer aus `cli/workspace.ex`, `cli/inventory.ex` etc. in eigene `Render`-Module verschieben.
 
-### F-06-05 – Globale Prozesszustände und schwer testbare Kopplungen
-
-**Schwere:** Mittel  
-**Orte:** `lib/gitspace/cli.ex:48-52`, `lib/gitspace/git.ex:55-57`, `lib/gitspace/env.ex:458`, `lib/gitspace/projects.ex:133`, `lib/gitspace/workspaces.ex:156`, `lib/gitspace/index.ex:140-150`
-
-- `Application.put_env(:gitspace, :verbose, ...)` in `CLI.run/2` und `Application.get_env` in `Git.run/2` koppeln die Git-Ausgabe an globalen BEAM-Zustand; parallele In-Process-Aufrufe würden sich gegenseitig beeinflussen.
-- `System.get_env` wird in `Env`, `Config`, `Completion`, `Output` direkt gelesen; Tests müssen globale Env-Variablen setzen/zurücksetzen.
-- `File.cwd!` als Default in `Git.run/2`, `Projects.current/2`, `Workspaces.current/2` erschwert Tests mit explizitem Kontext.
-- `Index.start_repo/2` startet ein global benanntes Ecto-Repo (`Gitspace.Repo`) mit festem Namen; mehrere Konfigurationen/parallele Aufrufe im selben BEAM sind nicht vorgesehen, obwohl Moduldocs eine Einbettung andeuten.
-
-**Empfehlung:**
-- Einen expliziten `Context`/`Runtime`-Struct (cwd, env, verbose, config, data_dir, repo/DB-Handle) durchreichen oder mindestens `verbose`/`cwd` als Funktionsoptionen statt Application-Env/Dateisystem-Defaults verwenden.
-- Für Tests/Embedding optionale Repo-Instanzen oder einen konfigurierbaren Repo-Start vorsehen; `System.get_env` in einer kleinen `Gitspace.EnvSource`-Abstraktion kapseln.
-
 ## Positiv aufgefallen
 
 - Klare Trennung von Domänenmodulen und CLI-Modulen; `CLI`-Module sind weitgehend dünne Adapter.

@@ -1,6 +1,7 @@
 defmodule Gitspace.CLI.Config do
   @moduledoc false
 
+  alias Gitspace.EnvSource
   alias Gitspace.{Bundle, Config, Error, Layout}
   alias Gitspace.CLI.{Helpers, Output}
 
@@ -428,7 +429,7 @@ defmodule Gitspace.CLI.Config do
   defp env_override?(_key), do: false
 
   defp env_set?(variable) do
-    case System.get_env(variable) do
+    case EnvSource.get(variable) do
       nil -> false
       "" -> false
       _ -> true

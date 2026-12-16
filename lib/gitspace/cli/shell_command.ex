@@ -1,6 +1,7 @@
 defmodule Gitspace.CLI.ShellCommand do
   @moduledoc false
 
+  alias Gitspace.EnvSource
   alias Gitspace.{Env, Error}
   alias Gitspace.CLI.{Helpers, Output, Terminal}
 
@@ -57,7 +58,7 @@ defmodule Gitspace.CLI.ShellCommand do
   end
 
   defp shell_path(opts) do
-    [opts[:shell], System.get_env("SHELL"), "/bin/sh"]
+    [opts[:shell], EnvSource.get("SHELL"), "/bin/sh"]
     |> Enum.find(fn value -> is_binary(value) and value != "" end)
   end
 

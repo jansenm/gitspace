@@ -27,7 +27,18 @@ defmodule Gitspace.Env do
 
   import Ecto.Query
 
-  alias Gitspace.{Checkouts, Config, Error, Marker, Projects, Repo, Targets, Workspaces}
+  alias Gitspace.{
+    Checkouts,
+    Config,
+    EnvSource,
+    Error,
+    Marker,
+    Projects,
+    Repo,
+    Targets,
+    Workspaces
+  }
+
   alias Gitspace.Index.{Checkout, Repository, Workspace, WorkspaceMember}
 
   @key_regex ~r/^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=/m
@@ -460,7 +471,7 @@ defmodule Gitspace.Env do
   @doc false
   @spec process_env() :: %{String.t() => String.t()}
   def process_env do
-    env = System.get_env()
+    env = EnvSource.all()
 
     case env["PATH"] do
       nil ->
