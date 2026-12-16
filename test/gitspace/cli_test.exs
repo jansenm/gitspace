@@ -964,9 +964,9 @@ defmodule Gitspace.CLITest do
     Git.run!(["config", "branch.#{branch}.merge", "refs/heads/#{branch}"], cd: path)
     Git.run!(["config", "branch.#{branch}.gitspace-base", "origin/gone"], cd: path)
 
-    {refused, 4} = cli(["rebase", "demo@JENKINS-123:demo", "--json"])
+    {refused, 5} = cli(["rebase", "demo@JENKINS-123:demo", "--json"])
     body = Jason.decode!(refused)
-    assert body["error"]["code"] == "conflict"
+    assert body["error"]["code"] == "refused"
     assert body["error"]["message"] =~ "origin/gone"
     assert body["error"]["hint"] =~ "--upstream"
 
