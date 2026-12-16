@@ -237,6 +237,9 @@ defmodule Gitspace.Layout do
 
   A topic is one or more slug segments separated by `/`. `@` separates the
   project from the topic on the command line and is therefore reserved.
+  Topic segments follow the same rules as branch names (no leading `/` or `.`,
+  no `..`, no trailing `.` or `.lock`, no `HEAD`, no option-like leading `-`),
+  so any derived branch template validates before git is called.
   """
   @spec valid_topic?(String.t()) :: boolean()
   def valid_topic?(topic) when is_binary(topic) do
@@ -244,12 +247,7 @@ defmodule Gitspace.Layout do
 
     topic != "" and
       byte_size(topic) <= 255 and
-      not String.contains?(topic, ["@", ":", "\\", "\0"]) and
-      topic
-      |> String.split("/")
-      |> Enum.all?(fn segment ->
-        segment not in ["", ".", ".."] and Regex.match?(~r/^[A-Za-z0-9._-]+$/, segment)
-      end)
+      valid_branch?(topic)
   end
 
   def valid_topic?(_topic), do: false
@@ -257,8 +255,12 @@ defmodule Gitspace.Layout do
   @doc """
   Validation for a user-supplied git ref.
 
-  Broader than a branch name: tags and commit SHAs are allowed, but the
-  characters that make a ref ambiguous or option-like are not.
+  Broader than a branch name: symbolic revisions such as `HEAD` or `@`, tags
+  (`v1.2.3`), remote branches (`origin/main`), and full commit SHAs are allowed
+  as long as they are not option-like, path-like, or contain revision
+  metacharacters (`~`, `^`, `:`, `?`, `*`, `[`, `\\`, control characters) or
+  `..`, `@{` and `//`. It is intentionally narrower than git's full ref grammar
+  and used only for refs passed to `rev-parse`/worktree creation.
   """
   @spec valid_ref?(String.t()) :: boolean()
   def valid_ref?(ref) when is_binary(ref) do

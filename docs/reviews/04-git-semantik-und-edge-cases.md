@@ -11,17 +11,6 @@ Die Git-Integration ist überwiegend sauber gekapselt: Argumente werden als List
 
 ## Befunde
 
-### F-04-08 – `Layout.valid_ref?/1` und `valid_topic?/1` sind nicht deckungsgleich mit Git-Regeln für Sonderzeichen
-
-**Schwere:** Niedrig  
-**Orte:** `lib/gitspace/layout.ex`
-
-`valid_ref?/1` ist bewusst breiter (Tags/SHAs) und erlaubt `HEAD`/`@`-artige Revisionen; `valid_topic?/1` erlaubt Punkte an Segmenträndern (`.foo`, `foo.`), die in abgeleiteten Branch-Templates je nach Template problematisch sind. Die eigentliche Ablehnung passiert dadurch erst beim Git-Aufruf; Fehlermeldungen werden je nach Codepfad unterschiedlich (`usage` vs. `conflict`/Git-Fehler) formuliert.
-
-**Empfehlung:**
-- Topic-Segmente mit denselben Regeln wie Branches validieren (oder vor der Ableitung prüfen); `valid_ref?/1` gegen die tatsächlich unterstützten Revisionsformen dokumentieren/testen.
-- Property-Tests mit generierten Branch-/Topic-Namen gegen `git check-ref-format`.
-
 ## Positiv aufgefallen
 
 - Git wird durchgängig mit Argumentlisten ohne Shell aufgerufen (`lib/gitspace/git.ex:48-128`), und `Layout.valid_ref?/1` blockiert führende `-` sowie viele rev-parse-Metazeichen.

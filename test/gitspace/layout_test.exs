@@ -97,6 +97,49 @@ defmodule Gitspace.LayoutTest do
     refute Layout.valid_topic?("4711/ü")
   end
 
+  test "topics follow branch-name rules" do
+    for topic <- [".foo", "foo.", "foo.lock", "foo/bar.lock", "foo/.bar", "HEAD", "-foo", "a/..b"] do
+      refute Layout.valid_topic?(topic), "expected topic #{inspect(topic)} to be invalid"
+      assert Layout.branch_for(topic, "{topic}") == {:error, :invalid_branch}
+    end
+
+    for topic <- ["release/2.4", "foo./bar", "JENKINS-123"] do
+      assert Layout.valid_topic?(topic), "expected topic #{inspect(topic)} to be valid"
+    end
+  end
+
+  test "valid_ref? documents the supported ref forms" do
+    for ref <- [
+          "HEAD",
+          "@",
+          "origin/main",
+          "release/2.4",
+          "v1.2.3",
+          "refs/tags/v1",
+          String.duplicate("a", 40)
+        ] do
+      assert Layout.valid_ref?(ref), "expected ref #{inspect(ref)} to be valid"
+    end
+
+    for ref <- [
+          "",
+          "-option",
+          "/absolute",
+          ".hidden",
+          "foo..bar",
+          "foo~1",
+          "foo^",
+          "foo:bar",
+          "foo?",
+          "foo*",
+          "foo[0]",
+          "foo//bar",
+          "foo\nbar"
+        ] do
+      refute Layout.valid_ref?(ref), "expected ref #{inspect(ref)} to be invalid"
+    end
+  end
+
   test "repository names reserve '@'" do
     assert Layout.repo_slug("api") == {:ok, "api"}
     assert Layout.repo_slug("api@v2") == {:error, :invalid_repo}
@@ -134,6 +177,28 @@ defmodule Gitspace.LayoutTest do
       case Layout.branch_for(name) do
         {:ok, branch} -> assert Layout.valid_branch?(branch)
         {:error, _} -> :ok
+      end
+    end
+  end
+
+  property "valid branches and topics are accepted by git check-ref-format" do
+    alphabet = ~w(a b c 0 1 . - _ /)
+
+    check all(
+            parts <- list_of(member_of(alphabet), min_length: 1, max_length: 6),
+            max_runs: 100
+          ) do
+      candidate = Enum.join(parts)
+
+      if Layout.valid_branch?(candidate) do
+        {_, status} = System.cmd("git", ["check-ref-format", "--branch", candidate])
+        assert status == 0, "git rejected #{inspect(candidate)}"
+      end
+
+      if Layout.valid_topic?(candidate) do
+        assert Layout.valid_branch?(candidate)
+        {_, status} = System.cmd("git", ["check-ref-format", "--branch", candidate])
+        assert status == 0, "git rejected topic #{inspect(candidate)}"
       end
     end
   end
