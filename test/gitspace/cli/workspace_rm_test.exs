@@ -259,6 +259,20 @@ defmodule Gitspace.CLI.WorkspaceRmTest do
     assert data["directory_removed"]
     refute data["directory_kept"]
 
+    backups =
+      Path.wildcard(
+        Path.join([config.data_dir, "trash", "workspaces", "**", "*"]),
+        match_dot: true
+      )
+      |> Enum.filter(&File.regular?/1)
+      |> Map.new(&{Path.basename(&1), File.read!(&1)})
+
+    for name <- Gitspace.Prune.workspace_files() do
+      assert backups[name] == "TOKEN=value\n"
+    end
+
+    assert backups[".gitspace.json"]
+
     assert data["files_removed"]
            |> Enum.map(&Path.basename/1)
            |> Enum.sort() == Enum.sort(Gitspace.Prune.workspace_files())

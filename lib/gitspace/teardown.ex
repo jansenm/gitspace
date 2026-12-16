@@ -748,7 +748,10 @@ defmodule Gitspace.Teardown do
   end
 
   defp tombstone_workspace(config, workspace, dir, removed, failures, branches, deleted) do
-    with :ok <- archive_workspace_marker(config, workspace, dir),
+    trash = workspace_trash_dir(config, workspace)
+
+    with :ok <- archive_workspace_files(dir, trash),
+         :ok <- archive_workspace_marker(dir, trash),
          {:ok, workspace} <- mark_workspace_torn_down(workspace) do
       files_removed = Prune.remove_workspace_files(dir)
       directory_removed = Prune.empty_parents(dir, Path.dirname(dir)) != []
@@ -772,12 +775,12 @@ defmodule Gitspace.Teardown do
     end
   end
 
-  defp archive_workspace_marker(config, workspace, dir) do
+  defp archive_workspace_marker(dir, trash) do
     marker_path = Path.join(dir, Marker.marker_filename())
 
     case File.read(marker_path) do
       {:ok, body} ->
-        backup = Path.join([marker_trash_dir(config, workspace), Marker.marker_filename()])
+        backup = Path.join(trash, Marker.marker_filename())
 
         with :ok <- AtomicFile.write(backup, body),
              :ok <- remove_marker(marker_path) do
@@ -803,6 +806,50 @@ defmodule Gitspace.Teardown do
     end
   end
 
+  defp archive_workspace_files(dir, trash) do
+    Enum.reduce_while(Prune.workspace_files(), :ok, fn name, :ok ->
+      path = Path.join(dir, name)
+
+      case File.lstat(path) do
+        {:error, :enoent} ->
+          {:cont, :ok}
+
+        {:ok, %File.Stat{type: :regular, mode: mode}} ->
+          with {:ok, body} <- File.read(path),
+               :ok <-
+                 AtomicFile.write(Path.join(trash, name), body, mode: Bitwise.band(mode, 0o777)) do
+            {:cont, :ok}
+          else
+            {:error, reason} ->
+              {:halt, archive_file_error(path, reason)}
+          end
+
+        {:ok, %File.Stat{type: :symlink}} ->
+          with {:ok, target} <- File.read_link(path),
+               :ok <- AtomicFile.write(Path.join(trash, name <> ".symlink"), target) do
+            {:cont, :ok}
+          else
+            {:error, reason} ->
+              {:halt, archive_file_error(path, reason)}
+          end
+
+        {:ok, _stat} ->
+          {:cont, :ok}
+
+        {:error, reason} ->
+          {:halt, archive_file_error(path, reason)}
+      end
+    end)
+  end
+
+  defp archive_file_error(path, reason) do
+    {:error,
+     Error.new(:error, "cannot archive workspace file #{path}",
+       hint: :file.format_error(reason) |> to_string(),
+       details: %{path: path}
+     )}
+  end
+
   defp remove_marker(path) do
     case File.rm(path) do
       :ok -> :ok
@@ -811,7 +858,7 @@ defmodule Gitspace.Teardown do
     end
   end
 
-  defp marker_trash_dir(config, workspace) do
+  defp workspace_trash_dir(config, workspace) do
     stamp =
       DateTime.utc_now()
       |> DateTime.to_iso8601()

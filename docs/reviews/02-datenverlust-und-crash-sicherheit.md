@@ -87,17 +87,6 @@ Die Erstellung legt zuerst Worktrees an und schreibt den Marker erst danach (`wr
 - Intention vor physischer Aktion persistieren (z. B. temporärer Marker/Journal mit geplanten Membern), oder beim Start/`co` vorhandene valid Worktrees im Zielverzeichnis erkennen und idempotent adoptieren.
 - Expliziter Test: Worktrees anlegen, Marker-Schreiben abbrechen, dann `workspace new` erneut ausführen und `doctor`/`reindex` prüfen.
 
-### F-02-08 – Workspace-Dateien werden beim Teardown ohne Archiv entfernt
-
-**Schwere:** Niedrig/Mittel (dokumentiertes Verhalten, aber Datenverlust-Risiko)  
-**Orte:** `lib/gitspace/prune.ex:22-45`, `lib/gitspace/teardown.ex:758-769`
-
-`Prune.remove_workspace_files/1` löscht `.env`, `.env.local`, `.envrc`, `.envrc.local` ohne sie vorher unter `trash` zu sichern. `.env.local` enthält typischerweise lokale Secrets/Overrides, die nicht in Git versioniert sind. Selbst mit `workspace rm --force` werden Member-Worktrees archiviert, die Workspace-Dateien aber nicht.
-
-**Empfehlung:**
-- Workspace-Dateien vor dem Löschen in den Trash-Ordner der Workspace-Entfernung kopieren/verschieben; mindestens bei vorhandenen `.env.local`/`.envrc.local` eine Warnung ausgeben.
-- Test: `.env.local` bleibt nach `workspace rm --force` im Trash erhalten bzw. wird gemeldet.
-
 ### F-02-09 – `config import` kann Repos ohne Rollback anlegen, wenn Projekte scheitern
 
 **Schwere:** Niedrig  
