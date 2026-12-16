@@ -4,7 +4,7 @@ defmodule Gitspace.CLI.Config do
   alias Gitspace.{Bundle, Config, Error, Layout}
   alias Gitspace.CLI.{Helpers, Output}
 
-  @keys ~w(paths.data projects.root branch.template git.minimum_version status.max_age_seconds log.max_commits fetch.prune env.inherit_process direnv.enabled hooks.auto hooks.ref hooks.trusted_refs hooks.destroy)
+  @keys ~w(paths.data projects.root branch.template git.minimum_version status.max_age_seconds status.initial_refresh_limit log.max_commits fetch.prune env.inherit_process direnv.enabled hooks.auto hooks.ref hooks.trusted_refs hooks.destroy)
 
   @doc false
   def keys, do: @keys
@@ -264,6 +264,16 @@ defmodule Gitspace.CLI.Config do
     end
   end
 
+  defp apply_setting(%Config{} = config, "status.initial_refresh_limit", value, _opts) do
+    case Integer.parse(value) do
+      {limit, ""} when limit > 0 ->
+        {:ok, %Config{config | initial_refresh_limit: limit}, nil}
+
+      _ ->
+        {:error, Error.new(:usage, "status.initial_refresh_limit must be a positive integer")}
+    end
+  end
+
   defp apply_setting(%Config{} = config, "log.max_commits", value, _opts) do
     case Integer.parse(value) do
       {count, ""} when count > 0 ->
@@ -354,6 +364,7 @@ defmodule Gitspace.CLI.Config do
       "branch.template" => config.branch_template,
       "git.minimum_version" => config.git_minimum,
       "status.max_age_seconds" => config.status_max_age,
+      "status.initial_refresh_limit" => config.initial_refresh_limit,
       "log.max_commits" => config.log_max_commits,
       "fetch.prune" => config.fetch_prune,
       "env.inherit_process" => config.env_inherit_process,
@@ -534,6 +545,7 @@ defmodule Gitspace.CLI.Config do
       branch.template
       git.minimum_version
       status.max_age_seconds
+      status.initial_refresh_limit
       log.max_commits
       fetch.prune
       env.inherit_process

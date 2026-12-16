@@ -73,6 +73,19 @@ defmodule Gitspace.CLI.ConfigTest do
     assert reloaded.log_max_commits == 10
   end
 
+  test "config set stores the initial refresh limit", %{config: _config} do
+    {output, 0} = cli(["config", "set", "status.initial_refresh_limit", "5", "--json"])
+    data = Jason.decode!(output)["data"]
+    assert data["key"] == "status.initial_refresh_limit"
+    assert data["value"] == 5
+
+    assert {:ok, reloaded} = Config.load_file()
+    assert reloaded.initial_refresh_limit == 5
+
+    {output, 2} = cli(["config", "set", "status.initial_refresh_limit", "0", "--json"])
+    assert Jason.decode!(output)["error"]["code"] == "usage"
+  end
+
   test "config set stores the commit limit", %{config: config} do
     {output, 0} = cli(["config", "set", "log.max_commits", "25", "--json"])
     data = Jason.decode!(output)["data"]
@@ -115,7 +128,7 @@ defmodule Gitspace.CLI.ConfigTest do
     assert Jason.decode!(output)["error"]["code"] == "usage"
   end
 
-  test "config set stores the process env inheritance switch", %{config: config} do
+  test "config set stores the process env inheritance switch", %{config: _config} do
     {output, 0} = cli(["config", "set", "env.inherit_process", "false", "--json"])
     data = Jason.decode!(output)["data"]
 

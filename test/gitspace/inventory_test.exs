@@ -16,6 +16,35 @@ defmodule Gitspace.InventoryTest do
     checkout
   end
 
+  test "inbox reports the initial refresh limit and pending unknown checkouts", %{
+    config: config
+  } do
+    config = %{config | initial_refresh_limit: 2}
+    source = Fixtures.source_repo!()
+    {:ok, repo} = Repos.add(config, Fixtures.repo_url(source), name: "demo")
+
+    for index <- 1..4 do
+      path = Path.join([config.projects_root, "loose", "demo-#{index}"])
+      File.mkdir_p!(path)
+
+      {:ok, _} =
+        Checkouts.ensure_missing(repo, path, %{state: "ok", last_status_at: nil})
+    end
+
+    inbox = Inventory.inbox(config)
+
+    assert inbox.refresh.mode == "limited"
+    assert inbox.refresh.limit == 2
+    assert inbox.refresh.unknown == 4
+    assert inbox.refresh.refreshed == 2
+    assert inbox.refresh.pending == 2
+
+    all = Inventory.inbox(config, refresh: true)
+    assert all.refresh.mode == "all"
+    assert all.refresh.pending == 0
+    assert all.refresh.refreshed == 4
+  end
+
   test "inbox lists a clean orphan checkout under working", %{config: config} do
     source = Fixtures.source_repo!()
     {:ok, repo} = Repos.add(config, Fixtures.repo_url(source), name: "demo")

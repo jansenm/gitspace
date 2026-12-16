@@ -61,6 +61,7 @@ its `error.code` retains the underlying cause when there is a single one.
 
 | Command | Top-level `data` fields |
 |---|---|
+| `gitspace` (inbox) | `counts`, `needs`, `working`, `snoozed`, `include_snoozed`, `refresh` (`mode`, `limit`, `unknown`, `refreshed`, `pending`) |
 | `ls` | `checkouts` (or `workspaces` with `--summary`), `verbose`, `paths` |
 | `show` | `workspace` / `checkout` / `project` + `members` + `workspaces` / `repo` + `checkouts` |
 | `status` | `workspace` + `refreshed`, `checkout`, `project` + `checkouts`, or `repo` + `checkouts` |

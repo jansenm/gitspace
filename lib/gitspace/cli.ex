@@ -828,6 +828,7 @@ defmodule Gitspace.CLI do
           branch.template
           git.minimum_version
           status.max_age_seconds
+          status.initial_refresh_limit
           log.max_commits
           fetch.prune
           env.inherit_process

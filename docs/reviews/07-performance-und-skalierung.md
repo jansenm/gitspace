@@ -61,17 +61,6 @@ Bei abweichendem Base/Upstream können weitere `rev-parse --verify`/`config`-Auf
 - Worktree-/Repo-Status aus vorhandenen Porcelain-Ausgaben wiederverwenden; Reindex standardmäßig ohne vollständige Status-Neuberechnung (Cache beibehalten) anbieten, ggf. `--refresh-status`.
 - Fortschritt/ETA und `--jobs` für Reindex/Fetch; Benchmark mit N=100/1000 synthetischen Checkouts.
 
-### F-07-05 – Status-Cache: Initial-Refresh-Limit und Reihenfolge
-
-**Schwere:** Niedrig/Mittel  
-**Orte:** `lib/gitspace/inventory.ex:10,401-415`, `lib/gitspace/checkouts.ex:175-180`
-
-`@initial_refresh_limit 20` begrenzt den automatischen Erst-Refresh in `inbox`/`status`/`show` auf die ersten 20 Checkouts (nach `Enum.take`). Bei mehr als 20 unbekannten Checkouts bleiben die übrigen `?`/stale, bis der Nutzer explizit `--refresh` ausführt. Die Auswahl ist außerdem von der Reihenfolge der übergebenen Liste abhängig (Workspaces zuerst, dann externe/orphans), nicht von Dringlichkeit. Für sehr große Installationen ist das Limit sinnvoll, für mittlere kann es überraschend wirken.
-
-**Empfehlung:**
-- Limit konfigurierbar machen und in der Ausgabe/Doku transparent anzeigen („20 von N Checkouts aktualisiert; `--refresh` für alle“); ggf. nach Risiko/letzter Aktivität priorisieren.
-- Test mit >20 unbekannten Checkouts und klarer Erwartung an `stale`-Markierung.
-
 ### F-07-06 – `Workspaces.get/2`-Fallback und wiederholte `Projects`-Parses
 
 **Schwere:** Niedrig  

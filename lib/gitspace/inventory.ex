@@ -7,8 +7,6 @@ defmodule Gitspace.Inventory do
   alias Gitspace.Git.Operation
   alias Gitspace.Index.{Checkout, WorkspaceMember}
 
-  @initial_refresh_limit 20
-
   @spec inbox(Config.t(), keyword()) :: map()
   def inbox(%Config{} = config, opts \\ []) do
     workspaces = Workspaces.list(config)
@@ -50,6 +48,33 @@ defmodule Gitspace.Inventory do
         refresh_unknown(config, refresh_targets, opts[:progress])
       end
 
+    refresh =
+      if opts[:refresh] do
+        %{
+          mode: "all",
+          limit: config.initial_refresh_limit,
+          unknown: length(refresh_targets),
+          refreshed: length(refresh_targets),
+          pending: 0
+        }
+      else
+        unique = Enum.uniq_by(refresh_targets, & &1.id)
+        unknown = Enum.count(unique, &unknown_checkout?/1)
+
+        attempted =
+          unique
+          |> Enum.take(config.initial_refresh_limit)
+          |> Enum.count(&unknown_checkout?/1)
+
+        %{
+          mode: "limited",
+          limit: config.initial_refresh_limit,
+          unknown: unknown,
+          refreshed: attempted,
+          pending: max(unknown - attempted, 0)
+        }
+      end
+
     workspace_rows = Enum.map(workspaces, &workspace_row(config, &1, refreshed))
     external_rows = Enum.map(external, &checkout_row(config, &1, nil, refreshed))
     orphan_rows = Enum.map(orphans, &checkout_row(config, &1, nil, refreshed))
@@ -80,6 +105,7 @@ defmodule Gitspace.Inventory do
       working: working,
       snoozed: snoozed_rows,
       include_snoozed: !!opts[:include_snoozed],
+      refresh: refresh,
       running: []
     }
   end
@@ -404,16 +430,19 @@ defmodule Gitspace.Inventory do
       |> List.wrap()
       |> List.flatten()
       |> Enum.uniq_by(& &1.id)
-      |> Enum.take(@initial_refresh_limit)
+      |> Enum.take(config.initial_refresh_limit)
 
-    to_refresh =
-      Enum.filter(checkouts, &(is_nil(&1.last_status_at) and File.dir?(&1.path)))
+    to_refresh = Enum.filter(checkouts, &unknown_checkout?/1)
 
     refreshed = refresh_all(config, to_refresh, progress)
 
     Map.new(checkouts, fn checkout ->
       {checkout.id, Map.get(refreshed, checkout.id, checkout)}
     end)
+  end
+
+  defp unknown_checkout?(checkout) do
+    is_nil(checkout.last_status_at) and File.dir?(checkout.path)
   end
 
   defp refresh_all(config, checkouts, progress) do

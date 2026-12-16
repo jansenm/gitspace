@@ -37,6 +37,20 @@ defmodule Gitspace.ConfigTest do
     refute loaded.direnv
   end
 
+  test "status.initial_refresh_limit survives a save and reload", %{root: root, path: path} do
+    config = %Config{
+      path: path,
+      data_dir: Path.join(root, "data"),
+      projects_root: Path.join(root, "work"),
+      initial_refresh_limit: 5
+    }
+
+    assert :ok = Config.save(config)
+    assert File.read!(path) =~ "initial_refresh_limit = 5"
+    assert {:ok, loaded} = Config.load()
+    assert loaded.initial_refresh_limit == 5
+  end
+
   test "direnv.enabled survives a save and reload", %{root: root, path: path} do
     config = %Config{
       path: path,

@@ -310,6 +310,15 @@ defmodule Gitspace.CLI.Inventory do
         "#{counts.workspaces} workspaces · #{counts.needs} need a decision#{snoozed_text}"
     )
 
+    if refresh = Map.get(data, :refresh) do
+      if Map.get(refresh, :pending, 0) > 0 do
+        IO.puts(
+          "refresh: refreshed #{refresh.refreshed} of #{refresh.unknown} unknown checkouts " <>
+            "(limit #{refresh.limit}); run `gitspace ls --refresh` for all"
+        )
+      end
+    end
+
     IO.puts("")
     IO.puts("NEEDS YOU")
     if data.needs == [], do: IO.puts("  (nothing)")

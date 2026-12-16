@@ -779,6 +779,12 @@ are command options rather than global flags; they are documented with
 .B fetch
 and
 .BR rebase .
+The inbox's first view refreshes at most
+.B status.initial_refresh_limit
+(default 20) checkouts without a status and reports the remaining pending
+count; explicit
+.B \-\-refresh
+recomputes all indexed checkouts.
 .SH EXIT STATUS
 .TP
 .B 0

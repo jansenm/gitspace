@@ -797,7 +797,9 @@ workspace come last. This keeps every member of a workspace together in text, JS
 checkouts: `DIRTY 2` means two dirty checkouts, not two dirty files. Zero counts render as `-`;
 stale or missing status renders as `?`. `project ls` counts checkouts in that project's active
 workspaces, while `repo ls` counts every checkout of the repository. The counters use the cached
-status; run `gitspace ls --refresh` to update it.
+status; run `gitspace ls --refresh` to update it. The first view refreshes up to
+`status.initial_refresh_limit` (default 20) checkouts without a status; if more are
+unknown, the inbox shows how many were refreshed and how many remain pending.
 
 A `?` in a count means the cached status is missing or older than
 `status.max_age_seconds` (default 3600). `gitspace ls --refresh` recomputes the listed
@@ -1034,7 +1036,8 @@ reports redundant anchors and `--fix` prunes those automatically.
 - **Checkout paths:** the workspace marker is authoritative. Project paths and topic names are
   chosen at creation and never re-derived; alias changes never move an existing checkout.
 - **Status cache:** 1 h TTL. `ls` and the inbox read the cache; `status --refresh` computes.
-  The first view refreshes up to 20 checkouts that have never been measured.
+  The first view refreshes up to `status.initial_refresh_limit` (default 20) checkouts that
+  have never been measured; the rest show stale/unknown until `--refresh`.
 - **Creation:** ensure-only and marker-first for recovery. Worktrees are created before the
   marker is written; a partial run leaves only successful members, so a re-run completes it.
 - **Refs:** local branch → remote branch → tag → commit. Branch identity is per mirror, so

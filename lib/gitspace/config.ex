@@ -21,6 +21,7 @@ defmodule Gitspace.Config do
             branch_template: "feature/{topic}",
             git_minimum: "2.42",
             status_max_age: 3600,
+            initial_refresh_limit: 20,
             log_max_commits: 10,
             fetch_prune: true,
             env_inherit_process: true,
@@ -37,6 +38,7 @@ defmodule Gitspace.Config do
           branch_template: String.t(),
           git_minimum: String.t(),
           status_max_age: pos_integer(),
+          initial_refresh_limit: pos_integer(),
           log_max_commits: pos_integer(),
           fetch_prune: boolean(),
           env_inherit_process: boolean(),
@@ -219,6 +221,7 @@ defmodule Gitspace.Config do
          branch_template: get_in_map(data, ["branch", "template"], "feature/{topic}"),
          git_minimum: get_in_map(data, ["git", "minimum_version"], "2.42"),
          status_max_age: get_in_map(data, ["status", "max_age_seconds"], 3600),
+         initial_refresh_limit: get_in_map(data, ["status", "initial_refresh_limit"], 20),
          log_max_commits: get_in_map(data, ["log", "max_commits"], 10),
          fetch_prune: get_in_map(data, ["fetch", "prune"], true),
          env_inherit_process: get_in_map(data, ["env", "inherit_process"], true),
@@ -262,6 +265,9 @@ defmodule Gitspace.Config do
       not is_integer(config.status_max_age) or config.status_max_age <= 0 ->
         {:error, :invalid_status_max_age}
 
+      not is_integer(config.initial_refresh_limit) or config.initial_refresh_limit <= 0 ->
+        {:error, :invalid_initial_refresh_limit}
+
       not is_integer(config.log_max_commits) or config.log_max_commits <= 0 ->
         {:error, :invalid_log_max_commits}
 
@@ -298,7 +304,10 @@ defmodule Gitspace.Config do
       "projects" => %{"root" => config.projects_root},
       "branch" => %{"template" => config.branch_template},
       "git" => %{"minimum_version" => config.git_minimum},
-      "status" => %{"max_age_seconds" => config.status_max_age},
+      "status" => %{
+        "max_age_seconds" => config.status_max_age,
+        "initial_refresh_limit" => config.initial_refresh_limit
+      },
       "log" => %{"max_commits" => config.log_max_commits},
       "fetch" => %{"prune" => config.fetch_prune},
       "env" => %{"inherit_process" => config.env_inherit_process},
