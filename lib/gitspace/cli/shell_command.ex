@@ -40,7 +40,7 @@ defmodule Gitspace.CLI.ShellCommand do
         # Port children get their own session without a controlling terminal,
         # so bash refuses job control. script(1) allocates a PTY and runs the
         # shell as its foreground session.
-        run_child("script", ["-qef", "/dev/null", "--", shell], env, path)
+        run_child("script", ["-qef", "-c", shell, "/dev/null"], env, path)
     end
   end
 
