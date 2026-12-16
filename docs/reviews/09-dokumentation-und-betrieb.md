@@ -11,24 +11,6 @@ Die Dokumentation ist funktional breit: README und `gitspace(1)` beschreiben fas
 
 ## Befunde
 
-### F-09-06 – Help/Manpage sind gegenüber `Spec` noch nicht vollständig flag-genau
-
-**Schwere:** Niedrig  
-**Orte:** `man/gitspace.1` (Abschnitte Create/Work/Maintain), `lib/gitspace/cli.ex`/`lib/gitspace/cli/*.ex` Help-Texte, `lib/gitspace/cli/spec.ex`
-
-Die letzten Fixes haben konkrete Fehler in der Manpage beseitigt; dennoch sind viele Manpage-Usage-Zeilen gegenüber `Spec`/Parser unvollständig, z. B.:
-
-- `gitspace checkout` listet in der Manpage nicht `--only`, `--exclude`, `--as`, `--label`, `--fetch`, `--dry-run`, `--json` (je nach aktuellem Stand),
-- `gitspace workspace new` erwähnt nicht alle Flags (`--as`, `--dry-run`, `--json`) in der Usage-Zeile,
-- `gitspace repo init/import/add` lassen `--branch/--topic/--path`, `--no-link`, `--project/--no-fetch` in der Usage weg (teilweise in Prosa),
-- `gitspace project new` erwähnt `--description`/`--json` nicht in jeder Usage-Zeile.
-
-Der `spec_test` prüft nur, ob Command-/Subcommand-Namen in der Manpage vorkommen – nicht, ob Flags vollständig/identisch sind. Dadurch kann Manpage-Doku driften, ohne dass Tests fehlschlagen.
-
-**Empfehlung:**
-- Usage-Zeilen in Help/Manpage aus `Spec` generieren (oder ein Test, der für jeden Befehl/Subcommand alle Spec-Flags in Usage/Help findet); Prosa bleibt ergänzend.
-- `make man`/CI um einen Flag-Abgleich erweitern.
-
 ### F-09-07 – README vermischt Nutzer-, Entwickler- und Betriebsdoku
 
 **Schwere:** Niedrig  

@@ -57,6 +57,33 @@ defmodule Gitspace.CLI.SpecTest do
     end
   end
 
+  test "every spec flag is documented in command help and the manpage" do
+    man = File.read!("man/gitspace.1")
+
+    for command <- Spec.commands(), not command.hidden, command.group != :meta do
+      help = help_text([command.name])
+
+      for flag <- Spec.flag_names(command) do
+        assert help =~ flag, "#{command.name} help misses #{flag}"
+        assert man =~ flag, "manpage misses #{flag} for #{command.name}"
+      end
+
+      for sub <- Spec.visible_subcommands(command), sub.name != "help" do
+        sub_help = help_text([command.name, sub.name])
+
+        for flag <- Spec.flag_names(command, sub.name) do
+          assert sub_help =~ flag, "#{command.name} #{sub.name} help misses #{flag}"
+          assert man =~ flag, "manpage misses #{flag} for #{command.name} #{sub.name}"
+        end
+      end
+    end
+  end
+
+  defp help_text(args) do
+    {_code, output} = ExUnit.CaptureIO.with_io(fn -> Gitspace.CLI.run(["help" | args]) end)
+    output
+  end
+
   test "the JSON contract documents every visible command and deprecated aliases" do
     contract = File.read!("docs/json-contract.md")
 

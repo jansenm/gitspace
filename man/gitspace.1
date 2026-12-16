@@ -263,7 +263,7 @@ and
 .IR .env.secrets .
 .SS Create and change
 .TP
-.B gitspace checkout PROJECT[@REF] [\-\-topic T]
+.B gitspace checkout PROJECT[@REF] [\-\-topic T] [\-\-only M,...] [\-\-exclude M,...] [\-\-as-is] [\-\-branch B] [\-\-base REF] [\-\-detach] [\-\-as REPO=DIR] [\-\-label L] [\-\-description D] [\-\-fetch] [\-\-dry\-run] [\-\-setup|\-\-no\-setup] [\-\-json]
 Check out a project topic. Without a ref, the project default ref or the
 common default branch across members is checked out as-is and names the topic.
 Without an explicit topic, a ref is checked out as-is and names the topic.
@@ -292,7 +292,7 @@ skips them.
 is an alias for
 .BR checkout .
 .TP
-.B gitspace workspace new [PROJECT@]TOPIC [\-\-own REPO[@REF]]...
+.B gitspace workspace new [PROJECT@]TOPIC [\-\-own REPO[@REF]] [\-\-borrow REPO[@REF]] [\-\-branch B] [\-\-base REF] [\-\-as-is] [\-\-as REPO=DIR] [\-\-label L] [\-\-description D] [\-\-fetch] [\-\-dry\-run] [\-\-setup|\-\-no\-setup] [\-\-json]
 Create a workspace with explicit owned and borrowed members.
 .B \-\-borrow
 symlinks an existing checkout instead of creating a worktree.
@@ -446,7 +446,7 @@ a branch with local-only commits is anchored under
 .IR refs/gitspace/keep/branch/ ... 
 first.
 .TP
-.B gitspace project new NAME [\-\-repo ALIAS]...
+.B gitspace project new NAME [\-\-repo ALIAS]... [\-\-at DIR] [\-\-description D] [\-\-branch-template T] [\-\-default-ref REF] [\-\-json]
 Create a project definition.
 .B \-\-at
 chooses the project directory;
@@ -477,15 +477,15 @@ removes only the definition and keeps every checkout directory in place;
 .B \-\-keep-directory
 leaves an otherwise empty project directory in place.
 .TP
-.B gitspace repo init NAME
+.B gitspace repo init NAME [\-\-branch B] [\-\-topic T] [\-\-path P] [\-\-json]
 Create an empty local repository, its implicit project and the first
 checkout.
 .TP
-.B gitspace repo import PATH [\-\-name NAME]
+.B gitspace repo import PATH [\-\-name NAME] [\-\-no-link] [\-\-json]
 Adopt a local clone without a remote as a local repository, copying its
 history into a bare mirror.
 .TP
-.B gitspace repo add URL|PATH [\-\-name NAME] [\-\-remote NAME]
+.B gitspace repo add URL|PATH [\-\-name NAME] [\-\-remote NAME] [\-\-project P] [\-\-no\-fetch] [\-\-json]
 Register a remote-backed repository and create its mirror. A path uses one of
 the checkout's remotes as the URL; the checkout itself is not indexed.
 .TP
