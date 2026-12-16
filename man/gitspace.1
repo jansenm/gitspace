@@ -775,7 +775,18 @@ Refused for safety.
 Confirmation required.
 .TP
 .B 7
-Partial success or invalid configuration.
+Partial success or invalid configuration. Partial command results always exit
+7; with
+.B \-\-json
+the envelope has
+.B partial: true
+and
+.B error.code
+keeps the underlying cause (for example
+.BR conflict ,
+.B refused
+or
+.BR partial ).
 .SS Hooks
 .TP
 .B gitspace hooks ls [TARGET]

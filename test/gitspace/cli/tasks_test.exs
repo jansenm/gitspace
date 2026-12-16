@@ -163,6 +163,35 @@ defmodule Gitspace.CLI.TasksTest do
     assert excluded_members == ["a"]
   end
 
+  test "exec reports member failures with exit 7 and keeps the results", %{workspace: _workspace} do
+    {json, 7} =
+      cli([
+        "exec",
+        "vemags@dev",
+        "--only",
+        "a",
+        "--json",
+        "--",
+        "sh",
+        "-c",
+        "exit 3"
+      ])
+
+    decoded = Jason.decode!(json)
+    assert decoded["ok"] == false
+    assert [%{"status" => 3, "member" => "a"}] = decoded["data"]["results"]
+  end
+
+  test "run reports task failures with exit 7", %{workspace: workspace} do
+    script(workspace, "a", "fail", "#!/bin/sh\nexit 2\n")
+    {_, 0} = cli(["tasks", "allow", "vemags@dev", "--yes"])
+
+    {json, 7} = cli(["run", "fail", "vemags@dev", "--only", "a", "--json"])
+    decoded = Jason.decode!(json)
+    assert decoded["ok"] == false
+    assert [%{"member" => "a", "task" => "fail"}] = decoded["data"]["failed"]
+  end
+
   test "exec supports --only", %{workspace: workspace} do
     a = member_path(workspace, "a")
     b = member_path(workspace, "b")
@@ -198,7 +227,7 @@ defmodule Gitspace.CLI.TasksTest do
     run = "echo toml-$GITSPACE_MEMBER"
     """)
 
-    {_output, 1} = cli(["run", "build", "vemags@dev"])
+    {_output, 7} = cli(["run", "build", "vemags@dev"])
 
     {_output, 0} = cli(["tasks", "allow", "vemags@dev", "--yes"])
     {output, 0} = cli(["run", "build", "vemags@dev"])

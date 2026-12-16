@@ -964,7 +964,7 @@ defmodule Gitspace.CLITest do
     Git.run!(["config", "branch.#{branch}.merge", "refs/heads/#{branch}"], cd: path)
     Git.run!(["config", "branch.#{branch}.gitspace-base", "origin/gone"], cd: path)
 
-    {refused, 5} = cli(["rebase", "demo@JENKINS-123:demo", "--json"])
+    {refused, 7} = cli(["rebase", "demo@JENKINS-123:demo", "--json"])
     body = Jason.decode!(refused)
     assert body["error"]["code"] == "refused"
     assert body["error"]["message"] =~ "origin/gone"
@@ -1043,7 +1043,7 @@ defmodule Gitspace.CLITest do
     Fixtures.write(path, "README.md", "# local\n")
     Fixtures.commit!(path, "local change")
 
-    {conflict, 4} = cli(["rebase", "--json"])
+    {conflict, 7} = cli(["rebase", "--json"])
     decoded = Jason.decode!(conflict)
     error = decoded["error"]
 
@@ -1085,7 +1085,7 @@ defmodule Gitspace.CLITest do
     Fixtures.write(path, "README.md", "# local\n")
     Fixtures.commit!(path, "local change")
 
-    {_, 4} = cli(["rebase", "--json"])
+    {_, 7} = cli(["rebase", "--json"])
 
     {refused, 6} = cli(["rebase", "--abort", "--json"])
     assert Jason.decode!(refused)["error"]["code"] == "confirmation_required"
@@ -1159,7 +1159,7 @@ defmodule Gitspace.CLITest do
     Fixtures.commit!(path, "local change")
     original = head(path)
 
-    {_, 4} = cli(["rebase", "--json"])
+    {_, 7} = cli(["rebase", "--json"])
 
     File.write!(Path.join(path, "README.md"), "# resolved\n")
     Gitspace.Git.run!(["add", "README.md"], cd: path)
@@ -1200,7 +1200,7 @@ defmodule Gitspace.CLITest do
     dirty = Path.join(path, "README.md")
     File.write!(dirty, "dirty\n")
 
-    {output, 5} = cli(["rebase", "demo@JENKINS-123:demo", "--json"])
+    {output, 7} = cli(["rebase", "demo@JENKINS-123:demo", "--json"])
     error = Jason.decode!(output)["error"]
 
     assert error["code"] == "refused"

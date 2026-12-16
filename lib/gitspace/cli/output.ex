@@ -79,15 +79,19 @@ defmodule Gitspace.CLI.Output do
       })
     )
 
-    error.exit_code
+    partial_exit_code()
   end
 
   def emit({:partial, data, renderer, %Error{} = error}, _global) do
     renderer.(data)
     IO.puts(:stderr, "error: #{error.message}")
     if error.hint, do: IO.puts(:stderr, "hint: #{error.hint}")
-    error.exit_code
+    partial_exit_code()
   end
+
+  # Every partial result exits 7 so callers can detect partial execution
+  # without inspecting the data. error.code keeps the underlying cause.
+  defp partial_exit_code, do: 7
 
   defp error_map(%Error{} = error) do
     %{

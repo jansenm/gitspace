@@ -27,7 +27,7 @@ defmodule Gitspace.CLI.Run do
             print: not global.json
           )
 
-        code = if result.failed == [], do: 0, else: 1
+        code = if result.failed == [], do: 0, else: 7
         {:result, result_data(plan, result), &render_result/1, code}
       end
     end

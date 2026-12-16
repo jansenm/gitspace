@@ -11,22 +11,6 @@ Der JSON-Envelope ist einheitlich aufgebaut (`schema_version`, `ok`, `data` bzw.
 
 ## Befunde
 
-### F-05-02 – Exit-Codes bei partiellen Ergebnissen sind nicht einheitlich
-
-**Schwere:** Mittel  
-**Orte:** `lib/gitspace/error.ex:9-20`, `lib/gitspace/cli/output.ex:31-34,80-85`, `lib/gitspace/cli/rebase.ex:577-598`, `lib/gitspace/cli/workspace.ex`, `lib/gitspace/cli/co.ex`
-
-`Error` mappt `partial` auf Exit 7. Mehrere Befehle liefern bei genau einem Fehler aber `{:partial, data, error}` mit dem **ursprünglichen** Fehlercode (z. B. `conflict` → 4, `refused` → 5) statt `partial` (7). Beispiel `Rebase.respond/1`:
-
-- ein fehlgeschlagener Worktree mit Konflikt → `{:partial, data, Error.new(:conflict, ...)}` → Exit 4,
-- mehrere fehlgeschlagene Worktrees → `Error.new(:partial, ...)` → Exit 7.
-
-Für Aufrufer ist damit nicht unterscheidbar, ob `data` vollständig/partiell ist, ohne die Daten zu parsen; die Semantik „Exit 7 = partiell" aus der Doku ist nicht durchgängig.
-
-**Empfehlung:**
-- Klare Regel definieren: partielle Ausführung immer Exit 7 (mit ursprünglichem Code im JSON/Details) oder immer den fachlichen Code (dann `partial` aus der Exit-Tabelle entfernen/dokumentieren).
-- Tests für Einzel- und Mehrfachfehler in `rebase`, `push`, `exec`, `run`, `workspace new/rm`, `co`, `config import`.
-
 ### F-05-03 – „`--json` auf jedem Befehl" stimmt nicht für alle Befehle
 
 **Schwere:** Mittel  

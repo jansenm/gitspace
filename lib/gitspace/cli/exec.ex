@@ -50,7 +50,7 @@ defmodule Gitspace.CLI.Exec do
             )
 
           failed = Enum.any?(results, &(&1.status != 0))
-          code = if failed, do: 1, else: 0
+          code = if failed, do: 7, else: 0
 
           {:result,
            %{workspace: workspace.name, command: command_line, dry_run: false, results: results},
