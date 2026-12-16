@@ -112,14 +112,18 @@ defmodule Gitspace.Workspaces do
         {:ok, workspace}
 
       nil ->
-        # A bare topic is accepted when it is unique across projects.
+        # A bare topic is accepted when it is unique across projects. Filter in
+        # SQL with an exact suffix predicate instead of loading every workspace.
+        suffix = "@" <> name
+
         matches =
           from(w in Workspace,
             where: w.state == "active",
+            where: fragment("substr(?, -?) = ?", w.name, ^String.length(suffix), ^suffix),
+            order_by: [asc: w.name],
             preload: [members: [checkout: :repository], labels: []]
           )
           |> Repo.all()
-          |> Enum.filter(&String.ends_with?(&1.name, "@" <> name))
 
         case matches do
           [workspace] ->

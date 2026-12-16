@@ -148,6 +148,34 @@ defmodule Gitspace.WorkspacesTest do
     assert missing.checkout.path == Path.join(work_dir, "ui")
   end
 
+  test "Workspaces.get resolves a unique bare topic and rejects ambiguous suffixes", %{
+    config: config
+  } do
+    for project <- ["demo", "other"] do
+      assert {:ok, _} = Projects.create(config, project)
+    end
+
+    for {project, topic} <- [{"demo", "topic"}, {"other", "topic"}, {"demo", "unique"}] do
+      dir = Path.join([config.projects_root, project, topic])
+      File.mkdir_p!(dir)
+
+      Marker.write!(
+        dir,
+        Marker.build("#{project}@#{topic}", project: project, topic: topic, members: [])
+      )
+    end
+
+    assert {:ok, _} = Workspaces.reindex(config)
+    assert {:ok, workspace} = Workspaces.get(config, "unique")
+    assert workspace.name == "demo@unique"
+
+    assert {:error,
+            %Gitspace.Error{code: :ambiguous, details: %{matches: ["demo@topic", "other@topic"]}}} =
+             Workspaces.get(config, "topic")
+
+    refute match?({:ok, _}, Workspaces.get(config, "ique"))
+  end
+
   test "invalid markers are reported, not hidden", %{config: config} do
     {:ok, _project} = Projects.create(config, "broken")
     broken = Path.join([config.projects_root, "broken", "BROKEN", ".gitspace.json"])

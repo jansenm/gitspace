@@ -43,7 +43,21 @@ defmodule Gitspace.Projects do
   @spec load(Config.t()) :: {:ok, %{String.t() => t()}} | {:error, Error.t()}
   def load(%Config{} = config) do
     file = path(config)
+    stamp = file_stamp(file)
+    key = {__MODULE__, :load, file}
 
+    case Process.get(key) do
+      %{stamp: ^stamp, result: {:ok, projects}} ->
+        {:ok, projects}
+
+      _ ->
+        result = read_projects(file)
+        if match?({:ok, _}, result), do: Process.put(key, %{stamp: stamp, result: result})
+        result
+    end
+  end
+
+  defp read_projects(file) do
     if File.exists?(file) do
       with {:ok, body} <- File.read(file),
            {:ok, data} <- decode(body) do
@@ -57,6 +71,13 @@ defmodule Gitspace.Projects do
       end
     else
       {:ok, %{}}
+    end
+  end
+
+  defp file_stamp(file) do
+    case File.stat(file, time: :posix) do
+      {:ok, stat} -> {stat.inode, stat.size, stat.mtime, stat.ctime}
+      {:error, reason} -> {:missing, reason}
     end
   end
 

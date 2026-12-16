@@ -61,17 +61,6 @@ Bei abweichendem Base/Upstream können weitere `rev-parse --verify`/`config`-Auf
 - Worktree-/Repo-Status aus vorhandenen Porcelain-Ausgaben wiederverwenden; Reindex standardmäßig ohne vollständige Status-Neuberechnung (Cache beibehalten) anbieten, ggf. `--refresh-status`.
 - Fortschritt/ETA und `--jobs` für Reindex/Fetch; Benchmark mit N=100/1000 synthetischen Checkouts.
 
-### F-07-06 – `Workspaces.get/2`-Fallback und wiederholte `Projects`-Parses
-
-**Schwere:** Niedrig  
-**Orte:** `lib/gitspace/workspaces.ex:97-133`, `lib/gitspace/projects.ex:45-66,104-118`
-
-Der Topic-Kurzname-Fallback in `Workspaces.get/2` lädt alle aktiven Workspaces mit Members/Checkouts/Repositories/Labels und filtert in Elixir. `Projects.load/1` parst `projects.toml` bei jedem `get`/`list`-Aufruf; in Befehlen mit vielen Projektzugriffen wiederholt sich das. (Überschneidung mit F-07-03; hier als konkrete Hotspots festgehalten.)
-
-**Empfehlung:**
-- Wie F-07-03: SQL-basierter Lookup und einmaliges Laden/Parsen pro CLI-Lauf bzw. übergebene Projekt-Map.
-- Test mit vielen Projekten/Workspaces und Messung der Aufrufzeit.
-
 ### F-07-07 – End-to-End-Startzeit und Completion-Cache
 
 **Schwere:** Niedrig/Mittel  
