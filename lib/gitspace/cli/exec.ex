@@ -9,7 +9,7 @@ defmodule Gitspace.CLI.Exec do
          {:ok, opts, rest} <- Helpers.parse(before, strict()),
          {:ok, jobs} <- jobs(opts[:jobs]),
          {:ok, target} <- target(rest),
-         {:ok, command} <- command(command),
+         {:ok, command_line, argv} <- command(command),
          {:ok, config} <- Helpers.load_config(),
          :ok <- Helpers.start_index(config),
          {:ok, {workspace, member}} <- Targets.workspace_context(config, target) do
@@ -22,11 +22,11 @@ defmodule Gitspace.CLI.Exec do
         opts[:dry_run] ->
           data = %{
             workspace: workspace.name,
-            command: command,
+            command: command_line,
             dry_run: true,
             results:
               Enum.map(members, fn current ->
-                %{member: member_name(current), command: command, status: nil}
+                %{member: member_name(current), command: command_line, status: nil}
               end)
           }
 
@@ -36,19 +36,29 @@ defmodule Gitspace.CLI.Exec do
           capture? = global.json or jobs > 1
 
           results =
-            execute(config, workspace, members, command, jobs, opts, capture?, not global.json)
+            execute(
+              config,
+              workspace,
+              members,
+              command_line,
+              argv,
+              jobs,
+              opts,
+              capture?,
+              not global.json
+            )
 
           failed = Enum.any?(results, &(&1.status != 0))
           code = if failed, do: 1, else: 0
 
           {:result,
-           %{workspace: workspace.name, command: command, dry_run: false, results: results},
+           %{workspace: workspace.name, command: command_line, dry_run: false, results: results},
            &render_result/1, code}
       end
     end
   end
 
-  defp execute(config, workspace, members, command, jobs, opts, capture?, print) do
+  defp execute(config, workspace, members, command, argv, jobs, opts, capture?, print) do
     if capture? do
       members
       |> Task.async_stream(
@@ -56,7 +66,7 @@ defmodule Gitspace.CLI.Exec do
           name = member_name(current)
 
           try do
-            capture_member(config, workspace, current, name, command)
+            capture_member(config, workspace, current, name, command, argv)
           rescue
             error ->
               %{member: name, status: nil, reason: Exception.message(error), output: nil}
@@ -85,7 +95,7 @@ defmodule Gitspace.CLI.Exec do
         name = member_name(current)
         IO.puts("== #{name}")
 
-        case run_member(config, workspace, current, name, command) do
+        case run_member(config, workspace, current, name, command, argv) do
           {:ok, status} ->
             results = [%{member: name, status: status, reason: nil, output: nil} | results]
 
@@ -104,10 +114,10 @@ defmodule Gitspace.CLI.Exec do
     end
   end
 
-  defp capture_member(config, workspace, member, name, command) do
+  defp capture_member(config, workspace, member, name, command, argv) do
     case Scripts.env(config, "#{workspace.name}:#{name}", %{"GITSPACE_COMMAND" => command}) do
       {:ok, env} ->
-        case Scripts.run_command(command, [],
+        case Scripts.run_command(hd(argv), tl(argv),
                cd: member.checkout.path,
                env: env,
                output: :capture
@@ -121,10 +131,14 @@ defmodule Gitspace.CLI.Exec do
     end
   end
 
-  defp run_member(config, workspace, member, name, command) do
+  defp run_member(config, workspace, member, name, command, argv) do
     with {:ok, env} <-
            Scripts.env(config, "#{workspace.name}:#{name}", %{"GITSPACE_COMMAND" => command}) do
-      Scripts.run_command(command, [], cd: member.checkout.path, env: env, output: :stream)
+      Scripts.run_command(hd(argv), tl(argv),
+        cd: member.checkout.path,
+        env: env,
+        output: :stream
+      )
     end
   end
 
@@ -198,7 +212,7 @@ defmodule Gitspace.CLI.Exec do
 
   defp command([]), do: {:error, Error.new(:usage, "usage: gitspace exec [target] -- <command>")}
 
-  defp command(parts), do: {:ok, Enum.join(parts, " ")}
+  defp command(parts), do: {:ok, Enum.join(parts, " "), parts}
 
   defp target([]), do: {:ok, "."}
   defp target([target]), do: {:ok, target}

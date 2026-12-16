@@ -45,6 +45,13 @@ defmodule Gitspace.CLI.TasksTest do
     assert output =~ b
   end
 
+  test "exec preserves argument boundaries", %{workspace: _workspace} do
+    {output, 0} =
+      cli(["exec", "vemags@dev", "--only", "a", "--", "printf", "%s\\n", "a b", "c;d"])
+
+    assert output =~ "a b\nc;d"
+  end
+
   test "exec supports --only", %{workspace: workspace} do
     a = member_path(workspace, "a")
     b = member_path(workspace, "b")
