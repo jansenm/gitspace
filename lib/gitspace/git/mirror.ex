@@ -45,7 +45,7 @@ defmodule Gitspace.Git.Mirror do
   end
 
   defp init_from_reference!(bare, url, reference) do
-    Git.run!(["clone", "--bare", "--reference", reference, "--dissociate", url, bare])
+    Git.run!(["clone", "--bare", "--reference", reference, "--dissociate", "--", url, bare])
 
     default = default_branch_from_head(bare)
 

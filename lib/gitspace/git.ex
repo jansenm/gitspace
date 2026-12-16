@@ -34,7 +34,9 @@ defmodule Gitspace.Git do
     GIT_CEILING_DIRECTORIES
     GIT_PREFIX
     GIT_NAMESPACE
+    GIT_CONFIG
     GIT_CONFIG_COUNT
+    GIT_CONFIG_PARAMETERS
   )
 
   @type result :: %{
@@ -93,7 +95,14 @@ defmodule Gitspace.Git do
   defp build_command(args, extra_env, locks?) do
     env_bin = System.find_executable("env") || "/usr/bin/env"
 
-    scrub = Enum.flat_map(@scrub, &["-u", &1])
+    dynamic_scrub =
+      System.get_env()
+      |> Map.keys()
+      |> Enum.filter(&String.starts_with?(&1, ["GIT_CONFIG_KEY_", "GIT_CONFIG_VALUE_"]))
+      |> Enum.sort()
+      |> Enum.flat_map(&["-u", &1])
+
+    scrub = Enum.flat_map(@scrub, &["-u", &1]) ++ dynamic_scrub
 
     assignments =
       ["LC_ALL=C", "GIT_TERMINAL_PROMPT=0", "GIT_PAGER=cat"] ++

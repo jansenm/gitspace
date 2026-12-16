@@ -1655,7 +1655,28 @@ defmodule Gitspace.Repos do
   defp validate_remote_key(_key), do: :ok
 
   defp validate_url(""), do: {:error, Error.new(:usage, "repository URL is required")}
-  defp validate_url(_), do: :ok
+
+  defp validate_url(url) when is_binary(url) do
+    cond do
+      String.starts_with?(url, "-") ->
+        {:error,
+         Error.new(:usage, "repository URL must not start with '-': #{url}",
+           hint: "pass the URL without an option prefix"
+         )}
+
+      String.contains?(url, ["\0", "\r", "\n"]) ->
+        {:error, Error.new(:usage, "repository URL contains control characters")}
+
+      Regex.match?(~r/^[A-Za-z][A-Za-z0-9+.-]*::/, url) ->
+        {:error,
+         Error.new(:usage, "external git transport helpers are not allowed: #{url}",
+           hint: "use an http(s), ssh, git or file URL or a local path"
+         )}
+
+      true ->
+        :ok
+    end
+  end
 
   defp resolve_source(source, remote_name) do
     path = Path.expand(source)

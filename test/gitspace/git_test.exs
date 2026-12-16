@@ -37,6 +37,22 @@ defmodule Gitspace.GitTest do
     end
   end
 
+  test "scrubs GIT_CONFIG and GIT_CONFIG_PARAMETERS so config cannot be injected" do
+    dir = Fixtures.source_repo!()
+    config_file = Path.join(Fixtures.tmp_dir!("git-config"), "injected.config")
+    File.write!(config_file, "[test]\n\tinjected = yes\n")
+    System.put_env("GIT_CONFIG", config_file)
+    System.put_env("GIT_CONFIG_PARAMETERS", "'test.parameter=yes'")
+
+    try do
+      assert {:error, _result} = Git.run(["config", "--get", "test.injected"], cd: dir)
+      assert {:error, _result} = Git.run(["config", "--get", "test.parameter"], cd: dir)
+    after
+      System.delete_env("GIT_CONFIG")
+      System.delete_env("GIT_CONFIG_PARAMETERS")
+    end
+  end
+
   test "passes extra environment to the child" do
     dir = Fixtures.source_repo!()
     out = Git.run!(["var", "GIT_AUTHOR_IDENT"], cd: dir, env: [{"GIT_AUTHOR_NAME", "Agent"}])

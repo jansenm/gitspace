@@ -18,6 +18,13 @@ defmodule Gitspace.ReposTest do
     assert found.slug == "demo"
   end
 
+  test "rejects option-like URLs and external transport helpers", %{config: config} do
+    for url <- ["-oops", "ext::sh -c true", "helper::repo", "https://example.com/a\nb"] do
+      assert {:error, error} = Repos.add(config, url)
+      assert error.code == :usage
+    end
+  end
+
   test "the same remote under another name is a conflict", %{config: config} do
     source = Fixtures.source_repo!()
     assert {:ok, _} = Repos.add(config, Fixtures.repo_url(source), name: "demo")
