@@ -95,6 +95,82 @@ defmodule Gitspace.CLI.ConfigBundleTest do
     assert [%{"action" => "exists"}] = again_data["projects"]
   end
 
+  test "config import rejects invalid project names before creating repos", %{config: config} do
+    other = Fixtures.source_repo!()
+    url = Fixtures.repo_url(other)
+    key = Layout.normalize_remote(url)
+
+    bundle = %{
+      "app" => "gitspace",
+      "schema_version" => 1,
+      "repos" => [
+        %{
+          "alias" => "would-create",
+          "origin_kind" => "remote",
+          "remote_url" => url,
+          "remote_key" => key,
+          "default_branch" => "main"
+        }
+      ],
+      "projects" => [%{"name" => "bad/name", "members" => ["would-create"]}]
+    }
+
+    path = Path.join(config.data_dir, "bad-bundle.json")
+    File.write!(path, Jason.encode!(bundle))
+
+    {output, 7} = cli(["config", "import", path, "--yes", "--no-fetch", "--json"])
+    error = Jason.decode!(output)["error"]
+    assert error["code"] == "invalid_config"
+    assert error["message"] =~ "bad/name"
+    assert {:error, _} = Repos.get(config, "would-create")
+    assert {:error, _} = Projects.get(config, "bad/name")
+  end
+
+  test "config import rolls back created repos when project creation fails", %{config: config} do
+    other = Fixtures.source_repo!()
+    url = Fixtures.repo_url(other)
+    key = Layout.normalize_remote(url)
+
+    blocked = Path.join(config.projects_root, "blocked")
+    File.mkdir_p!(blocked)
+    File.write!(Path.join(blocked, "keep.txt"), "keep\n")
+
+    bundle = %{
+      "app" => "gitspace",
+      "schema_version" => 1,
+      "repos" => [
+        %{
+          "alias" => "rollback-me",
+          "origin_kind" => "remote",
+          "remote_url" => url,
+          "remote_key" => key,
+          "default_branch" => "main"
+        }
+      ],
+      "projects" => [%{"name" => "blocked", "members" => ["rollback-me"]}]
+    }
+
+    path = Path.join(config.data_dir, "rollback-bundle.json")
+    File.write!(path, Jason.encode!(bundle))
+
+    {output, 4} = cli(["config", "import", path, "--yes", "--no-fetch", "--json"])
+    error = Jason.decode!(output)["error"]
+    assert error["code"] == "conflict"
+    assert error["details"]["created_repos"] == ["rollback-me"]
+    assert error["details"]["rolled_back"]
+    assert {:error, _} = Repos.get(config, "rollback-me")
+    assert {:error, _} = Projects.get(config, "blocked")
+    assert File.read!(Path.join(blocked, "keep.txt")) == "keep\n"
+
+    File.rm!(Path.join(blocked, "keep.txt"))
+    assert {:ok, _} = Projects.get(config, "demo")
+
+    {retry, 0} = cli(["config", "import", path, "--yes", "--no-fetch", "--json"])
+    assert Jason.decode!(retry)["ok"]
+    assert {:ok, _} = Repos.get(config, "rollback-me")
+    assert {:ok, _} = Projects.get(config, "blocked")
+  end
+
   defp cli(args) do
     {code, output} = ExUnit.CaptureIO.with_io(fn -> Gitspace.CLI.run(args) end)
     {output, code}

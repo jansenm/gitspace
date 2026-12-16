@@ -98,6 +98,9 @@ not included; local repositories are skipped. `gitspace config import <FILE|->` 
 missing repositories and projects. Existing entries are left untouched. A project whose member
 was skipped is created without that member and the import is reported as partial. Import is
 idempotent and needs `--yes` without a terminal; `--dry-run` and `--no-fetch` are available.
+Invalid project names are rejected during planning, and if creating a project fails later,
+repositories and projects created earlier in the same import are rolled back (reported via
+`details.rolled_back` / `details.rollback_errors`), so the import can simply be retried.
 
 ## Projects, topics and workspaces
 

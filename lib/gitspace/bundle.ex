@@ -350,14 +350,10 @@ defmodule Gitspace.Bundle do
     name = entry["name"]
     members = entry["members"] || []
 
-    cond do
-      not is_binary(name) or name == "" ->
-        {:error, Error.new(:invalid_config, "project entry has no name")}
-
-      match?({:ok, _}, Projects.get(config, name)) ->
+    with {:ok, name} <- project_name(name) do
+      if match?({:ok, _}, Projects.get(config, name)) do
         {:ok, %{name: name, action: :exists, members: [], attrs: %{}, env: %{}, secrets: []}, []}
-
-      true ->
+      else
         with {:ok, env, secrets} <- project_env(entry),
              {:ok, members, warnings} <- resolve_members(name, members, repos) do
           warnings =
@@ -382,6 +378,22 @@ defmodule Gitspace.Bundle do
              secrets: secrets
            }, warnings}
         end
+      end
+    end
+  end
+
+  defp project_name(name) when not is_binary(name) or name == "" do
+    {:error, Error.new(:invalid_config, "project entry has no name")}
+  end
+
+  defp project_name(name) do
+    case Projects.validate_name(name) do
+      {:ok, valid} ->
+        {:ok, valid}
+
+      {:error, error} ->
+        {:error,
+         Error.new(:invalid_config, error.message, hint: error.hint, details: %{project: name})}
     end
   end
 
@@ -442,21 +454,75 @@ defmodule Gitspace.Bundle do
   end
 
   defp execute(config, plan, opts) do
-    with {:ok, created} <- create_repos(config, plan.repos, opts) do
-      case create_projects(config, plan.projects) do
-        :ok ->
-          summary = summary(plan, false, config) |> Map.put(:created_repos, created)
+    case create_repos(config, plan.repos, opts) do
+      {:ok, created_repos} ->
+        case create_projects(config, plan.projects) do
+          {:ok, _created_projects} ->
+            summary = summary(plan, false, config) |> Map.put(:created_repos, created_repos)
 
-          if plan.warnings == [] do
-            {:ok, summary}
-          else
-            {:partial, summary, plan.warnings}
-          end
+            if plan.warnings == [] do
+              {:ok, summary}
+            else
+              {:partial, summary, plan.warnings}
+            end
 
-        {:error, error} ->
+          {:error, error, created_projects} ->
+            errors = rollback(config, created_repos, created_projects)
+            {:error, attach_rollback(error, created_repos, created_projects, errors)}
+        end
+
+      {:error, error} ->
+        created_repos = List.wrap(get_in(error, [:details, :created_repos]))
+
+        if created_repos == [] do
           {:error, error}
-      end
+        else
+          errors = rollback(config, created_repos, [])
+          {:error, attach_rollback(error, created_repos, [], errors)}
+        end
     end
+  end
+
+  defp rollback(config, created_repos, created_projects) do
+    project_errors =
+      Enum.reduce(created_projects, [], fn project, errors ->
+        case Projects.delete(config, project.name) do
+          :ok ->
+            if not project.existed? do
+              _ = File.rm_rf(project.path)
+            end
+
+            errors
+
+          {:error, error} ->
+            ["cannot roll back project #{project.name}: #{error.message}" | errors]
+        end
+      end)
+
+    repo_errors =
+      Enum.reduce(created_repos, [], fn slug, errors ->
+        case Repos.remove(config, slug, force: true) do
+          {:ok, _} ->
+            errors
+
+          {:error, error} ->
+            ["cannot roll back repository #{slug}: #{error.message}" | errors]
+        end
+      end)
+
+    Enum.reverse(project_errors ++ repo_errors)
+  end
+
+  defp attach_rollback(error, created_repos, created_projects, rollback_errors) do
+    details =
+      Map.merge(error.details || %{}, %{
+        created_repos: created_repos,
+        created_projects: Enum.map(created_projects, & &1.name),
+        rolled_back: rollback_errors == [],
+        rollback_errors: rollback_errors
+      })
+
+    Error.new(error.code, error.message, hint: error.hint, details: details)
   end
 
   defp create_repos(config, repos, opts) do
@@ -489,22 +555,34 @@ defmodule Gitspace.Bundle do
   end
 
   defp create_projects(config, projects) do
-    Enum.reduce_while(projects, :ok, fn project, :ok ->
+    Enum.reduce_while(projects, {:ok, []}, fn project, {:ok, created_projects} ->
       if project.action == :create do
+        path = Projects.default_path(config, project.name)
+        existed? = File.exists?(path)
+
         case Projects.create(config, project.name, project_opts(project)) do
           {:ok, created} ->
+            record = %{name: created.name, path: created.path, existed?: existed?}
+
             case write_project_env(created, project) do
-              :ok -> {:cont, :ok}
-              {:error, error} -> {:halt, {:error, error}}
+              :ok ->
+                {:cont, {:ok, [record | created_projects]}}
+
+              {:error, error} ->
+                {:halt, {:error, error, [record | created_projects]}}
             end
 
           {:error, error} ->
-            {:halt, {:error, error}}
+            {:halt, {:error, error, created_projects}}
         end
       else
-        {:cont, :ok}
+        {:cont, {:ok, created_projects}}
       end
     end)
+    |> case do
+      {:ok, created_projects} -> {:ok, Enum.reverse(created_projects)}
+      {:error, error, created_projects} -> {:error, error, Enum.reverse(created_projects)}
+    end
   end
 
   defp write_project_env(project, spec) do

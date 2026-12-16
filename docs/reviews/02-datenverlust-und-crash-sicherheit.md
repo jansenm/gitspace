@@ -38,17 +38,6 @@ Die Erstellung legt zuerst Worktrees an und schreibt den Marker erst danach (`wr
 - Intention vor physischer Aktion persistieren (z. B. temporärer Marker/Journal mit geplanten Membern), oder beim Start/`co` vorhandene valid Worktrees im Zielverzeichnis erkennen und idempotent adoptieren.
 - Expliziter Test: Worktrees anlegen, Marker-Schreiben abbrechen, dann `workspace new` erneut ausführen und `doctor`/`reindex` prüfen.
 
-### F-02-09 – `config import` kann Repos ohne Rollback anlegen, wenn Projekte scheitern
-
-**Schwere:** Niedrig  
-**Orte:** `lib/gitspace/bundle.ex:460-500`
-
-`execute/3` legt zuerst Repositories an (`create_repos/3`) und danach Projekte (`create_projects/3`). Scheitert die Projektanlage (z. B. ungültiger Name, Pfadkonflikt, Schreibfehler bei `.env`), bleiben die neu angelegten Repositories bestehen; der Fehler wird als `{:error, ...}` (nicht als `:partial` mit Zusammenfassung) gemeldet. Ein erneuter Import ist wegen Idempotenz meist möglich, aber der Zwischenzustand ist für Automatisierung schwer unterscheidbar.
-
-**Empfehlung:**
-- Zusammenfassung der bereits angelegten Repos im Fehler mitliefern (`details.created_repos` ist teilweise vorhanden, aber nicht bei Projektfehlern) oder Transaktions-/Rollback-Strategie für neu erzeugte Repos definieren.
-- Test: Bundle mit gültigem Repo und ungültigem Projektnamen; Verhalten und Wiederholbarkeit prüfen.
-
 ### F-02-10 – Metadaten-Updates: Marker zuerst, DB danach ohne Recovery-Hinweis
 
 **Schwere:** Niedrig  
