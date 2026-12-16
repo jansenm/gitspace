@@ -15,15 +15,23 @@ defmodule Gitspace.CLI.Rebase do
          :ok <- confirm_batch_abort(global, opts, mode, rest),
          {:ok, config} <- Helpers.load_config(),
          :ok <- Helpers.start_index(config),
+         :ok <- prepare_journal(config, mode),
          journal = journal(mode, config),
          {:ok, entries} <- entries(config, rest, mode, journal, opts),
          {:ok, fetch_errors} <- fetch(config, entries, opts) do
-      results =
-        entries
-        |> Enum.map(&execute(&1, mode, fetch_errors, journal, opts))
-        |> Enum.map(&refresh(&1, config))
+      {results, journal_error} =
+        Enum.map_reduce(entries, nil, fn entry, journal_error ->
+          result = execute(entry, mode, fetch_errors, journal, opts) |> refresh(config)
 
-      write_journal(config, mode, results)
+          error =
+            journal_error ||
+              case record_result(config, mode, result) do
+                :ok -> nil
+                {:error, error} -> error
+              end
+
+          {result, error}
+        end)
 
       data = %{
         mode: mode,
@@ -31,9 +39,22 @@ defmodule Gitspace.CLI.Rebase do
         entries: Enum.map(results, &Map.drop(&1, [:checkout, :repo_struct]))
       }
 
-      respond(data)
+      if journal_error do
+        {:partial, data, &render/1, journal_error}
+      else
+        respond(data)
+      end
     end
   end
+
+  defp prepare_journal(config, :start) do
+    RebaseJournal.save(config, %{
+      "started_at" => DateTime.utc_now() |> DateTime.to_iso8601(),
+      "entries" => []
+    })
+  end
+
+  defp prepare_journal(_config, _mode), do: :ok
 
   defp include_snoozed_opt(opts, global) do
     if global.include_snoozed, do: Keyword.put(opts, :include_snoozed, true), else: opts
@@ -697,41 +718,23 @@ defmodule Gitspace.CLI.Rebase do
     |> MapSet.new()
   end
 
-  defp write_journal(config, :start, results) do
-    entries =
-      results
-      |> Enum.flat_map(fn result ->
-        case Map.get(result, :old_head) do
-          head when is_binary(head) ->
-            [
-              %{
-                "path" => result.path,
-                "repo" => result[:repo],
-                "branch" => result[:branch],
-                "old_head" => head,
-                "new_head" => result[:new_head],
-                "status" => Atom.to_string(result.status)
-              }
-            ]
+  defp record_result(config, :start, result) do
+    case Map.get(result, :old_head) do
+      head when is_binary(head) ->
+        RebaseJournal.record(config, result.path, %{
+          "repo" => result[:repo],
+          "branch" => result[:branch],
+          "old_head" => head,
+          "new_head" => result[:new_head],
+          "status" => Atom.to_string(result.status)
+        })
 
-          _ ->
-            []
-        end
-      end)
-
-    RebaseJournal.save(config, %{
-      "started_at" => DateTime.utc_now() |> DateTime.to_iso8601(),
-      "entries" => entries
-    })
+      _ ->
+        :ok
+    end
   end
 
-  defp write_journal(config, :continue, results) do
-    Enum.each(results, &record_continue(config, &1))
-  end
-
-  defp write_journal(_config, _mode, _results), do: :ok
-
-  defp record_continue(config, %{status: :rebased} = result) do
+  defp record_result(config, :continue, %{status: :rebased} = result) do
     RebaseJournal.record(config, result.path, %{
       "branch" => result[:branch],
       "new_head" => result[:new_head],
@@ -739,11 +742,11 @@ defmodule Gitspace.CLI.Rebase do
     })
   end
 
-  defp record_continue(config, %{status: :conflict} = result) do
+  defp record_result(config, :continue, %{status: :conflict} = result) do
     RebaseJournal.record(config, result.path, %{"status" => "conflict"})
   end
 
-  defp record_continue(_config, _result), do: :ok
+  defp record_result(_config, _mode, _result), do: :ok
 
   defp error_text(%{stderr: stderr}) when is_binary(stderr) and stderr != "",
     do: String.trim(stderr)

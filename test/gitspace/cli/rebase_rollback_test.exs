@@ -1,7 +1,7 @@
 defmodule Gitspace.CLI.RebaseRollbackTest do
   use Gitspace.IndexCase, async: false
 
-  alias Gitspace.{Config, Fixtures, Git, Index, Marker, Projects, Repos}
+  alias Gitspace.{Config, Fixtures, Git, Index, Marker, Projects, RebaseJournal, Repos}
   alias Gitspace.Git.Worktree
 
   setup %{config: config} do
@@ -46,6 +46,38 @@ defmodule Gitspace.CLI.RebaseRollbackTest do
     {:ok, _summary} = Index.reindex(config)
 
     {:ok, repo: repo, path: path, source: source}
+  end
+
+  test "refuses to rebase when the journal cannot be written", %{
+    config: config,
+    path: path
+  } do
+    File.mkdir_p!(RebaseJournal.path(config))
+    original = head(path)
+
+    {output, 1} = cli(["rebase", "--json"])
+    data = Jason.decode!(output)
+
+    refute data["ok"]
+    assert data["error"]["message"] =~ "rebase journal"
+    assert head(path) == original
+  end
+
+  test "writes a versioned journal while rebasing", %{config: config, path: path} do
+    Fixtures.configure_user(path)
+    Fixtures.write(path, "local.txt", "local\n")
+    Fixtures.commit!(path, "local work")
+    original = head(path)
+
+    {_, 0} = cli(["rebase", "--json"])
+
+    journal = Jason.decode!(File.read!(RebaseJournal.path(config)))
+    assert journal["schema_version"] == 1
+
+    assert [entry] = journal["entries"]
+    assert entry["path"] == path
+    assert entry["old_head"] == original
+    assert entry["new_head"] == head(path)
   end
 
   test "rollback restores the branch and removes its temporary keep ref", %{
