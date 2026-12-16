@@ -49,7 +49,8 @@ The Makefile wraps the common work; `make help` lists everything.
 make build         # compile with warnings as errors
 make test          # test suite
 make lint          # format check + warnings-as-errors
-make ci            # lint, then tests
+make cover         # full test suite with line-coverage threshold (70%)
+make ci            # lint, tests with coverage, manpage check
 make burrito       # standalone binary
 make man           # lint and render man/gitspace.1
 

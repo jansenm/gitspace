@@ -81,18 +81,6 @@ Es mischen sich `{:ok, ...} | {:error, %Error{}}`, rohe `{:error, reason}` und E
 - Keine Fehler still verwerfen (`_ =`), mindestens loggen/als Detail zurückgeben; `match`-Crashes durch `with`/`case` ersetzen.
 - Property-/Fault-Tests für die kritischen Schreibpfade (siehe Reviews 02/03).
 
-### F-06-07 – Keine statische Analyse/Coverage im Standard-CI
-
-**Schwere:** Niedrig/Mittel  
-**Orte:** `Makefile:lint/ci`, `mix.exs`, Repository-Wurzel (keine `.github`/CI-Konfiguration sichtbar)
-
-`make lint` prüft nur Formatierung und `--warnings-as-errors`; Dialyzer, Credo, Coverage und eine Prüfung auf ungenutzte/dead Code-Pfade fehlen. Bei 274 `@spec`-Angaben und ~410 Funktionsdefinitionen plus vieler Pattern-Matches auf Maps/Structs wäre Dialyzer hilfreich, um Typfehler wie falsche Keyword-/Map-Muster oder unvollständige Rückgaben zu finden.
-
-**Empfehlung:**
-- `dialyzer` (PLT gecacht), `credo` (mindestens konservative Checks) und `mix test --cover` optional in `make check`/CI aufnehmen.
-- Unbenutzte öffentliche Funktionen (z. B. `hello/0`, `CLI.Reindex`) über Compiler-Warnungen/`mix xref unreachable` prüfen.
-- Eine kleine CI-Datei (oder dokumentierter CI-Aufruf) für reproduzierbare Läufe.
-
 ## Positiv aufgefallen
 
 - Klare Trennung von Domänenmodulen und CLI-Modulen; `CLI`-Module sind weitgehend dünne Adapter.

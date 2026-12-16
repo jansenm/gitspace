@@ -52,7 +52,7 @@ ifndef VERBOSE
 .SILENT:
 endif
 
-.PHONY: all build deps test check format format-check lint ci man bench build-info burrito run
+.PHONY: all build deps test check cover format format-check lint ci man bench build-info burrito run
 .PHONY: install install-man uninstall clean mostlyclean distclean maintainer-clean help
 
 ##
@@ -90,6 +90,10 @@ test: build
 ## check               » GNU alias for the test suite
 check: test
 
+## cover               » test suite with line coverage threshold (70%)
+cover:
+	$(MIX) test --cover
+
 ## format              » format the source
 format:
 	$(MIX) format
@@ -101,9 +105,9 @@ format-check:
 ## lint                » formatting plus warnings-as-errors
 lint: format-check build
 
-## ci                  » what CI runs: lint, then tests
+## ci                  » what CI runs: lint, tests with coverage, manpage check
 ci: lint
-	$(MAKE) test
+	$(MAKE) cover
 	$(MAKE) man
 
 ##
