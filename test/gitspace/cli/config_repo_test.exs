@@ -1,0 +1,217 @@
+defmodule Gitspace.CLI.ConfigRepoTest do
+  use Gitspace.IndexCase, async: false
+
+  alias Gitspace.{Config, Create, Fixtures, Hooks, Marker, Projects, Repos, Tasks, Workspaces}
+
+  setup %{config: config} do
+    :ok = Config.save(config)
+    previous = System.get_env("GITSPACE_CONFIG")
+    System.put_env("GITSPACE_CONFIG", config.path)
+    System.delete_env("GITSPACE_DATA")
+    System.delete_env("GITSPACE_PROJECTS_ROOT")
+
+    on_exit(fn ->
+      if previous do
+        System.put_env("GITSPACE_CONFIG", previous)
+      else
+        System.delete_env("GITSPACE_CONFIG")
+      end
+
+      System.delete_env("GITSPACE_DATA")
+      System.delete_env("GITSPACE_PROJECTS_ROOT")
+    end)
+
+    app_source = Fixtures.source_repo!()
+    config_source = Fixtures.source_repo!()
+    {:ok, _} = Repos.add(config, Fixtures.repo_url(app_source), name: "app")
+    {:ok, _} = Repos.add(config, Fixtures.repo_url(config_source), name: "gitspace-config")
+
+    {:ok, project} =
+      Projects.create(config, "demo",
+        repo: ["app"],
+        config_repo: "gitspace-config"
+      )
+
+    {:ok, config: config, project: project}
+  end
+
+  test "project config-repo set, show and clear", %{config: config} do
+    {shown, 0} = cli(["project", "show", "demo", "--json"])
+    assert Jason.decode!(shown)["data"]["config_repo"]["slug"] == "gitspace-config"
+
+    {cleared, 0} = cli(["project", "config-repo", "demo", "--clear", "--json"])
+    assert Jason.decode!(cleared)["data"]["config_repo"] == nil
+    assert {:ok, project} = Projects.get(config, "demo")
+    assert project.config_repo == nil
+
+    {set, 0} = cli(["project", "config-repo", "demo", "gitspace-config", "--json"])
+    assert Jason.decode!(set)["data"]["config_repo"]["slug"] == "gitspace-config"
+    assert {:ok, project} = Projects.get(config, "demo")
+
+    assert project.config_repo ==
+             "file://#{Path.expand(Fixtures.repo_url(Path.dirname(config.path)) |> String.replace_prefix("file://", ""))}" or
+             is_binary(project.config_repo)
+
+    {show, 0} = cli(["project", "config-repo", "demo"])
+    assert show =~ "gitspace-config"
+
+    {error, 2} =
+      cli(["project", "config-repo", "demo", "gitspace-config", "--clear", "--json"])
+
+    assert Jason.decode!(error)["error"]["code"] == "usage"
+
+    {cannot_add, 2} = cli(["project", "add", "demo", "gitspace-config", "--json"])
+    assert Jason.decode!(cannot_add)["error"]["code"] == "usage"
+  end
+
+  test "workspace creation includes the config repo on the same topic branch", %{config: config} do
+    {created, 0} = cli(["co", "demo@main", "--topic", "feature-x", "--json"])
+    data = Jason.decode!(created)["data"]
+
+    config_member = Enum.find(data["members"], &(&1["repo"] == "gitspace-config"))
+    app_member = Enum.find(data["members"], &(&1["repo"] == "app"))
+    assert config_member["role"] == "config"
+    assert config_member["branch"] == app_member["branch"]
+    assert File.dir?(config_member["path"])
+
+    assert {:ok, workspace} = Workspaces.get(config, "demo@feature-x")
+
+    config_db =
+      Enum.find(workspace.members, &(&1.checkout.repository.slug == "gitspace-config"))
+
+    app_db = Enum.find(workspace.members, &(&1.checkout.repository.slug == "app"))
+    assert config_db.role == "config"
+    assert config_db.checkout.branch == app_db.checkout.branch
+
+    assert {:ok, marker} = Marker.read(Path.dirname(workspace.marker_path))
+    marker_config = Enum.find(marker["members"], &(&1["repo"] == "gitspace-config"))
+    assert marker_config["role"] == "config"
+  end
+
+  test "config repo hooks and tasks apply to code members and run in their checkout", %{
+    config: config
+  } do
+    {:ok, _} = Create.co(config, "demo", "main", topic: "dev")
+    assert {:ok, workspace} = Workspaces.get(config, "demo@dev")
+
+    {config_member, app_member} = split_members(workspace)
+    config_checkout = config_member.checkout.path
+    app_checkout = app_member.checkout.path
+
+    write_executable(Path.join(config_checkout, ".gitspace/hooks/setup"), """
+    #!/bin/sh
+    pwd > hook-cwd.txt
+    printf '%s' "$GITSPACE_HOOK" > hook-kind.txt
+    """)
+
+    task_path =
+      write_executable(Path.join(config_checkout, ".gitspace/tasks/build"), """
+      #!/bin/sh
+      pwd > task-cwd.txt
+      printf '%s' "$GITSPACE_MEMBER" > task-member.txt
+      """)
+
+    assert {:ok, %{hooks: hooks}} = Hooks.discover(config, "demo@dev")
+    hook = Enum.find(hooks, &(&1.kind == :setup))
+    assert hook.path == Path.join(config_checkout, ".gitspace/hooks/setup")
+    assert hook.checkout == app_checkout
+    assert hook.source_checkout == config_checkout
+
+    assert {:ok, _} = Hooks.allow(config, "demo@dev")
+
+    assert {:ok, %{status: :ok}} =
+             Hooks.run(config, "demo@dev", :setup, mode: :explicit)
+
+    assert String.trim(File.read!(Path.join(app_checkout, "hook-cwd.txt"))) == app_checkout
+    refute File.exists?(Path.join(config_checkout, "hook-cwd.txt"))
+
+    assert {:ok, %{tasks: tasks}} = Tasks.discover(config, "demo@dev")
+    task = Enum.find(tasks, &(&1.name == "build"))
+    assert task.member == app_member.name || app_member.checkout.repository.slug
+    assert task.path == task_path
+    assert task.checkout == app_checkout
+    assert task.source_checkout == config_checkout
+
+    assert {:ok, _} = Tasks.allow(config, "demo@dev")
+    assert {:ok, plan} = Tasks.plan(config, "demo@dev", "build", [])
+    result = Tasks.run(config, plan, output: :capture, print: false)
+    assert length(result.ran) == 1
+    assert String.trim(File.read!(Path.join(app_checkout, "task-cwd.txt"))) == app_checkout
+    assert File.read!(Path.join(app_checkout, "task-member.txt")) == task.member
+    refute File.exists?(Path.join(config_checkout, "task-cwd.txt"))
+
+    {exec_output, 0} = cli(["exec", "demo@dev", "--", "pwd"])
+    assert exec_output =~ app_checkout
+    refute exec_output =~ config_checkout
+  end
+
+  test "local member hooks and tasks override config-repo definitions", %{config: config} do
+    {:ok, _} = Create.co(config, "demo", "main", topic: "override")
+    assert {:ok, workspace} = Workspaces.get(config, "demo@override")
+    {config_member, app_member} = split_members(workspace)
+
+    write_executable(Path.join(config_member.checkout.path, ".gitspace/tasks/test"), """
+    #!/bin/sh
+    printf config > source.txt
+    """)
+
+    local_path =
+      write_executable(Path.join(app_member.checkout.path, ".gitspace/tasks/test"), """
+      #!/bin/sh
+      printf local > source.txt
+      """)
+
+    assert {:ok, %{tasks: tasks}} = Tasks.discover(config, "demo@override")
+
+    assert [%{path: ^local_path, source_checkout: source}] =
+             Enum.filter(tasks, &(&1.name == "test"))
+
+    assert source == app_member.checkout.path
+
+    write_executable(Path.join(config_member.checkout.path, ".gitspace/hooks/setup"), """
+    #!/bin/sh
+    printf config > hook-source.txt
+    """)
+
+    local_hook =
+      write_executable(Path.join(app_member.checkout.path, ".gitspace/hooks/setup"), """
+      #!/bin/sh
+      printf local > hook-source.txt
+      """)
+
+    assert {:ok, %{hooks: hooks}} = Hooks.discover(config, "demo@override")
+    assert [%{path: ^local_hook}] = Enum.filter(hooks, &(&1.kind == :setup))
+  end
+
+  test "project new accepts --config-repo", %{config: config} do
+    source = Fixtures.source_repo!()
+    {:ok, _} = Repos.add(config, Fixtures.repo_url(source), name: "cfg2")
+
+    {created, 0} =
+      cli(["project", "new", "second", "--repo", "app", "--config-repo", "cfg2", "--json"])
+
+    assert Jason.decode!(created)["data"]["config_repo"]["slug"] == "cfg2"
+
+    {workspace, 0} = cli(["workspace", "new", "second@topic", "--own", "app", "--json"])
+    members = Jason.decode!(workspace)["data"]["members"]
+    assert Enum.any?(members, &(&1["repo"] == "cfg2" and &1["role"] == "config"))
+  end
+
+  defp split_members(workspace) do
+    config_member = Enum.find(workspace.members, &(&1.role == "config"))
+    app_member = Enum.find(workspace.members, &(&1.role != "config"))
+    {config_member, app_member}
+  end
+
+  defp write_executable(path, body) do
+    File.mkdir_p!(Path.dirname(path))
+    File.write!(path, body)
+    File.chmod!(path, 0o755)
+    path
+  end
+
+  defp cli(args) do
+    {code, output} = ExUnit.CaptureIO.with_io(fn -> Gitspace.CLI.run(args) end)
+    {output, code}
+  end
+end

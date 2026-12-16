@@ -42,6 +42,7 @@ defmodule Gitspace.Tasks do
     :hash,
     :trusted,
     :executable,
+    :source_checkout,
     wants: [],
     needs: []
   ]
@@ -60,6 +61,7 @@ defmodule Gitspace.Tasks do
           hash: String.t() | nil,
           trusted: boolean(),
           executable: boolean(),
+          source_checkout: Path.t() | nil,
           wants: [String.t()],
           needs: [String.t()]
         }
@@ -78,12 +80,16 @@ defmodule Gitspace.Tasks do
           {:ok, %{workspace: Workspace.t(), tasks: [t()]}} | {:error, Error.t()}
   def discover(%Config{} = config, target) do
     with {:ok, {workspace, member}} <- Targets.workspace_context(config, target) do
-      members = if member, do: [member], else: workspace.members
+      targets = target_members(workspace, member)
+      config_member = Enum.find(workspace.members, &(&1.role == "config"))
 
-      members
+      targets
       |> Enum.reduce_while({:ok, []}, fn current, {:ok, acc} ->
-        case discover_member(config, current) do
-          {:ok, tasks} -> {:cont, {:ok, acc ++ tasks}}
+        with {:ok, local} <- discover_member(config, current),
+             {:ok, inherited} <- discover_config_tasks(config, config_member, current) do
+          tasks = merge_by_name(inherited, local)
+          {:cont, {:ok, acc ++ tasks}}
+        else
           {:error, error} -> {:halt, {:error, error}}
         end
       end)
@@ -92,6 +98,23 @@ defmodule Gitspace.Tasks do
         error -> error
       end
     end
+  end
+
+  defp target_members(workspace, nil), do: Enum.reject(workspace.members, &(&1.role == "config"))
+  defp target_members(_workspace, %{role: "config"}), do: []
+  defp target_members(_workspace, member), do: [member]
+
+  defp discover_config_tasks(_config, nil, _target), do: {:ok, []}
+
+  defp discover_config_tasks(config, config_member, target) do
+    discover_tasks_source(config, config_member, target, :config)
+  end
+
+  defp merge_by_name(inherited, local) do
+    local_names = MapSet.new(local, & &1.name)
+
+    (Enum.reject(inherited, &MapSet.member?(local_names, &1.name)) ++ local)
+    |> Enum.sort_by(& &1.name)
   end
 
   @doc "Trusts every task definition in the target."
@@ -366,14 +389,29 @@ defmodule Gitspace.Tasks do
   end
 
   defp discover_member(%Config{} = config, member) do
-    checkout = member.checkout
-    repo = checkout.repository
-    root = checkout.path
+    discover_tasks_source(config, member, member, :local)
+  end
+
+  defp discover_tasks_source(%Config{} = config, source_member, target_member, origin) do
+    source_checkout = source_member.checkout
+    target_checkout = target_member.checkout
+    source_repo = source_checkout.repository
+    target_repo = target_checkout.repository
+    root = source_checkout.path
     script_dir = Path.join(root, @task_dir)
     toml_path = Path.join(root, @toml_file)
-    identity = (repo && repo.remote_key) || root
-    member_name = member.name || (repo && repo.slug) || Path.basename(root)
-    repo_name = repo && repo.slug
+
+    identity =
+      case origin do
+        :config -> (source_repo && source_repo.remote_key) || root
+        :local -> (target_repo && target_repo.remote_key) || target_checkout.path
+      end
+
+    member_name =
+      target_member.name || (target_repo && target_repo.slug) ||
+        Path.basename(target_checkout.path)
+
+    repo_name = target_repo && target_repo.slug
 
     with :ok <- ensure_gitspace_dir(root),
          {:ok, entries} <- read_toml(toml_path),
@@ -404,7 +442,8 @@ defmodule Gitspace.Tasks do
             repo: repo_name,
             identity: identity,
             member: member_name,
-            checkout: root,
+            checkout: target_checkout.path,
+            source_checkout: root,
             script: script,
             command: command,
             description: entry["description"],
@@ -664,7 +703,9 @@ defmodule Gitspace.Tasks do
   @doc false
   @spec unchanged?(t()) :: boolean()
   def unchanged?(%__MODULE__{} = task) do
-    is_binary(task.hash) and hash(task.checkout) == task.hash and
+    source = task.source_checkout || task.checkout
+
+    is_binary(task.hash) and hash(source) == task.hash and
       (is_nil(task.script) or regular_file?(task.script))
   end
 
@@ -815,7 +856,12 @@ defmodule Gitspace.Tasks do
     only = name_set(opts[:only])
     excluded = name_set(opts[:exclude])
 
-    members = if member_filter, do: [member_filter], else: workspace.members
+    members =
+      cond do
+        member_filter && member_filter.role == "config" -> []
+        member_filter -> [member_filter]
+        true -> Enum.reject(workspace.members, &(&1.role == "config"))
+      end
 
     Enum.filter(members, fn member ->
       names = member_names(workspace, member)

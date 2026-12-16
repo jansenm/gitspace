@@ -628,14 +628,16 @@ defmodule Gitspace.CLI.Spec do
           summary: "create a project",
           usage: [
             "gitspace project new <name> [--repo <alias>]... [--at <path>]",
-            "    [--description D] [--branch-template T] [--default-ref REF]"
+            "    [--description D] [--branch-template T] [--default-ref REF]",
+            "    [--config-repo <repo>]"
           ],
           flags: [
             repo: :keep,
             at: :string,
             description: :string,
             branch_template: :string,
-            default_ref: :string
+            default_ref: :string,
+            config_repo: :string
           ],
           subcommands: [],
           hidden: false
@@ -657,6 +659,18 @@ defmodule Gitspace.CLI.Spec do
             "gitspace project edit [<name>] [--description D] [--clear-description]"
           ],
           flags: [description: :string, clear_description: :boolean],
+          subcommands: [],
+          hidden: false
+        },
+        %{
+          name: "config-repo",
+          aliases: [],
+          summary: "set, clear or show the project config repository",
+          usage: [
+            "gitspace project config-repo [<project>] [--clear]",
+            "gitspace project config-repo <project> <repo>"
+          ],
+          flags: [clear: :boolean],
           subcommands: [],
           hidden: false
         },

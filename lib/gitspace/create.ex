@@ -66,7 +66,14 @@ defmodule Gitspace.Create do
          {:ok, member_names} <- co_member_names(selected, opts),
          {:ok, topic} <- co_topic(ref, opts, project, selected),
          :ok <- validate_co_options(opts, topic),
-         {:ok, branch_mode} <- co_branch_mode(opts, ref) do
+         {:ok, branch_mode} <- co_branch_mode(opts, ref),
+         {:ok, config_repo} <- project_config_repo(config, project) do
+      selected =
+        case config_repo do
+          nil -> selected
+          repo -> Enum.reject(selected, &(&1.id == repo.id))
+        end
+
       specs =
         Enum.map(selected, fn repo ->
           %{
@@ -76,7 +83,7 @@ defmodule Gitspace.Create do
             ref: ref,
             branch_mode: branch_mode
           }
-        end)
+        end) ++ config_repo_specs(config_repo, ref, branch_mode)
 
       workspace_new(
         config,
@@ -90,6 +97,75 @@ defmodule Gitspace.Create do
           created_by: "co"
         )
       )
+    end
+  end
+
+  defp project_config_repo(_config, %{config_repo: nil}), do: {:ok, nil}
+
+  defp project_config_repo(_config, %{config_repo: key} = project) do
+    case Repo.get_by(Repository, remote_key: key) do
+      nil ->
+        {:error,
+         Error.new(:not_found, "config repository for #{project.name} is not registered",
+           hint:
+             "restore it with `gitspace repo add` or clear it with `gitspace project config-repo #{project.name} --clear`",
+           details: %{project: project.name, remote_key: key}
+         )}
+
+      repo ->
+        {:ok, repo}
+    end
+  end
+
+  defp config_repo_specs(nil, _ref, _branch_mode), do: []
+
+  defp config_repo_specs(repo, ref, branch_mode) do
+    [
+      %{
+        repo: repo,
+        member_name: nil,
+        ownership: "owned",
+        ref: ref,
+        branch_mode: branch_mode,
+        role: "config"
+      }
+    ]
+  end
+
+  defp ensure_config_repo_spec(_config, %{config_repo: nil}, specs, _opts), do: {:ok, specs}
+
+  defp ensure_config_repo_spec(config, project, specs, opts) do
+    with {:ok, config_repo} <- project_config_repo(config, project) do
+      specs =
+        case Enum.split_with(specs, &(&1.repo.id == config_repo.id)) do
+          {[], rest} ->
+            branch_mode = config_repo_branch_mode(opts)
+
+            spec = %{
+              repo: config_repo,
+              member_name: nil,
+              ownership: "owned",
+              ref: nil,
+              branch_mode: branch_mode,
+              role: "config"
+            }
+
+            rest ++ [spec]
+
+          {existing, rest} ->
+            existing = Enum.map(existing, &Map.put(&1, :role, "config"))
+            rest ++ existing
+        end
+
+      {:ok, specs}
+    end
+  end
+
+  defp config_repo_branch_mode(opts) do
+    cond do
+      is_binary(opts[:branch]) -> {:create, opts[:branch]}
+      opts[:as_is] -> :default
+      true -> :derive
     end
   end
 
@@ -409,9 +485,10 @@ defmodule Gitspace.Create do
     with {:ok, project_name, raw_topic} <- split_target(name, opts),
          {:ok, topic} <- normalize_topic(raw_topic),
          {:ok, specs} <- resolve_specs(config, owned_specs, borrowed_specs),
+         {:ok, project} <- resolve_project(config, specs, project_name),
+         {:ok, specs} <- ensure_config_repo_spec(config, project, specs, opts),
          :ok <- validate_specs(specs, opts),
          :ok <- validate_base_option(opts[:base], specs),
-         {:ok, project} <- resolve_project(config, specs, project_name),
          {:ok, full_name, work_dir} <- workspace_location(config, project, topic),
          {:ok, existing} <- load_existing(config, work_dir, full_name),
          opts =
@@ -1026,7 +1103,8 @@ defmodule Gitspace.Create do
       branch_exists?: false,
       track_same_name?: false,
       existing_member: nil,
-      base_ref: nil
+      base_ref: nil,
+      role: spec[:role]
     }
 
     result =
@@ -1986,6 +2064,7 @@ defmodule Gitspace.Create do
       detached: checkout.detached,
       ref: plan.ref || checkout.branch || checkout.head_sha,
       head: checkout.head_sha,
+      role: plan[:role],
       action: action_name(plan.action)
     }
   end
@@ -2106,6 +2185,8 @@ defmodule Gitspace.Create do
       "head" => result.head
     }
 
+    base = if is_binary(result[:role]), do: Map.put(base, "role", result[:role]), else: base
+
     case result.ownership do
       "owned" -> Map.put(base, "rel_path", result.name || Path.basename(result.path))
       "borrowed" -> Map.put(base, "path", result.path)
@@ -2137,6 +2218,7 @@ defmodule Gitspace.Create do
           detached: plan.detached,
           ref: plan.ref || plan.desired_branch || plan.head,
           head: plan.head,
+          role: plan[:role],
           action:
             case plan.action do
               :reused -> "reuse"
@@ -2180,6 +2262,7 @@ defmodule Gitspace.Create do
       detached: is_nil(branch) and not is_nil(ref),
       ref: ref,
       head: head,
+      role: marker_member["role"],
       action: (result && result.action) || "kept"
     }
   end

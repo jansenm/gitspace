@@ -457,7 +457,7 @@ a branch with local-only commits is anchored under
 .IR refs/gitspace/keep/branch/ ... 
 first.
 .TP
-.B gitspace project new NAME [\-\-repo ALIAS]... [\-\-at DIR] [\-\-description D] [\-\-branch-template T] [\-\-default-ref REF] [\-\-json]
+.B gitspace project new NAME [\-\-repo ALIAS]... [\-\-at DIR] [\-\-description D] [\-\-branch-template T] [\-\-default-ref REF] [\-\-config-repo REPO] [\-\-json]
 Create a project definition.
 .B \-\-at
 chooses the project directory;
@@ -470,6 +470,20 @@ set the derivation defaults.
 List projects. With
 .BR \-\-refresh ,
 recompute cached checkout status before showing the counters.
+.TP
+.B gitspace project config-repo [PROJECT] [\-\-clear]
+.B gitspace project config-repo PROJECT REPO
+Show, set or clear the project's dedicated gitspace config repository.
+The config repository is not a normal project member: every new workspace
+checks it out as an owned member with role
+.BR config ,
+on the same topic branch as the other members. Its
+.I .gitspace/hooks
+and
+.I .gitspace/tasks
+apply workspace-wide to the other members and execute in their checkouts;
+local member definitions override config-repo hooks/tasks of the same kind or
+name. Secrets stay in project/workspace env files, not in the config repo.
 .TP
 .B gitspace project edit [NAME] [\-\-description D|--clear-description]
 Change the project description. Without NAME, the project containing the

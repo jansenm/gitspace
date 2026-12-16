@@ -171,7 +171,12 @@ defmodule Gitspace.CLI.Exec do
     only = name_set(opts[:only])
     excluded = name_set(opts[:exclude])
 
-    members = if member, do: [member], else: workspace.members
+    members =
+      cond do
+        member && member.role == "config" -> []
+        member -> [member]
+        true -> Enum.reject(workspace.members, &(&1.role == "config"))
+      end
 
     Enum.filter(members, fn current ->
       names = Targets.member_names(current)

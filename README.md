@@ -36,7 +36,7 @@ Further documentation:
 or redirect stdout). Those exceptions return a usage error (exit 2) when combined with
 `--json` and are listed by `gitspace help` and `gitspace help <command>`.
 
-555 checks (551 tests, 4 properties) in ~141 s.
+560 checks (556 tests, 4 properties) in ~142 s.
 
 ## Commands
 
@@ -150,6 +150,25 @@ gitspace project new acme-java --at /mnt/customer/acme-java
 Projects are user intent and live in `<data>/projects.toml`. A project can contain one repo or
 many; a repository may belong to more than one project. `repo add --project P` registers and
 links in one step.
+
+### Dedicated gitspace config repository
+
+A project can reference one dedicated, versioned config repository. It is checked out
+automatically in every workspace as an owned member with role `config`, follows the same
+topic branch as the code members, and is not listed as a normal project member:
+
+```sh
+gitspace project new vemags --repo api --repo web --config-repo gitspace-config
+gitspace project config-repo vemags gitspace-config
+gitspace project config-repo vemags --clear
+```
+
+Put `.gitspace/hooks/` and `.gitspace/tasks/` in the config repository. They apply to all
+non-config members of the workspace and run in the target member's checkout, so setup
+hooks and build/deploy tasks can change with the topic branch and merge with the feature.
+Local `.gitspace/` definitions in a member checkout override config-repo hooks/tasks with
+the same kind or task name. Secrets still belong in project/workspace env files and
+`.env.secrets`, never in the config repository.
 
 ### `co` and branch modes
 
@@ -506,6 +525,9 @@ dotenv layers, and sources `<workspace>/.envrc.local` when present. Repo-specifi
 `.env` files still need `--members`.
 
 ## Hooks
+
+A project's dedicated config repository can provide shared hooks; they appear as hooks for
+each non-config member and execute in that member's checkout.
 
 A member checkout may provide executable lifecycle hooks:
 

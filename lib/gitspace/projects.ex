@@ -12,7 +12,7 @@ defmodule Gitspace.Projects do
   the parent of that directory. Defaults are created under `projects.root`.
   """
 
-  alias Gitspace.{AtomicFile, Config, Error, Layout, Marker, Repo}
+  alias Gitspace.{AtomicFile, Config, Error, Layout, Marker, Repo, Repos}
   alias Gitspace.Index.Repository
 
   @projects_file "projects.toml"
@@ -25,6 +25,7 @@ defmodule Gitspace.Projects do
             branch_template: nil,
             default_ref: nil,
             members: [],
+            config_repo: nil,
             source: "explicit"
 
   @type t :: %__MODULE__{
@@ -34,6 +35,7 @@ defmodule Gitspace.Projects do
           branch_template: String.t() | nil,
           default_ref: String.t() | nil,
           members: [String.t()],
+          config_repo: String.t() | nil,
           source: String.t()
         }
 
@@ -303,6 +305,8 @@ defmodule Gitspace.Projects do
              config,
              opts |> Keyword.get_values(:repo) |> List.flatten()
            ),
+         {:ok, config_repo} <- resolve_config_repo(config, opts[:config_repo]),
+         :ok <- validate_config_repo(config_repo, members),
          path <- Keyword.get(opts, :path) || default_path(config, name),
          {:ok, path} <- validate_explicit_path(config, name, path, opts, projects),
          project = %__MODULE__{
@@ -312,11 +316,53 @@ defmodule Gitspace.Projects do
            branch_template: opts[:branch_template],
            default_ref: opts[:default_ref],
            members: members,
+           config_repo: config_repo,
            source: "explicit"
          },
          :ok <- ensure_path(config, project, projects),
          :ok <- save(config, Map.put(projects, name, project)) do
       {:ok, project}
+    end
+  end
+
+  @doc "Sets or clears the dedicated gitspace config repository of a project."
+  @spec set_config_repo(Config.t(), String.t(), String.t() | nil) ::
+          {:ok, t()} | {:error, Error.t()}
+  def set_config_repo(%Config{} = config, name, selector) do
+    projects = load!(config)
+
+    with {:ok, project} <- fetch(projects, name),
+         {:ok, config_repo} <- resolve_config_repo(config, selector),
+         :ok <- validate_config_repo(config_repo, project.members),
+         project = %{project | config_repo: config_repo},
+         :ok <- save(config, Map.put(projects, project.name, project)) do
+      {:ok, project}
+    end
+  end
+
+  @doc false
+  @spec resolve_config_repo(Config.t(), String.t() | nil) ::
+          {:ok, String.t() | nil} | {:error, Error.t()}
+  def resolve_config_repo(_config, nil), do: {:ok, nil}
+  def resolve_config_repo(_config, ""), do: {:ok, nil}
+
+  def resolve_config_repo(%Config{} = config, selector) do
+    case Repos.get(config, selector) do
+      {:ok, repo} -> {:ok, repo.remote_key}
+      {:error, error} -> {:error, error}
+    end
+  end
+
+  defp validate_config_repo(nil, _members), do: :ok
+
+  defp validate_config_repo(key, members) do
+    if key in members do
+      {:error,
+       Error.new(:usage, "a project's config repository cannot also be a normal member",
+         hint: "remove it from the project members first"
+       )}
+    else
+      :ok
     end
   end
 
@@ -381,7 +427,8 @@ defmodule Gitspace.Projects do
     projects = load!(config)
 
     with {:ok, project} <- fetch(projects, name),
-         {:ok, keys} <- resolve_member_keys(config, selectors) do
+         {:ok, keys} <- resolve_member_keys(config, selectors),
+         :ok <- validate_config_repo(project.config_repo, keys) do
       project = %{project | members: Enum.uniq(project.members ++ keys)}
 
       with :ok <- save(config, Map.put(projects, project.name, project)) do
@@ -783,6 +830,7 @@ defmodule Gitspace.Projects do
       branch_template: Map.get(attrs, "branch_template"),
       default_ref: Map.get(attrs, "default_ref"),
       members: List.wrap(Map.get(attrs, "members", [])),
+      config_repo: Map.get(attrs, "config_repo"),
       source: Map.get(attrs, "source", "explicit")
     }
   end
@@ -796,6 +844,7 @@ defmodule Gitspace.Projects do
       "branch_template" => project.branch_template,
       "default_ref" => project.default_ref,
       "members" => project.members,
+      "config_repo" => project.config_repo,
       "source" => project.source
     }
     |> Enum.reject(fn {_key, value} -> is_nil(value) end)

@@ -76,3 +76,9 @@ set (`PATH`, `HOME`, `USER`, `LOGNAME`, `TMPDIR`, `LANG`, `TERM`, `LC_*`,
 
 The canonical `config set` key list is available in `gitspace help config` and
 `Gitspace.CLI.Config.keys/0`; completion and tests use the same list.
+
+
+Projects can name a dedicated `config_repo` (remote key) in `projects.toml`; the CLI manages it
+with `gitspace project config-repo`. It is checked out as a workspace member with role
+`config` and provides workspace-wide hooks and tasks for the other members.
+

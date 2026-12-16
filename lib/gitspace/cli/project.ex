@@ -12,6 +12,7 @@ defmodule Gitspace.CLI.Project do
       ["edit" | rest] -> edit(global, rest)
       ["env" | rest] -> env(global, rest)
       ["secret" | rest] -> secret(global, rest)
+      ["config-repo" | rest] -> config_repo(global, rest)
       ["add" | rest] -> add(global, rest)
       ["remove" | rest] -> remove(global, rest)
       ["rm" | rest] -> rm(global, rest)
@@ -32,7 +33,8 @@ defmodule Gitspace.CLI.Project do
              path: opts[:at],
              description: opts[:description],
              branch_template: opts[:branch_template],
-             default_ref: opts[:default_ref]
+             default_ref: opts[:default_ref],
+             config_repo: opts[:config_repo]
            ) do
       {:ok, project_map(config, project), &render_show/1}
     end
@@ -44,7 +46,8 @@ defmodule Gitspace.CLI.Project do
       at: :string,
       description: :string,
       branch_template: :string,
-      default_ref: :string
+      default_ref: :string,
+      config_repo: :string
     ] ++ Helpers.global_strict()
   end
 
@@ -127,6 +130,85 @@ defmodule Gitspace.CLI.Project do
 
       {:ok, project_map(config, project, refresh: opts[:refresh], progress: progress),
        &render_show/1}
+    end
+  end
+
+  defp config_repo(_global, args) do
+    with {:ok, opts, rest} <- Helpers.parse(args, [clear: :boolean] ++ Helpers.global_strict()),
+         {:ok, config} <- Helpers.load_config(),
+         :ok <- Helpers.start_index(config),
+         {:ok, project, action} <- config_repo_target(config, rest, opts) do
+      case action do
+        {:set, selector} ->
+          with {:ok, project} <- Projects.set_config_repo(config, project.name, selector) do
+            config_repo_result(config, project)
+          end
+
+        :clear ->
+          with {:ok, project} <- Projects.set_config_repo(config, project.name, nil) do
+            config_repo_result(config, project)
+          end
+
+        :show ->
+          config_repo_result(config, project)
+      end
+    end
+  end
+
+  defp config_repo_target(config, rest, opts) do
+    cond do
+      opts[:clear] == true and rest == [] ->
+        with {:ok, project} <- project_arg([], config, "usage: gitspace project config-repo") do
+          {:ok, project, :clear}
+        end
+
+      opts[:clear] == true and length(rest) == 1 ->
+        with {:ok, project} <- Projects.get(config, hd(rest)) do
+          {:ok, project, :clear}
+        end
+
+      opts[:clear] ->
+        {:error, Error.new(:usage, "usage: gitspace project config-repo [<project>] [--clear]")}
+
+      length(rest) == 0 ->
+        with {:ok, project} <- project_arg([], config, "usage: gitspace project config-repo") do
+          {:ok, project, :show}
+        end
+
+      length(rest) == 1 ->
+        with {:ok, project} <- Projects.get(config, hd(rest)) do
+          {:ok, project, :show}
+        end
+
+      length(rest) == 2 ->
+        with {:ok, project} <- Projects.get(config, hd(rest)) do
+          {:ok, project, {:set, Enum.at(rest, 1)}}
+        end
+
+      true ->
+        {:error, Error.new(:usage, "usage: gitspace project config-repo <project> <repo>")}
+    end
+  end
+
+  defp config_repo_result(_config, project) do
+    repos = Repo.all(Gitspace.Index.Repository) |> Map.new(&{&1.remote_key, &1})
+
+    {:ok,
+     %{
+       project: project.name,
+       config_repo: project_ref(repos, project.config_repo)
+     }, &render_config_repo/1}
+  end
+
+  defp project_ref(_repos, nil), do: nil
+
+  defp project_ref(repos, key) do
+    case Map.get(repos, key) do
+      nil ->
+        %{remote_key: key, slug: nil, remote_url: nil, missing: true}
+
+      repo ->
+        %{remote_key: key, slug: repo.slug, remote_url: repo.remote_url, missing: false}
     end
   end
 
@@ -370,6 +452,7 @@ defmodule Gitspace.CLI.Project do
       default_ref: project.default_ref,
       source: project.source,
       members: members,
+      config_repo: project_ref(repos, project.config_repo),
       workspaces:
         Enum.map(workspaces, fn workspace ->
           %{name: workspace.name, marker_path: workspace.marker_path}
@@ -451,6 +534,14 @@ defmodule Gitspace.CLI.Project do
       IO.puts("  default:    #{project.default_ref}")
     end
 
+    if project.config_repo do
+      ref = project.config_repo
+
+      IO.puts(
+        "  config repo: #{ref.slug || ref.remote_key}#{if ref.missing, do: " (missing)", else: ""}"
+      )
+    end
+
     IO.puts("")
 
     Output.table(
@@ -472,6 +563,17 @@ defmodule Gitspace.CLI.Project do
         IO.puts("  #{workspace.name}")
       end)
     end
+  end
+
+  defp render_config_repo(%{project: project, config_repo: nil}) do
+    IO.puts("#{project}: no config repository")
+  end
+
+  defp render_config_repo(%{project: project, config_repo: config_repo}) do
+    name = config_repo.slug || config_repo.remote_key
+    state = if config_repo.missing, do: " (missing)", else: ""
+    IO.puts("#{project}: config repository #{name}#{state}")
+    if config_repo.remote_url, do: IO.puts("  remote: #{config_repo.remote_url}")
   end
 
   defp render_changed(project) do
@@ -500,7 +602,9 @@ defmodule Gitspace.CLI.Project do
     USAGE
       gitspace project new <name> [--repo <alias>]... [--at <path>]
                                 [--description D] [--branch-template T]
-                                [--default-ref REF] [--json]
+                                [--default-ref REF] [--config-repo <repo>] [--json]
+      gitspace project config-repo [<project>] [--clear]
+      gitspace project config-repo <project> <repo>
       gitspace project ls [--refresh] [--json]
       gitspace project show [<name>] [--refresh] [--json]
       gitspace project edit [<name>] [--description D] [--clear-description] [--json]
@@ -527,6 +631,15 @@ defmodule Gitspace.CLI.Project do
     MEMBERSHIP
       A project is a named set of registered repositories. `add` and `remove`
       change future checkouts only; existing workspaces are never moved.
+
+    CONFIG REPO
+      A project can reference one dedicated repository as its versioned
+      gitspace config. It is checked out as an owned workspace member with role
+      config, follows the topic branch like other members and is not part of
+      the normal project member list. Its .gitspace/hooks and .gitspace/tasks
+      apply workspace-wide to the non-config members; local member .gitspace
+      definitions override config-repo definitions of the same name/kind.
+      Secrets stay in project/workspace env files, not in the config repo.
 
     REMOVING
       `project rm` refuses while workspaces exist. It removes the definition and

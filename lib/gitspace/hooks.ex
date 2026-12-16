@@ -23,6 +23,7 @@ defmodule Gitspace.Hooks do
           identity: String.t(),
           member: String.t(),
           checkout: Path.t(),
+          source_checkout: Path.t() | nil,
           path: Path.t(),
           dir: String.t(),
           hash: String.t(),
@@ -43,57 +44,81 @@ defmodule Gitspace.Hooks do
           {:ok, %{workspace: Workspace.t(), hooks: [hook()]}} | {:error, Error.t()}
   def discover(%Config{} = config, target) do
     with {:ok, workspace} <- workspace_context(config, target) do
+      config_member = Enum.find(workspace.members, &(&1.role == "config"))
+
       hooks =
-        Enum.flat_map(workspace.members, fn member ->
-          checkout = member.checkout
-          repo = checkout.repository
-
-          case safe_hooks_dir(checkout.path) do
-            {:ok, dir} ->
-              hash =
-                case hash_dir(dir) do
-                  value when is_binary(value) -> value
-                  _ -> nil
-                end
-
-              Enum.flat_map(@kinds, fn kind ->
-                path = Path.join(dir, Atom.to_string(kind))
-
-                if regular_file?(path) do
-                  [
-                    %{
-                      kind: kind,
-                      repo: (repo && repo.slug) || Path.basename(checkout.path),
-                      identity: (repo && repo.remote_key) || checkout.path,
-                      member:
-                        member.name || ((repo && repo.slug) || Path.basename(checkout.path)),
-                      checkout: checkout.path,
-                      path: path,
-                      dir: @hook_dir,
-                      hash: hash,
-                      trusted:
-                        is_binary(hash) and
-                          Trust.trusted?(
-                            config,
-                            (repo && repo.remote_key) || checkout.path,
-                            @hook_dir,
-                            hash
-                          ),
-                      executable: executable?(path)
-                    }
-                  ]
-                else
-                  []
-                end
-              end)
-
-            _ ->
-              []
-          end
+        workspace.members
+        |> Enum.reject(&(&1.role == "config"))
+        |> Enum.flat_map(fn member ->
+          local = discover_for(config, member, member, :local)
+          inherited = discover_for(config, config_member, member, :config)
+          merge_by_kind(inherited, local)
         end)
 
       {:ok, %{workspace: workspace, hooks: hooks}}
     end
+  end
+
+  defp discover_for(_config, nil, _target, :config), do: []
+
+  defp discover_for(config, source_member, target_member, origin) do
+    source_checkout = source_member.checkout
+    target_checkout = target_member.checkout
+    source_repo = source_checkout.repository
+    target_repo = target_checkout.repository
+
+    case safe_hooks_dir(source_checkout.path) do
+      {:ok, dir} ->
+        hash =
+          case hash_dir(dir) do
+            value when is_binary(value) -> value
+            _ -> nil
+          end
+
+        identity =
+          case origin do
+            :config -> (source_repo && source_repo.remote_key) || source_checkout.path
+            :local -> (target_repo && target_repo.remote_key) || target_checkout.path
+          end
+
+        repo_name = (target_repo && target_repo.slug) || Path.basename(target_checkout.path)
+
+        member_name =
+          target_member.name ||
+            ((target_repo && target_repo.slug) || Path.basename(target_checkout.path))
+
+        Enum.flat_map(@kinds, fn kind ->
+          path = Path.join(dir, Atom.to_string(kind))
+
+          if regular_file?(path) do
+            [
+              %{
+                kind: kind,
+                repo: repo_name,
+                identity: identity,
+                member: member_name,
+                checkout: target_checkout.path,
+                source_checkout: source_checkout.path,
+                path: path,
+                dir: @hook_dir,
+                hash: hash,
+                trusted: is_binary(hash) and Trust.trusted?(config, identity, @hook_dir, hash),
+                executable: executable?(path)
+              }
+            ]
+          else
+            []
+          end
+        end)
+
+      _ ->
+        []
+    end
+  end
+
+  defp merge_by_kind(inherited, local) do
+    local_kinds = MapSet.new(local, & &1.kind)
+    Enum.reject(inherited, &MapSet.member?(local_kinds, &1.kind)) ++ local
   end
 
   @doc "Trusts every discovered hook in the target's workspaces."
@@ -114,7 +139,8 @@ defmodule Gitspace.Hooks do
             Error.new(
               :refused,
               "cannot trust hook from #{hook.repo}: hook directory is unreadable or contains symlinks",
-              hint: "remove symlinks from #{Path.join(hook.checkout, @hook_dir)}"
+              hint:
+                "remove symlinks from #{Path.join(hook.source_checkout || hook.checkout, @hook_dir)}"
             )}}
         end
       end)
@@ -211,8 +237,10 @@ defmodule Gitspace.Hooks do
   @doc false
   @spec unchanged?(hook()) :: boolean()
   def unchanged?(hook) do
+    source = hook[:source_checkout] || hook.checkout
+
     is_binary(hook.hash) and
-      case safe_hooks_dir(hook.checkout) do
+      case safe_hooks_dir(source) do
         {:ok, dir} ->
           dir == Path.dirname(hook.path) and regular_file?(hook.path) and
             hash_dir(dir) == hook.hash

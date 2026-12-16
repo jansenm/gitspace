@@ -134,6 +134,7 @@ defmodule Gitspace.CLI.Co do
       ref: member[:ref],
       head: member[:head],
       ownership: member[:ownership],
+      role: member[:role],
       action: member[:action]
     }
   end
