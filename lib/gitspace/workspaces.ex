@@ -454,19 +454,24 @@ defmodule Gitspace.Workspaces do
   def recover(%Config{} = config, dir, marker), do: recover_workspace(config, dir, marker)
 
   defp recover_workspace(config, dir, marker) do
-    with {:ok, workspace} <- upsert_workspace(dir, marker),
-         :ok <- clear_children(workspace),
-         :ok <- insert_labels(workspace, marker["labels"] || []) do
-      {members, issues} =
-        Enum.reduce(marker["members"] || [], {0, []}, fn member, {count, issues} ->
-          case recover_member_safely(config, workspace, dir, member) do
-            {:ok, _member} -> {count + 1, issues}
-            {:error, issue} -> {count, [issue | issues]}
-          end
-        end)
+    case Repo.transaction(fn ->
+           with {:ok, workspace} <- upsert_workspace(dir, marker),
+                :ok <- clear_children(workspace),
+                :ok <- insert_labels(workspace, marker["labels"] || []) do
+             {members, issues} =
+               Enum.reduce(marker["members"] || [], {0, []}, fn member, {count, issues} ->
+                 case recover_member_safely(config, workspace, dir, member) do
+                   {:ok, _member} -> {count + 1, issues}
+                   {:error, issue} -> {count, [issue | issues]}
+                 end
+               end)
 
-      {:ok, members, Enum.reverse(issues)}
-    else
+             {:ok, members, Enum.reverse(issues)}
+           else
+             {:error, error} -> Repo.rollback(error)
+           end
+         end) do
+      {:ok, result} -> result
       {:error, error} -> {:error, error}
     end
   end

@@ -11,23 +11,6 @@ gitspace ist ein CLI-Tool ohne Daemon; mehrere Prozesse können jederzeit parall
 
 ## Befunde
 
-### F-03-05 – SQLite-Konkurrenz und Migrationen ohne Retry/Lock
-
-**Schwere:** Mittel  
-**Orte:** `lib/gitspace/index.ex:35-48,140-168`
-
-SQLite nutzt WAL und `busy_timeout=5000` (`lib/gitspace/index.ex:183-186`), Ecto-Pool ist pro Prozess auf 1 Verbindung begrenzt. Mehrere Prozesse können trotzdem:
-
-- bei längeren Schreibvorgängen (z. B. `reindex`, Many-Insert-Workspaces) nach 5 s `SQLITE_BUSY`/`database is locked` erhalten; es gibt keinen Retry-Wrapper um Repo-Operationen.
-- beim allerersten Start gleichzeitig `migrated?/0` prüfen und danach `Ecto.Migrator.run/4` starten; zwei Prozesse können parallel migrieren (SQLite-/Ecto-Fehler oder doppelte Schema-Änderungen).
-- `Workspaces.recover_workspace/3` löscht Member/Labels und fügt sie danach ein, ohne umgebende DB-Transaktion (`lib/gitspace/workspaces.ex:456-545`); parallele Leser sehen kurzzeitig einen leeren Workspace, bei Fehler bleibt ein Zwischenzustand.
-
-**Empfehlung:**
-- Retry mit Backoff für `SQLITE_BUSY`/`SQLITE_LOCKED` an zentraler Stelle (oder `busy_timeout` erhöhen und Fehler in `Helpers.start_index` verständlich mappen).
-- Migrationen unter einem Datei-/DB-Lock ausführen und Fehler „already migrated“ tolerieren.
-- `recover_workspace` in eine `Repo.transaction` kapseln; auch `save_metadata`/`save_snooze` und Teardown-DB-Schritte transaktional bündeln.
-- Test: zwei Prozesse starten gleichzeitig auf frischer DB; parallele `workspace label`- und `ls`-Aufrufe.
-
 ## Positiv aufgefallen
 
 - SQLite nutzt WAL, `foreign_keys=ON` und einen `busy_timeout` von 5 s (`lib/gitspace/index.ex:183-186`).

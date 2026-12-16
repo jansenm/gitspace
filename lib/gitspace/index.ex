@@ -7,17 +7,23 @@ defmodule Gitspace.Index do
   rebuilds it from git and the workspace markers.
   """
 
-  alias Gitspace.{Checkouts, Config, Projects, Repo, Repos, Workspaces}
+  alias Gitspace.{Checkouts, Config, Lock, Projects, Repo, Repos, Workspaces}
   alias Gitspace.Index.{Checkout, Repository}
+
+  @busy_retries 6
+  @busy_timeout 15_000
 
   @spec ensure_started(Config.t(), keyword()) :: :ok
   def ensure_started(%Config{} = config, opts \\ []) do
     db_path = Config.db_path(config)
     File.mkdir_p!(Path.dirname(db_path))
 
-    start_repo(db_path, opts)
-    configure_connection()
-    migrate()
+    retry_busy(fn ->
+      start_repo(db_path, opts)
+      configure_connection()
+      migrate_db(db_path)
+    end)
+
     :ok
   end
 
@@ -39,11 +45,39 @@ defmodule Gitspace.Index do
 
   @spec migrate() :: :ok
   def migrate do
-    unless migrated?() do
-      Ecto.Migrator.run(Repo, migrations_path(), :up, all: true, log: false)
-    end
+    migrate_db(database_path())
+  end
 
-    :ok
+  defp migrate_db(db_path) do
+    lock_path = Path.join(Path.dirname(db_path), ".index-migrate.lock")
+
+    if migrated?() do
+      :ok
+    else
+      case Lock.acquire(lock_path, timeout: 30_000) do
+        {:ok, lock} ->
+          try do
+            unless migrated?() do
+              Ecto.Migrator.run(Repo, migrations_path(), :up, all: true, log: false)
+            end
+
+            :ok
+          after
+            Lock.release(lock)
+          end
+
+        {:error, error} ->
+          raise error
+      end
+    end
+  end
+
+  defp database_path do
+    %{rows: rows} = Ecto.Adapters.SQL.query!(Repo, "PRAGMA database_list", [])
+
+    Enum.find_value(rows, fn [_seq, name, file] ->
+      if name == "main" and is_binary(file) and file != "", do: file
+    end)
   end
 
   @doc "Rebuilds the cache from git and the workspace markers."
@@ -143,6 +177,7 @@ defmodule Gitspace.Index do
           Repo.start_link(
             database: db_path,
             pool_size: Keyword.get(opts, :pool_size, 1),
+            busy_timeout: @busy_timeout,
             log: false,
             stacktrace: false
           )
@@ -152,6 +187,27 @@ defmodule Gitspace.Index do
       _pid ->
         :ok
     end
+  end
+
+  defp retry_busy(fun, attempt \\ 0) do
+    try do
+      fun.()
+    rescue
+      error ->
+        if busy_error?(error) and attempt < @busy_retries do
+          Process.sleep(100 * (attempt + 1))
+          retry_busy(fun, attempt + 1)
+        else
+          reraise error, __STACKTRACE__
+        end
+    end
+  end
+
+  defp busy_error?(error) do
+    message = Exception.message(error) |> String.downcase()
+    String.contains?(message, "busy") or String.contains?(message, "locked")
+  rescue
+    _ -> false
   end
 
   defp migrated? do
@@ -182,7 +238,7 @@ defmodule Gitspace.Index do
   defp configure_connection do
     Ecto.Adapters.SQL.query!(Repo, "PRAGMA journal_mode=WAL", [])
     Ecto.Adapters.SQL.query!(Repo, "PRAGMA foreign_keys=ON", [])
-    Ecto.Adapters.SQL.query!(Repo, "PRAGMA busy_timeout=5000", [])
+    Ecto.Adapters.SQL.query!(Repo, "PRAGMA busy_timeout=#{@busy_timeout}", [])
     :ok
   end
 

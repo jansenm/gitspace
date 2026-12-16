@@ -39,10 +39,17 @@ defmodule Gitspace.CLI.Helpers do
     :ok
   rescue
     error ->
-      {:error,
-       Error.new(:error, "cannot open the index: #{Exception.message(error)}",
-         hint: "run `gitspace doctor reindex`"
-       )}
+      message = Exception.message(error)
+      lower = String.downcase(message)
+
+      hint =
+        if String.contains?(lower, "busy") or String.contains?(lower, "locked") do
+          "another gitspace process is using the index; wait a moment and retry"
+        else
+          "run `gitspace doctor reindex`"
+        end
+
+      {:error, Error.new(:error, "cannot open the index: #{message}", hint: hint)}
   end
 
   @spec parse([String.t()], keyword(), keyword()) ::
