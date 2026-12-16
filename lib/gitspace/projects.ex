@@ -485,6 +485,12 @@ defmodule Gitspace.Projects do
   def ensure_path(%Config{} = config, %__MODULE__{} = project, projects) do
     path = Path.expand(project.path)
 
+    with :ok <- check_symlink_ancestors(path) do
+      ensure_canonical_path(config, path, project, projects)
+    end
+  end
+
+  defp ensure_canonical_path(%Config{} = config, path, project, projects) do
     cond do
       path == "/" ->
         {:error, Error.new(:refused, "refusing to use / as a project path")}
@@ -499,6 +505,12 @@ defmodule Gitspace.Projects do
         {:error,
          Error.new(:refused, "a project path must be a subdirectory of projects.root",
            hint: "pass --at #{Path.join(config.projects_root, project.name)}"
+         )}
+
+      Config.sync_root?(path) ->
+        {:error,
+         Error.new(:refused, "#{path} is inside a file-sync root",
+           hint: "sync tools corrupt git worktrees; choose another path"
          )}
 
       File.regular?(Path.join(path, ".git")) or File.dir?(Path.join(path, ".git")) ->
@@ -521,6 +533,39 @@ defmodule Gitspace.Projects do
 
       true ->
         ensure_directory(path, project)
+    end
+  end
+
+  defp check_symlink_ancestors(path) do
+    result =
+      path
+      |> Path.split()
+      |> Enum.reduce_while("", fn part, acc ->
+        current = if acc == "", do: part, else: Path.join(acc, part)
+
+        case File.lstat(current) do
+          {:ok, %File.Stat{type: :symlink}} ->
+            {:halt,
+             {:error,
+              Error.new(:refused, "refusing to use a project path through symlink: #{current}",
+                hint: "use the physical path instead of a symlinked parent",
+                details: %{path: path, symlink: current}
+              )}}
+
+          {:ok, _stat} ->
+            {:cont, current}
+
+          {:error, :enoent} ->
+            {:halt, :ok}
+
+          {:error, _reason} ->
+            {:halt, :ok}
+        end
+      end)
+
+    case result do
+      {:error, error} -> {:error, error}
+      _other -> :ok
     end
   end
 

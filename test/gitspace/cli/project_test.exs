@@ -182,6 +182,32 @@ defmodule Gitspace.CLI.ProjectTest do
     assert list =~ path
   end
 
+  test "project new rejects symlinked parents and sync-root paths", %{config: _config} do
+    real = Fixtures.tmp_dir!("physical-project-parent")
+    links = Fixtures.tmp_dir!("project-links")
+    link = Path.join(links, "linked")
+    File.ln_s!(real, link)
+
+    {output, 5} =
+      cli(["project", "new", "acme", "--at", Path.join(link, "acme"), "--json"])
+
+    error = Jason.decode!(output)["error"]
+    assert error["code"] == "refused"
+    assert error["message"] =~ "symlink"
+    refute File.exists?(Path.join(real, "acme"))
+
+    sync_parent = Path.join(Fixtures.tmp_dir!("sync-parent"), "Dropbox")
+    File.mkdir_p!(sync_parent)
+
+    {output, 5} =
+      cli(["project", "new", "synced", "--at", Path.join(sync_parent, "synced"), "--json"])
+
+    error = Jason.decode!(output)["error"]
+    assert error["code"] == "refused"
+    assert error["message"] =~ "file-sync"
+    refute File.exists?(Path.join(sync_parent, "synced"))
+  end
+
   test "repo add --project links the repository" do
     source = Fixtures.source_repo!()
 
