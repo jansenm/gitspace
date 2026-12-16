@@ -58,6 +58,19 @@ defmodule Gitspace.Git.RefsTest do
     assert Refs.unpushed(path, status) == 1
   end
 
+  test "upstream_ref relies on the pre-read status without spawning git" do
+    status = %Status{upstream: "origin/main", ahead: 1, behind: 0}
+    assert Refs.upstream_ref("/nonexistent", status) == "origin/main"
+
+    missing = %Status{upstream: "origin/topic", ahead: nil, behind: nil}
+    assert Refs.upstream_ref("/nonexistent", missing) == nil
+
+    detached = %Status{detached: true, upstream: "origin/main", ahead: 0, behind: 0}
+    assert Refs.upstream_ref("/nonexistent", detached) == nil
+
+    assert Refs.upstream_ref("/nonexistent", %Status{}) == nil
+  end
+
   test "a branch ahead of its upstream has unpushed commits", %{bare: bare} do
     path = Fixtures.worktree!(bare, "origin/main", detach: false, branch: "main")
     Fixtures.write(path, "local.txt", "local\n")

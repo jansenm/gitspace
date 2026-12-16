@@ -166,17 +166,16 @@ defmodule Gitspace.Git.Refs do
   the unpushed count falls back to "not on any remote or tag".
   """
   @spec upstream_ref(Path.t(), %Status{}) :: String.t() | nil
-  def upstream_ref(worktree, %Status{upstream: upstream} = status) when is_binary(upstream) do
+  def upstream_ref(_worktree, %Status{detached: true}), do: nil
+
+  def upstream_ref(_worktree, %Status{upstream: upstream} = status)
+      when is_binary(upstream) do
     # A configured upstream whose remote-tracking ref does not exist yet has no
-    # ahead/behind line. Fall back to @{u}, which fails for the same reason.
-    if is_nil(status.ahead) and is_nil(status.behind) do
-      upstream_name(worktree)
-    else
-      upstream
-    end
+    # ahead/behind line. Treat it as absent without spawning git.
+    if is_nil(status.ahead) and is_nil(status.behind), do: nil, else: upstream
   end
 
-  def upstream_ref(worktree, %Status{}), do: upstream_name(worktree)
+  def upstream_ref(_worktree, %Status{}), do: nil
 
   @doc """
   The ref a rebase should use.
@@ -234,14 +233,25 @@ defmodule Gitspace.Git.Refs do
   Returns `{:stale, ref}` when the configured base no longer resolves.
   """
   @spec recorded_base(Path.t(), %Status{}) :: {:ok, String.t()} | {:stale, String.t()} | :none
-  def recorded_base(worktree, %Status{branch: branch}) when is_binary(branch) do
-    case branch_config(worktree, branch, "gitspace-base") do
+  def recorded_base(worktree, %Status{} = status) do
+    case recorded_base_name(worktree, status) do
       nil -> :none
       base -> if commit_sha(worktree, base), do: {:ok, base}, else: {:stale, base}
     end
   end
 
-  def recorded_base(_worktree, _status), do: :none
+  @doc """
+  The configured recorded base name without resolving it.
+
+  Callers that immediately pass the base to a git range can let git validate
+  it instead of spending an extra `rev-parse` process.
+  """
+  @spec recorded_base_name(Path.t(), %Status{}) :: String.t() | nil
+  def recorded_base_name(worktree, %Status{branch: branch}) when is_binary(branch) do
+    branch_config(worktree, branch, "gitspace-base")
+  end
+
+  def recorded_base_name(_worktree, _status), do: nil
 
   @doc "Records the ref a branch should rebase onto."
   @spec set_recorded_base(Path.t(), String.t(), String.t()) :: :ok | {:error, Git.result()}
@@ -308,13 +318,6 @@ defmodule Gitspace.Git.Refs do
       0
     else
       count(unpushed_range(worktree, status), worktree)
-    end
-  end
-
-  defp upstream_name(worktree) do
-    case upstream(worktree) do
-      {:ok, ref} -> ref
-      :none -> nil
     end
   end
 

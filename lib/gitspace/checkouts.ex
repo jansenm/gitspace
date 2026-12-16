@@ -344,12 +344,28 @@ defmodule Gitspace.Checkouts do
   defp branch_name(other), do: other
 
   defp read_status(path) do
-    with {:ok, %{stdout: top}} <- Git.run(["rev-parse", "--show-toplevel"], cd: path),
-         {:ok, status} <- Status.read(path) do
-      {:ok, Path.expand(String.trim(top)), status}
+    with {:ok, status} <- Status.read(path),
+         {:ok, root} <- checkout_root(path) do
+      {:ok, root, status}
     else
       _ ->
         {:error, Error.new(:not_found, "not a git checkout: #{path}")}
+    end
+  end
+
+  # Indexed checkouts always point at the checkout root, which contains `.git`
+  # (a directory for clones, a file for worktrees). Only path-like inputs that
+  # point into a subdirectory need git to discover the top level.
+  defp checkout_root(path) do
+    expanded = Path.expand(path)
+
+    if File.exists?(Path.join(expanded, ".git")) do
+      {:ok, expanded}
+    else
+      case Git.run(["rev-parse", "--show-toplevel"], cd: path) do
+        {:ok, %{stdout: top}} -> {:ok, Path.expand(String.trim(top))}
+        {:error, _} -> {:error, :not_found}
+      end
     end
   end
 

@@ -11,25 +11,6 @@ Die wichtigste Performance-Maßnahme ist bereits eingebaut: Der Status-Cache (TT
 
 ## Befunde
 
-### F-07-02 – Pro Checkout werden viele Git-Subprozesse gestartet
-
-**Schwere:** Mittel/Hoch  
-**Orte:** `lib/gitspace/checkouts.ex:43-79,320-325`, `lib/gitspace/git/status.ex:14-18`, `lib/gitspace/git/refs.ex:262-305`, `lib/gitspace/git/history.ex:110-130,214-224`
-
-`Checkouts.refresh/2` führt mindestens vier Git-Prozesse aus:
-
-1. `rev-parse --show-toplevel` (`read_status/1`),
-2. `status --porcelain=v2 --branch -z` (`Status.read/1`),
-3. `rev-list --count ...` für `Refs.unpushed/3`,
-4. `rev-list --count ...` für `History.branch_count/3`.
-
-Bei abweichendem Base/Upstream können weitere `rev-parse --verify`/`config`-Aufrufe hinzukommen (`Refs.recorded_base`, `Refs.upstream_ref`, `rebase_base`). Jeder `Exile`-Prozessstart kostet merklich Zeit; bei 100 Checkouts sind das 400+ Prozesse pro `--refresh`.
-
-**Empfehlung:**
-- Git-Aufrufe pro Checkout bündeln, wo möglich: `rev-parse --show-toplevel` durch `git -C`/bekannten Pfad ersetzen (bei Worktrees ist der Pfad bereits normalisiert; nur bei externen Checkouts nötig), `branch_commits`/`unpushed` in einem `rev-list` oder optional lazy erst bei Bedarf berechnen.
-- In `reindex`/`sync_repo` die bereits aus `worktree list --porcelain` bekannten `HEAD`/`branch`-Werte nutzen und Statusdaten optional nicht sofort neu berechnen (Cache-TTL respektieren statt erzwungenem Refresh).
-- Benchmark der CLI selbst (nicht nur `Worktree.add`/`Status.read`) mit realistischem Repo und N Checkouts als Regressionstest.
-
 ### F-07-03 – Voll-Loads und In-Memory-Filter im Read-Model
 
 **Schwere:** Mittel  

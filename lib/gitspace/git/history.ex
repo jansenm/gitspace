@@ -111,7 +111,7 @@ defmodule Gitspace.Git.History do
   def branch_count(_worktree, _default_branch, %Status{detached: true}), do: nil
 
   def branch_count(worktree, default_branch, %Status{} = status) do
-    case branch_base(worktree, status, default_branch) do
+    case branch_count_base(worktree, status, default_branch) do
       nil ->
         nil
 
@@ -127,6 +127,27 @@ defmodule Gitspace.Git.History do
     case Status.read(worktree) do
       {:ok, status} -> branch_count(worktree, default_branch, status)
       {:error, _} -> nil
+    end
+  end
+
+  # The cheap counter only needs a candidate base; `rev-list` itself validates
+  # that the ref exists. This avoids separate `rev-parse` checks per checkout.
+  defp branch_count_base(worktree, status, default_branch) do
+    case Refs.recorded_base_name(worktree, status) do
+      base when is_binary(base) ->
+        base
+
+      nil ->
+        case Refs.upstream_ref(worktree, status) do
+          upstream when is_binary(upstream) ->
+            upstream
+
+          _ when is_binary(default_branch) and default_branch != "" ->
+            "origin/" <> default_branch
+
+          _ ->
+            nil
+        end
     end
   end
 

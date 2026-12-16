@@ -3,7 +3,7 @@ defmodule Gitspace.Git.HistoryTest do
 
   alias Gitspace.Fixtures
   alias Gitspace.Git
-  alias Gitspace.Git.History
+  alias Gitspace.Git.{History, Refs}
 
   setup do
     source = Fixtures.source_repo!()
@@ -158,6 +158,19 @@ defmodule Gitspace.Git.HistoryTest do
     assert history.branch_commits.base == "origin/release/2.4"
     assert history.branch_commits.total == 1
     assert History.branch_count(path, "main") == 1
+  end
+
+  test "branch_count validates the candidate base through rev-list itself", %{bare: bare} do
+    path = Fixtures.worktree!(bare, "origin/main")
+    Git.run!(["checkout", "-b", "feature"], cd: path)
+    Git.run!(["config", "branch.feature.gitspace-base", "origin/missing"], cd: path)
+
+    Fixtures.write(path, "feature.txt", "feature\n")
+    Fixtures.commit!(path, "feature work")
+
+    status = Git.Status.read!(path)
+    assert History.branch_count(path, "main", status) == nil
+    assert Refs.recorded_base_name(path, status) == "origin/missing"
   end
 
   test "a stale recorded base is not comparable and does not fall back to upstream", %{
