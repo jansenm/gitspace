@@ -2,7 +2,7 @@ defmodule Gitspace.CLI.Rebase do
   @moduledoc false
 
   alias Gitspace.{Checkouts, Error, Projects, RebaseJournal, Repos, Targets, Workspaces}
-  alias Gitspace.CLI.Helpers
+  alias Gitspace.CLI.{Helpers, Progress}
   alias Gitspace.Git
   alias Gitspace.Git.{Operation, Rebase, Status}
   alias Gitspace.Index.Repository
@@ -19,9 +19,16 @@ defmodule Gitspace.CLI.Rebase do
          journal = journal(mode, config),
          {:ok, entries} <- entries(config, rest, mode, journal, opts),
          {:ok, fetch_errors} <- fetch(config, entries, opts) do
+      progress = Progress.callback(global, "rebasing")
+      total = length(entries)
+
       {results, journal_error} =
-        Enum.map_reduce(entries, nil, fn entry, journal_error ->
+        entries
+        |> Enum.with_index(1)
+        |> Enum.map_reduce(nil, fn {entry, index}, journal_error ->
+          Progress.notify(progress, {:start, index, total, entry.handle})
           result = execute(entry, mode, fetch_errors, journal, opts) |> refresh(config)
+          Progress.notify(progress, progress_event(index, total, entry, result))
 
           error =
             journal_error ||
@@ -576,6 +583,27 @@ defmodule Gitspace.CLI.Rebase do
   end
 
   defp refresh(entry, _config), do: entry
+
+  defp progress_event(index, total, entry, %{status: :conflict} = result) do
+    progress =
+      if is_integer(result[:step]) and is_integer(result[:total]),
+        do: "conflict (#{result.step}/#{result.total})",
+        else: "conflict"
+
+    {:error, index, total, entry.handle, progress}
+  end
+
+  defp progress_event(index, total, entry, %{status: :failed} = result) do
+    {:error, index, total, entry.handle, result[:error] || "failed"}
+  end
+
+  defp progress_event(index, total, entry, %{status: :skipped, reason: reason}) do
+    {:skip, index, total, entry.handle, reason}
+  end
+
+  defp progress_event(index, total, entry, _result) do
+    {:ok, index, total, entry.handle}
+  end
 
   defp respond(%{entries: entries} = data) do
     failures = Enum.filter(entries, &(&1.status in [:conflict, :failed]))

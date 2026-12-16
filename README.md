@@ -36,7 +36,7 @@ Further documentation:
 or redirect stdout). Those exceptions return a usage error (exit 2) when combined with
 `--json` and are listed by `gitspace help` and `gitspace help <command>`.
 
-544 checks (540 tests, 4 properties) in ~130 s.
+549 checks (545 tests, 4 properties) in ~133 s.
 
 ## Commands
 
@@ -815,9 +815,9 @@ gitspace fetch project:vemags repo:api  # project and repo targets
 gitspace fetch --all                    # every mirror
 ```
 
-`repo fetch` remains the repository-level form (`<repo>`, `<project>` or `--all`). Both print
-one progress line per repository (`fetching 1/2 demo ... ok`) as it completes; `--json`
-remains a single document. Fetch options:
+`repo fetch` remains the repository-level form (`<repo>`, `<project>` or `--all`). On a
+terminal both print one progress line per repository (`fetching 1/2 demo ... ok`) as it
+completes; `--json`, pipes and redirected files stay free of progress lines. Fetch options:
 
 ```sh
 gitspace repo fetch --all --prune        # default; remove deleted remote branches
@@ -830,13 +830,14 @@ gitspace repo fetch --all --force        # force-update rewritten refs
 `repo fetch` is not a status refresh: fetching invalidates `last_status_at` and can make more
 `?` appear until a `status`/`ls --refresh` runs.
 
-Long local operations report progress inline in text mode: `gitspace --refresh`,
-`gitspace ls --refresh`, `gitspace status <target> --refresh`,
+Long local operations report progress inline only when stdout is a terminal:
+`gitspace --refresh`, `gitspace ls --refresh`, `gitspace status <target> --refresh`,
 `gitspace workspace ls --refresh`, `gitspace project ls --refresh`, `gitspace repo ls --refresh`,
-`gitspace show <target> --refresh`, and `gitspace doctor fix`/`doctor reindex`. With `--json`,
-stdout stays a single valid JSON
-document and progress lines are suppressed; hook output, `--verbose` git argv, and
-diagnostic/warning messages may still appear on stderr.
+`gitspace show <target> --refresh`, `gitspace fetch`, `gitspace repo fetch --all`,
+`gitspace rebase`, and `gitspace doctor fix`/`doctor reindex`. With `--json` or redirected
+stdout (file or pipe), stdout stays free of progress lines and remains a single document in
+JSON mode; hook output, `--verbose` git argv, and diagnostic/warning messages may still
+appear on stderr.
 
 `gitspace doctor debug` prints the version, source branch, commit, build timestamp and
 runtime versions. Release builds embed this metadata at build time; a source checkout
@@ -972,7 +973,8 @@ defaults (`--verify`, `--ff`, `--no-autostash`). `--autosquash` uses git's todo 
 without opening an editor, so `fixup!` and `squash!` commits are applied automatically. These
 options cannot be combined with `--continue` or `--abort`. Batch abort requires `--yes`.
 
-`--abort` stops in-progress rebases and also **rolls back completed rebases from the last
+`gitspace rebase --all` rebases each matching worktree and prints inline progress per
+worktree on a terminal before the summary. `--abort` stops in-progress rebases and also **rolls back completed rebases from the last
 batch** (journal at `<data>/rebase.json`). Rollback only happens while the worktree is still
 at the recorded post-rebase head and the tree is clean; otherwise that entry is skipped, so
 new commits or local changes are never discarded. Before resetting, the pre-rebase head is

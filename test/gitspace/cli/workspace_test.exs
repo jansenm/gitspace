@@ -918,7 +918,8 @@ defmodule Gitspace.CLI.WorkspaceTest do
 
     reset.()
     {text, 0} = cli(["workspace", "ls", "--refresh"])
-    assert text =~ "refreshing 1/1"
+    refute text =~ "refreshing"
+    assert text =~ "a@refreshed"
   end
 
   test "show --refresh updates cached branch and head fields" do

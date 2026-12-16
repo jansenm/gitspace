@@ -237,20 +237,17 @@ defmodule Gitspace.CLITest do
     assert Enum.all?(Gitspace.Checkouts.list(config), & &1.last_status_at)
   end
 
-  test "refresh and doctor fix report inline progress in text mode", %{config: _} do
+  test "non-terminal output omits inline progress", %{config: _} do
     Gitspace.Repo.update_all(Gitspace.Index.Checkout, set: [last_status_at: nil])
 
     {refresh, 0} = cli(["--refresh"])
-    assert refresh =~ "refreshing 1/"
-    assert refresh =~ "... ok"
+    refute refresh =~ "refreshing"
 
     {ls, 0} = cli(["ls", "--repo", "demo", "--refresh"])
-    assert ls =~ "refreshing 1/"
-    assert ls =~ "... ok"
+    refute ls =~ "refreshing"
 
     {fix, 0} = cli(["doctor", "fix"])
-    assert fix =~ "fixing 1/"
-    assert fix =~ "... ok"
+    refute fix =~ "fixing"
   end
 
   test "ls is compact by default and --verbose adds hash and mirror", %{repo: repo} do
@@ -1239,7 +1236,7 @@ defmodule Gitspace.CLITest do
     assert Jason.decode!(output)["data"]["entries"] == []
   end
 
-  test "repo fetch --all reports each repository inline", %{} do
+  test "repo fetch --all keeps non-terminal output free of progress", %{} do
     {2, usage} =
       ExUnit.CaptureIO.with_io(:stderr, fn -> Gitspace.CLI.run(["repo", "fetch"]) end)
 
@@ -1253,8 +1250,8 @@ defmodule Gitspace.CLITest do
     assert all =~ "--all does not take a target"
 
     {output, 0} = cli(["repo", "fetch", "--all"])
-    assert output =~ "fetching 1/1 demo ... ok"
-    assert output =~ "fetched 1 repositories"
+    refute output =~ "fetching"
+    assert output =~ "fetched demo"
 
     {json, 0} = cli(["repo", "fetch", "--all", "--json"])
     refute json =~ "fetching"
@@ -1266,8 +1263,8 @@ defmodule Gitspace.CLITest do
     {:ok, _project} = Projects.create(config, "extra", repo: ["demo"])
 
     {output, 0} = cli(["repo", "fetch", "extra"])
-    assert output =~ "fetching 1/1 demo ... ok"
-    assert output =~ "fetched 1 repositories"
+    refute output =~ "fetching"
+    assert output =~ "fetched demo"
 
     {json, 0} = cli(["repo", "fetch", "extra", "--json"])
     assert Jason.decode!(json)["data"]["fetched"] == ["demo"]

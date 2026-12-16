@@ -17,10 +17,13 @@ borrowed members are symlinks to existing checkouts.
 With no arguments
 .B gitspace
 prints the inbox: workspaces and checkouts that need a decision.
-Long operations print one progress line per item in text mode. With
+Long operations print one progress line per item when stdout is a terminal.
+With
 .B \-\-json
-stdout remains a single JSON document and progress lines are suppressed;
-diagnostic messages, hook output and
+or redirected stdout, progress lines are suppressed; stdout remains a single
+JSON document with
+.B \-\-json ,
+and diagnostic messages, hook output and
 .B \-\-verbose
 git argv may still appear on stderr.
 .SH GLOSSARY
@@ -516,8 +519,9 @@ takes a glob;
 an Elixir regular expression.
 .TP
 .B gitspace repo fetch REPO|PROJECT|--all [\-\-prune|\-\-no\-prune] [\-\-tags|\-\-no\-tags] [\-\-force]
-Fetch one repository, every repository in a project, or every repository. One
-progress line is printed per repository as it completes. A repository name
+Fetch one repository, every repository in a project, or every repository. On a
+terminal one progress line is printed per repository as it completes;
+redirected stdout stays free of progress. A repository name
 wins over a project with the same name; use
 .B project:NAME
 to force a project. Without a target and without

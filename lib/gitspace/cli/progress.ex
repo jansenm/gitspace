@@ -1,34 +1,22 @@
 defmodule Gitspace.CLI.Progress do
   @moduledoc """
-  Inline progress lines for long operations.
+  Compatibility facade for terminal progress callbacks.
 
-  Text mode prints one line per item, prefixed with a counter. JSON mode is
-  silent so the output remains a single document. Domain functions receive a
-  plain callback and never depend on this module.
+  Rendering lives in `Gitspace.CLI.Widget`. Callers still receive a plain
+  `(event() -> :ok)` callback or nil for domain functions.
   """
 
-  @type event ::
-          {:start, pos_integer(), non_neg_integer(), String.t()}
-          | {:ok, pos_integer(), non_neg_integer(), String.t()}
-          | {:error, pos_integer(), non_neg_integer(), String.t(), String.t()}
+  alias Gitspace.CLI.Widget
+
+  @type event :: Widget.event()
 
   @spec callback(map(), String.t()) :: (event() -> :ok) | nil
-  def callback(%{json: true}, _label), do: nil
-
-  def callback(_global, label) do
-    fn
-      {:start, index, total, name} ->
-        IO.write("#{label} #{index}/#{total} #{name} ... ")
-
-      {:ok, _index, _total, _name} ->
-        IO.puts("ok")
-
-      {:error, _index, _total, _name, reason} ->
-        IO.puts("failed: #{reason}")
-    end
+  def callback(global, label) do
+    global
+    |> Widget.for_cli(label)
+    |> Widget.callback()
   end
 
-  @spec notify((event() -> :ok) | nil, event()) :: :ok
-  def notify(nil, _event), do: :ok
-  def notify(callback, event) when is_function(callback, 1), do: callback.(event)
+  @spec notify((event() -> :ok) | Widget.t() | nil, event()) :: :ok
+  def notify(callback, event), do: Widget.notify(callback, event)
 end
