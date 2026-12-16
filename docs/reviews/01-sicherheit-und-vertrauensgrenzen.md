@@ -11,20 +11,6 @@ Die Grundarchitektur ist bewusst vorsichtig: Hooks und Tasks sind explizit zu tr
 
 ## Befunde
 
-### F-01-05 – Vertrauenswürdige Repository-Skripte erhalten den vollen Prozess- und Secret-Kontext
-
-**Schwere:** Mittel  
-**Orte:** `lib/gitspace/hooks.ex:264-280`, `lib/gitspace/scripts.ex:19-28`, `lib/gitspace/tasks.ex:894-901`
-
-Hooks mischen `System.get_env()` mit der aufgelösten Workspace-Umgebung; Tasks und `exec`/`run` verwenden `Scripts.env/3`, das ebenfalls Prozessumgebung und alle Dotenv-Schichten inklusive `.env.secrets`, `.env.local` und `workspace/.env.local` an das Kind übergibt. Der Trust-Prompt erwähnt nur „execute code from the repository“, nicht, dass sämtliche Secrets und Tokens der Shell im Kindprozess verfügbar sind.
-
-**Auswirkung:** Ein einmal vertrauter Hook oder Task kann alle Umgebungsvariablen und Projekt-/Workspace-Secrets lesen und z. B. an ein Netzwerkziel senden. Das ist für Build-Tasks oft gewünscht, sollte aber bewusst und sichtbar sein.
-
-**Empfehlung:**
-- Im Bestätigungstext und in der Doku explizit darauf hinweisen, welche Env-Schichten Hooks/Tasks erhalten.
-- Optional `--no-env`/Whitelist für Hooks/Tasks oder getrennte Secret-Freigabe einführen; mindestens eine Konfigurationsmöglichkeit, Prozessumgebung nicht automatisch zu vererben.
-- Tests dokumentieren die aktuelle Env-Zusammensetzung.
-
 ## Positiv aufgefallen
 
 - `Trust.save/2` schreibt atomar über `.tmp` und setzt `0600` (`lib/gitspace/trust.ex:57-80`).

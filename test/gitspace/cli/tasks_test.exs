@@ -95,6 +95,48 @@ defmodule Gitspace.CLI.TasksTest do
     assert question =~ "changed from #{String.slice(old_hash, 0, 12)}"
   end
 
+  test "env.inherit_process false withholds process variables from tasks and exec", %{
+    config: config,
+    workspace: workspace
+  } do
+    System.put_env("GITSPACE_TEST_OUTSIDE_SECRET", "process-secret")
+    on_exit(fn -> System.delete_env("GITSPACE_TEST_OUTSIDE_SECRET") end)
+
+    out = Path.join(Path.dirname(workspace.marker_path), "env.out")
+
+    script(
+      workspace,
+      "a",
+      "showenv",
+      "#!/bin/sh\nprintf '%s|%s' \"$GITSPACE_TEST_OUTSIDE_SECRET\" \"$GITSPACE_MEMBER\" > '#{out}'\n"
+    )
+
+    {_, 0} = cli(["tasks", "allow", "vemags@dev", "--yes"])
+    {_, 0} = cli(["run", "showenv", "vemags@dev", "--only", "a"])
+    assert File.read!(out) == "process-secret|a"
+
+    File.rm!(out)
+    :ok = Config.save(%{config | env_inherit_process: false})
+    {_, 0} = cli(["run", "showenv", "vemags@dev", "--only", "a"])
+    assert File.read!(out) == "|a"
+
+    File.rm!(out)
+
+    {_, 0} =
+      cli([
+        "exec",
+        "vemags@dev",
+        "--only",
+        "a",
+        "--",
+        "sh",
+        "-c",
+        "printf '%s' \"$GITSPACE_TEST_OUTSIDE_SECRET\" > '#{out}'"
+      ])
+
+    assert File.read!(out) == ""
+  end
+
   test "rechecks task content before execution", %{config: config, workspace: workspace} do
     path = script(workspace, "a", "build", "#!/bin/sh\necho original\n")
     toml(workspace, "b", "[tasks.build]\nrun = \"echo toml\"\n")

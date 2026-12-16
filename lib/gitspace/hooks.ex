@@ -11,7 +11,7 @@ defmodule Gitspace.Hooks do
   import Bitwise, only: [band: 2]
   import Ecto.Query, only: [from: 2]
 
-  alias Gitspace.{Checkouts, Config, Env, Error, Marker, Repo, Targets, Trust, Workspaces}
+  alias Gitspace.{Checkouts, Config, Error, Marker, Repo, Scripts, Targets, Trust, Workspaces}
   alias Gitspace.Index.{Checkout, Workspace, WorkspaceMember}
 
   @hook_dir ".gitspace/hooks"
@@ -364,18 +364,15 @@ defmodule Gitspace.Hooks do
   end
 
   defp execute_hook(config, workspace, hook) do
-    with {:ok, resolved} <- Env.resolve(config, "#{workspace.name}:#{hook.member}") do
-      env =
-        System.get_env()
-        |> Map.merge(Map.new(resolved.entries, &{&1.key, &1.value}))
-        |> Map.merge(%{
-          "GITSPACE_HOOK" => Atom.to_string(hook.kind),
-          "GITSPACE_HOOK_REPO" => hook.repo,
-          "GITSPACE_HOOK_PATH" => hook.path,
-          "GITSPACE_WORKSPACE_PATH" =>
-            (workspace.marker_path && Path.dirname(workspace.marker_path)) || workspace.name
-        })
+    extra = %{
+      "GITSPACE_HOOK" => Atom.to_string(hook.kind),
+      "GITSPACE_HOOK_REPO" => hook.repo,
+      "GITSPACE_HOOK_PATH" => hook.path,
+      "GITSPACE_WORKSPACE_PATH" =>
+        (workspace.marker_path && Path.dirname(workspace.marker_path)) || workspace.name
+    }
 
+    with {:ok, env} <- Scripts.env(config, "#{workspace.name}:#{hook.member}", extra) do
       IO.puts(:stderr, "running #{hook.kind} hook: #{hook.repo} (#{hook.path})")
 
       case System.cmd(hook.path, [],

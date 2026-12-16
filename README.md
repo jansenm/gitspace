@@ -98,6 +98,13 @@ wins at runtime and is reported after the write. Fetch pruning is on by default;
 `fetch.prune = false` (or `gitspace config set fetch.prune false`) to keep stale remote-tracking
 refs.
 
+Hooks, tasks, `exec`, `run` and `shell` inherit the full process environment by default, on
+top of the resolved dotenv layers and `GITSPACE_*` context. To stop automatically passing
+arbitrary process variables and shell secrets to repository code, set
+`env.inherit_process = false` (or `gitspace config set env.inherit_process false`): child
+environments then contain only resolved dotenv values, `GITSPACE_*` and hook/command context.
+Variables explicitly defined in dotenv files remain available.
+
 `gitspace config export [--output FILE]` writes a versioned JSON bundle of **projects and
 remote-backed repositories**. Workspaces, checkouts, labels, absolute paths and credentials are
 not included; local repositories are skipped. `gitspace config import <FILE|->` only creates

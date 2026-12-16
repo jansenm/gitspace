@@ -830,6 +830,7 @@ defmodule Gitspace.CLI do
           status.max_age_seconds
           log.max_commits
           fetch.prune
+          env.inherit_process
           direnv.enabled
           hooks.auto
           hooks.ref

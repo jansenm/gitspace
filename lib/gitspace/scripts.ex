@@ -14,13 +14,36 @@ defmodule Gitspace.Scripts do
           | {:ok, non_neg_integer(), String.t()}
           | {:error, Error.t()}
 
-  @doc "Builds the child environment for a workspace or member target."
+  @doc """
+  Builds the child environment for a workspace or member target.
+
+  By default the process environment is the lowest layer. With
+  `env.inherit_process = false` only resolved dotenv layers, `GITSPACE_*`
+  context and caller-supplied `extra` values are passed; unoverridden process
+  variables are omitted.
+  """
   @spec env(Config.t(), String.t(), map()) :: {:ok, map()} | {:error, Error.t()}
   def env(%Config{} = config, target, extra \\ %{}) do
     with {:ok, resolved} <- Env.resolve(config, target) do
+      entries =
+        if config.env_inherit_process do
+          resolved.entries
+        else
+          Enum.reject(resolved.entries, &(&1.source == "process"))
+        end
+
+      base =
+        if config.env_inherit_process do
+          System.get_env()
+        else
+          # System.cmd/Port merge the provided env over the inherited one;
+          # explicit nil values unset all parent variables.
+          Map.new(System.get_env(), fn {key, _value} -> {key, nil} end)
+        end
+
       env =
-        System.get_env()
-        |> Map.merge(Map.new(resolved.entries, fn entry -> {entry.key, entry.value} end))
+        base
+        |> Map.merge(Map.new(entries, fn entry -> {entry.key, entry.value} end))
         |> Map.merge(extra)
 
       {:ok, env}

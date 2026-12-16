@@ -4,7 +4,7 @@ defmodule Gitspace.CLI.Config do
   alias Gitspace.{Bundle, Config, Error, Layout}
   alias Gitspace.CLI.{Helpers, Output}
 
-  @keys ~w(paths.data projects.root branch.template git.minimum_version status.max_age_seconds log.max_commits fetch.prune direnv.enabled hooks.auto hooks.ref hooks.trusted_refs hooks.destroy)
+  @keys ~w(paths.data projects.root branch.template git.minimum_version status.max_age_seconds log.max_commits fetch.prune env.inherit_process direnv.enabled hooks.auto hooks.ref hooks.trusted_refs hooks.destroy)
 
   @doc false
   def keys, do: @keys
@@ -282,6 +282,19 @@ defmodule Gitspace.CLI.Config do
     end
   end
 
+  defp apply_setting(%Config{} = config, "env.inherit_process", value, _opts) do
+    case String.downcase(String.trim(value)) do
+      "true" ->
+        {:ok, %Config{config | env_inherit_process: true}, nil}
+
+      "false" ->
+        {:ok, %Config{config | env_inherit_process: false}, nil}
+
+      _ ->
+        {:error, Error.new(:usage, "env.inherit_process must be true or false")}
+    end
+  end
+
   defp apply_setting(%Config{} = config, "direnv.enabled", value, _opts) do
     case String.downcase(String.trim(value)) do
       "true" -> {:ok, %Config{config | direnv: true}, nil}
@@ -343,6 +356,7 @@ defmodule Gitspace.CLI.Config do
       "status.max_age_seconds" => config.status_max_age,
       "log.max_commits" => config.log_max_commits,
       "fetch.prune" => config.fetch_prune,
+      "env.inherit_process" => config.env_inherit_process,
       "direnv.enabled" => config.direnv,
       "hooks.auto" => config.hooks_auto,
       "hooks.ref" => config.hooks_ref,
@@ -522,6 +536,7 @@ defmodule Gitspace.CLI.Config do
       status.max_age_seconds
       log.max_commits
       fetch.prune
+      env.inherit_process
       direnv.enabled
       hooks.auto
       hooks.ref

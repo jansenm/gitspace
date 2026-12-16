@@ -12,7 +12,7 @@ defmodule Gitspace.CLI.ShellCommand do
          :ok <- Helpers.start_index(config),
          {:ok, resolved} <- Env.resolve(config, target, no_env: !!opts[:no_env]) do
       shell = shell_path(opts)
-      env = child_env(resolved.entries)
+      env = child_env(config, resolved.entries)
       run_shell(shell, opts[:command], env, resolved.path)
     end
   end
@@ -73,9 +73,18 @@ defmodule Gitspace.CLI.ShellCommand do
      Error.new(:usage, "usage: gitspace shell [target] [-c COMMAND] [--shell PATH] [--no-env]")}
   end
 
-  defp child_env(entries) do
-    overrides = Map.new(entries, fn entry -> {entry.key, entry.value} end)
-    Map.merge(Env.process_env(), overrides)
+  defp child_env(config, entries) do
+    if config.env_inherit_process do
+      overrides = Map.new(entries, fn entry -> {entry.key, entry.value} end)
+      Map.merge(Env.process_env(), overrides)
+    else
+      cleared = Map.new(Env.process_env(), fn {key, _value} -> {key, nil} end)
+
+      entries
+      |> Enum.reject(&(&1.source == "process"))
+      |> Map.new(fn entry -> {entry.key, entry.value} end)
+      |> then(&Map.merge(cleared, &1))
+    end
   end
 
   defp reject_json(%{json: true}) do

@@ -834,7 +834,9 @@ unless its ref is trusted or the hook is run explicitly. The
 .B always
 policy allows every ref, but the hook hash must still be trusted.
 .PP
-Hooks inherit the resolved workspace environment, secrets,
+Hooks inherit the resolved workspace environment, secrets, process environment (unless
+.B env.inherit_process
+is set to false),
 .BR GITSPACE_* ,
 .BR GITSPACE_HOOK ,
 .BR GITSPACE_HOOK_REPO

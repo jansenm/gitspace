@@ -115,6 +115,20 @@ defmodule Gitspace.CLI.ConfigTest do
     assert Jason.decode!(output)["error"]["code"] == "usage"
   end
 
+  test "config set stores the process env inheritance switch", %{config: config} do
+    {output, 0} = cli(["config", "set", "env.inherit_process", "false", "--json"])
+    data = Jason.decode!(output)["data"]
+
+    assert data["key"] == "env.inherit_process"
+    assert data["value"] == false
+
+    assert {:ok, reloaded} = Config.load_file()
+    refute reloaded.env_inherit_process
+
+    {output, 2} = cli(["config", "set", "env.inherit_process", "maybe", "--json"])
+    assert Jason.decode!(output)["error"]["code"] == "usage"
+  end
+
   test "config set stores the hook policy", %{config: config} do
     for {key, value} <- [
           {"hooks.auto", "manual"},

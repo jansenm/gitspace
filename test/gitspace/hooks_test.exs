@@ -281,6 +281,36 @@ defmodule Gitspace.HooksTest do
     assert stderr =~ "running setup hook"
   end
 
+  test "env.inherit_process false withholds process variables from hooks", %{config: config} do
+    System.put_env("GITSPACE_TEST_HOOK_SECRET", "hook-secret")
+    on_exit(fn -> System.delete_env("GITSPACE_TEST_HOOK_SECRET") end)
+
+    assert {:ok, _} = Hooks.allow(config, "demo@dev")
+    out = Path.join(config.data_dir, "hook-env.out")
+
+    assert {:ok, %{workspace: workspace}} = Gitspace.Hooks.discover(config, "demo@dev")
+
+    hook =
+      workspace.members
+      |> Enum.find_value(fn member ->
+        path = Path.join(member.checkout.path, ".gitspace/hooks/setup")
+        if File.exists?(path), do: path
+      end)
+
+    File.write!(hook, "#!/bin/sh\nprintf '%s' \"$GITSPACE_TEST_HOOK_SECRET\" > '#{out}'\n")
+    File.chmod!(hook, 0o755)
+    assert {:ok, _} = Hooks.allow(config, "demo@dev")
+
+    assert {:ok, _} = Hooks.run(config, "demo@dev", :setup, mode: :explicit)
+    assert File.read!(out) == "hook-secret"
+
+    File.rm!(out)
+    updated = %{config | env_inherit_process: false}
+    :ok = Config.save(updated)
+    assert {:ok, _} = Hooks.run(updated, "demo@dev", :setup, mode: :explicit)
+    assert File.read!(out) == ""
+  end
+
   test "base ref policy trusts a feature branch created from a trusted base", %{config: config} do
     config = %{config | hooks_ref: "base"}
     assert {:ok, _} = Hooks.allow(config, "demo@dev")

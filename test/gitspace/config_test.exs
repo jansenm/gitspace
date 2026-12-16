@@ -53,6 +53,22 @@ defmodule Gitspace.ConfigTest do
     assert loaded.direnv
   end
 
+  test "env.inherit_process survives a save and reload", %{root: root, path: path} do
+    config = %Config{
+      path: path,
+      data_dir: Path.join(root, "data"),
+      projects_root: Path.join(root, "work"),
+      env_inherit_process: false
+    }
+
+    assert :ok = Config.save(config)
+    assert File.read!(path) =~ "[env]"
+    assert File.read!(path) =~ "inherit_process = false"
+
+    assert {:ok, loaded} = Config.load()
+    refute loaded.env_inherit_process
+  end
+
   test "ENV-1 environment overrides take precedence", %{root: root, path: path} do
     config = %Config{
       path: path,

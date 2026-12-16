@@ -55,11 +55,13 @@ defmodule Gitspace.CLI.Terminal do
   defp env(nil), do: []
 
   defp env(env) when is_map(env) do
-    env
-    |> Enum.map(fn {key, value} -> {to_charlist(key), to_charlist(value)} end)
+    Enum.map(env, fn {key, value} -> env_entry(key, value) end)
   end
 
   defp env(env) when is_list(env) do
-    Enum.map(env, fn {key, value} -> {to_charlist(key), to_charlist(value)} end)
+    Enum.map(env, fn {key, value} -> env_entry(key, value) end)
   end
+
+  defp env_entry(key, nil), do: {to_charlist(key), false}
+  defp env_entry(key, value), do: {to_charlist(key), to_charlist(value)}
 end

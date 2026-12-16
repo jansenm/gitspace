@@ -310,6 +310,17 @@ defmodule Gitspace.EnvTest do
 
     assert 0 == Gitspace.CLI.run(["shell", "demo@dev:a", "--no-env", "-c", command])
     assert File.read!(bare) == "unset|a"
+
+    System.put_env("GITSPACE_TEST_SHELL_SECRET", "shell-secret")
+    on_exit(fn -> System.delete_env("GITSPACE_TEST_SHELL_SECRET") end)
+    :ok = Config.save(%{config | env_inherit_process: false})
+    filtered = Path.join(config.data_dir, "shell-filtered")
+
+    command =
+      "printf '%s|%s' \"${GITSPACE_TEST_SHELL_SECRET-unset}\" \"$FOO\" > '#{filtered}'"
+
+    assert 0 == Gitspace.CLI.run(["shell", "demo@dev:a", "-c", command])
+    assert File.read!(filtered) == "unset|local"
   end
 
   test "project env and secret commands list values and require a TTY for edit", %{
