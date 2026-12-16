@@ -11,25 +11,6 @@ Die Testsuite ist für ein CLI-Werkzeug dieser Größe überdurchschnittlich umf
 
 ## Befunde
 
-### F-08-03 – PTY-/Interaktionstests nur als Unit-Test des Prompt-Moduls
-
-**Schwere:** Mittel  
-**Orte:** `test/gitspace/cli/prompt_test.exs`, `lib/gitspace/cli/output.ex:110-137`, `lib/gitspace/cli/prompt.ex`, `README.md` (Known limits)
-
-`PromptTest` prüft die Entscheidungslogik über `CaptureIO` mit Eingabe-Strings. Es fehlt die Ende-zu-Ende-Prüfung mit echtem Terminal/PTY:
-
-- TTY-Erkennung über `/proc/self/fd/0` bzw. `/proc/self/fd/1` (Prompts vs. Farbe),
-- Bestätigungsdialoge (`Helpers.require_confirmation`) bei `workspace rm`, `repo rm`, `config import`, `hooks/tasks allow`,
-- interaktive Shell über `script(1)` und Job-Control,
-- `GITSPACE_NO_PROMPT=1` in Kombination mit TTY,
-- `workspace edit`/`env edit`-Editor-Aufruf mit Terminal.
-
-Die README nennt selbst, dass eine vollständige automatisierte PTY-Suite fehlt.
-
-**Empfehlung:**
-- PTY-Testhelfer (z. B. `script`, `expect` oder Python-`pty` über Port) für die wichtigsten Dialoge; mindestens Smoke-Tests für occupied-branch-Dialog, Ja/Nein-Bestätigung, Shell-Job-Control und `NO_PROMPT`.
-- Tests deterministisch mit Timeouts und ohne Abhängigkeit von Host-Terminalgrößen gestalten.
-
 ### F-08-08 – Performance-/Regressionsmessungen sind nicht automatisiert
 
 **Schwere:** Niedrig/Mittel  
