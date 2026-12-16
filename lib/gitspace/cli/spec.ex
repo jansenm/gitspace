@@ -253,7 +253,8 @@ defmodule Gitspace.CLI.Spec do
         detach: :boolean,
         label: :keep,
         fetch: :boolean,
-        setup: :boolean
+        setup: :boolean,
+        no_setup: :boolean
       ],
       subcommands: [],
       hidden: false
@@ -267,7 +268,14 @@ defmodule Gitspace.CLI.Spec do
         "gitspace fetch [<workspace|workspace:member|checkout|repo|project>...]",
         "               [--all] [--prune|--no-prune] [--tags|--no-tags] [--force]"
       ],
-      flags: [all: :boolean, prune: :boolean, tags: :boolean, force: :boolean],
+      flags: [
+        all: :boolean,
+        prune: :boolean,
+        no_prune: :boolean,
+        tags: :boolean,
+        no_tags: :boolean,
+        force: :boolean
+      ],
       subcommands: [],
       hidden: false
     },
@@ -363,7 +371,8 @@ defmodule Gitspace.CLI.Spec do
             description: :string,
             fetch: :boolean,
             dry_run: :boolean,
-            setup: :boolean
+            setup: :boolean,
+            no_setup: :boolean
           ],
           subcommands: [],
           hidden: false
@@ -386,7 +395,8 @@ defmodule Gitspace.CLI.Spec do
             as_is: :boolean,
             fetch: :boolean,
             dry_run: :boolean,
-            setup: :boolean
+            setup: :boolean,
+            no_setup: :boolean
           ],
           subcommands: [],
           hidden: false
@@ -561,6 +571,7 @@ defmodule Gitspace.CLI.Spec do
             force: :boolean,
             delete_branch: :boolean,
             destroy: :boolean,
+            no_destroy: :boolean,
             dry_run: :boolean
           ],
           subcommands: [],
