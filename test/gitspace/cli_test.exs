@@ -366,6 +366,12 @@ defmodule Gitspace.CLITest do
     {alias_output, 0} = cli(["log", "demo@JENKINS-123:demo", "--branch", "--json"])
     assert Jason.decode!(alias_output)["data"]["directions"] == ["branch_commits"]
 
+    {both, 0} = cli(["log", "demo@JENKINS-123:demo", "--branch-commits", "--both", "--json"])
+    assert Jason.decode!(both)["data"]["directions"] == ["branch_commits", "outgoing", "incoming"]
+
+    {both_only, 0} = cli(["log", "demo@JENKINS-123:demo", "--both", "--json"])
+    assert Jason.decode!(both_only)["data"]["directions"] == ["outgoing", "incoming"]
+
     {branch_text, 0} = cli(["log", "demo@JENKINS-123:demo", "--branch"])
     assert branch_text =~ "branch commits 1"
     assert branch_text =~ "outgoing work"

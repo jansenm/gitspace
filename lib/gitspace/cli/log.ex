@@ -57,8 +57,8 @@ defmodule Gitspace.CLI.Log do
     selected =
       [
         {:branch_commits, opts[:branch_commits] || opts[:branch]},
-        {:outgoing, opts[:outgoing]},
-        {:incoming, opts[:incoming]}
+        {:outgoing, opts[:outgoing] || opts[:both]},
+        {:incoming, opts[:incoming] || opts[:both]}
       ]
       |> Enum.filter(fn {_direction, enabled} -> !!enabled end)
       |> Enum.map(fn {direction, _enabled} -> direction end)
