@@ -11,29 +11,6 @@ Die Git-Integration ist überwiegend sauber gekapselt: Argumente werden als List
 
 ## Befunde
 
-### F-04-02 – Veraltete aufgezeichnete Rebase-Basis fällt still auf den Upstream zurück
-
-**Schwere:** Hoch/Mittel  
-**Orte:** `lib/gitspace/git/refs.ex:189-203`, `lib/gitspace/git/history.ex:156-175`, Aufrufer `lib/gitspace/git/rebase.ex:294-305`
-
-`Refs.rebase_base/2` behandelt jede Rückgabe von `recorded_base/2` außer `{:ok, base}` gleich und fällt dann auf `upstream_ref/2` zurück:
-
-```elixir
-case recorded_base(worktree, status) do
-  {:ok, base} -> {:ok, base}
-  _ -> case upstream_ref(worktree, status) do ... end
-end
-```
-
-`recorded_base/2` liefert aber bewusst `{:stale, base}`, wenn der konfigurierte Ref nicht mehr auflöst (z. B. nach `git fetch --prune` oder gelöschtem Remote-Branch). In diesem Fall wird nicht gemeldet, dass die Basis fehlt, sondern still auf den konfigurierten Upstream (bei Topic-Branches typischerweise der gleichnamige Push-Branch) zurückgefallen. `gitspace base` zeigt zwar `recorded (missing)`, aber `gitspace rebase` rebased unbemerkt auf einen anderen Ref.
-
-**Auswirkung:** Ein Rebase kann unbemerkt auf einen anderen Ref als die ursprünglich aufgezeichnete Basis wechseln. Der bestehende Test `ignores a recorded base that no longer resolves` (`test/gitspace/git/rebase_test.exs`) dokumentiert dieses Verhalten zwar als gewollt; in der Nutzerdokumentation ist der Unterschied zwischen „keine Basis aufgezeichnet“ und „Basis veraltet“ aber nicht eindeutig erklärt.
-
-**Empfehlung:**
-- Entscheiden: Soll `{:stale, base}` bewusst auf den Upstream zurückfallen (dann im README/Help bei `base`/`rebase` explizit dokumentieren und im Ergebnis sichtbar machen, z. B. Hinweis „stale base ignored; using upstream“), oder soll es einen Fehler mit Hinweis `gitspace base <target> <new-ref>`/`--clear` geben? Gegebenenfalls `--allow-stale-base`/`--upstream` explizit anbieten.
-- `History.incoming_ref/3` und `branch_base/3` dieselbe Regel verwenden lassen, damit Anzeige und Rebase übereinstimmen.
-- Tests: aufgezeichnete Basis löschen/fetchen-prunen, dann `rebase`, `log --incoming`, `base` und Doku-Erwartung prüfen (der bestehende Test müsste bei Verhaltensänderung angepasst werden).
-
 ### F-04-05 – Branch-Commit-Zählung kann für nicht abgeleitete Branches gegen den Projekt-Default statt gegen den Upstream zählen
 
 **Schwere:** Mittel/Niedrig  

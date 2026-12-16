@@ -7,7 +7,8 @@ defmodule Gitspace.Git.History do
   `incoming` is what a rebase would integrate: the branch's recorded base when
   it has one, otherwise its upstream, otherwise `origin/<default>` when that
   ref exists. A branch whose configured upstream does not exist yet is
-  reported as not comparable.
+  reported as not comparable. A recorded base that no longer resolves is
+  reported as not comparable instead of silently falling back to the upstream.
   """
 
   alias Gitspace.Git
@@ -158,7 +159,10 @@ defmodule Gitspace.Git.History do
       {:ok, base} ->
         base
 
-      _ ->
+      {:stale, _base} ->
+        nil
+
+      :none ->
         case default_remote_ref(worktree, default_branch) do
           nil -> Refs.upstream_ref(worktree, status)
           base -> base
@@ -169,6 +173,7 @@ defmodule Gitspace.Git.History do
   defp incoming_ref(worktree, status, default_branch) do
     case Refs.rebase_base(worktree, status) do
       {:ok, ref} -> ref
+      {:stale, _base} -> nil
       {:missing, _ref} -> nil
       :none -> default_remote_ref(worktree, default_branch)
     end

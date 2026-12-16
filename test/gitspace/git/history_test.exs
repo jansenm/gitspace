@@ -138,4 +138,20 @@ defmodule Gitspace.Git.HistoryTest do
     assert history.branch_commits.base == "origin/main"
     assert history.incoming.base == "origin/main"
   end
+
+  test "a stale recorded base is not comparable and does not fall back to upstream", %{
+    bare: bare
+  } do
+    path = Fixtures.worktree!(bare, "origin/main")
+    Git.run!(["checkout", "-b", "feature"], cd: path)
+    Git.run!(["config", "branch.feature.remote", "origin"], cd: path)
+    Git.run!(["config", "branch.feature.merge", "refs/heads/feature"], cd: path)
+    Git.run!(["config", "branch.feature.gitspace-base", "origin/gone"], cd: path)
+
+    assert {:ok, history} = History.read(path)
+    assert history.incoming.base == nil
+    assert history.incoming.total == 0
+    assert history.branch_commits.base == nil
+    assert History.branch_count(path) == nil
+  end
 end

@@ -127,7 +127,9 @@ defmodule Gitspace.Git.RebaseTest do
     assert Operation.read(path) == nil
   end
 
-  test "ignores a recorded base that no longer resolves", %{path: path} do
+  test "refuses a recorded base that no longer resolves unless --upstream is explicit", %{
+    path: path
+  } do
     commit!(path, "base.txt", "base\n", "base")
     push!(path)
 
@@ -136,7 +138,13 @@ defmodule Gitspace.Git.RebaseTest do
     Git.run!(["config", "branch.feature.merge", "refs/heads/feature"], cd: path)
     Git.run!(["config", "branch.feature.gitspace-base", "origin/gone"], cd: path)
 
-    assert {:ok, result} = Rebase.start(path)
+    assert {:error, failure} = Rebase.start(path)
+    assert failure.kind == :refused
+    assert failure.message =~ "origin/gone"
+    assert failure.hint =~ "gitspace base"
+    assert failure.hint =~ "--upstream"
+
+    assert {:ok, result} = Rebase.start(path, upstream: true)
     assert result.status == :up_to_date
     assert result.upstream == "origin/feature"
   end

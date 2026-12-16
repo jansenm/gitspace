@@ -933,6 +933,9 @@ defmodule Gitspace.CLITest do
 
     {autosquash, 2} = cli(["rebase", "--abort", "--autosquash", "--json"])
     assert Jason.decode!(autosquash)["error"]["code"] == "usage"
+
+    {upstream, 2} = cli(["rebase", "--continue", "--upstream", "--json"])
+    assert Jason.decode!(upstream)["error"]["code"] == "usage"
   end
 
   test "a not-yet-pushed branch is reported up to date in text and JSON", %{
@@ -953,6 +956,22 @@ defmodule Gitspace.CLITest do
     {text, 0} = cli(["rebase", "demo@JENKINS-123:demo"])
     assert text =~ "result:   up to date"
     assert text =~ "does not exist"
+  end
+
+  test "a stale recorded base refuses rebase unless --upstream is explicit", %{path: path} do
+    branch = "feature_JENKINS-123"
+    Git.run!(["config", "branch.#{branch}.remote", "origin"], cd: path)
+    Git.run!(["config", "branch.#{branch}.merge", "refs/heads/#{branch}"], cd: path)
+    Git.run!(["config", "branch.#{branch}.gitspace-base", "origin/gone"], cd: path)
+
+    {refused, 4} = cli(["rebase", "demo@JENKINS-123:demo", "--json"])
+    body = Jason.decode!(refused)
+    assert body["error"]["code"] == "conflict"
+    assert body["error"]["message"] =~ "origin/gone"
+    assert body["error"]["hint"] =~ "--upstream"
+
+    {allowed, 0} = cli(["rebase", "demo@JENKINS-123:demo", "--upstream", "--json"])
+    assert Jason.decode!(allowed)["data"]["entries"] |> hd() |> Map.get("status") == "up_to_date"
   end
 
   test "base shows, sets and clears the recorded rebase base", %{path: path} do

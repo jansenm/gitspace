@@ -42,7 +42,7 @@ defmodule Gitspace.Git.Rebase do
          :ok <- ensure_clean(worktree, status, opts),
          :ok <- ensure_branch(status),
          :ok <- ensure_no_operation(worktree) do
-      case rebase_target(worktree, status) do
+      case rebase_target(worktree, status, opts) do
         {:ok, upstream} -> start_onto(worktree, status, upstream, opts)
         {:up_to_date, upstream} -> up_to_date(worktree, status, upstream)
         {:error, failure} -> {:error, failure}
@@ -291,10 +291,19 @@ defmodule Gitspace.Git.Rebase do
     end
   end
 
-  defp rebase_target(worktree, status) do
-    case Refs.rebase_base(worktree, status) do
+  defp rebase_target(worktree, status, opts) do
+    case Refs.rebase_base(worktree, status, upstream: !!opts[:upstream]) do
       {:ok, ref} ->
         {:ok, ref}
+
+      {:stale, base} ->
+        {:error,
+         failure(
+           :refused,
+           "recorded base #{base} no longer resolves",
+           "update it with `gitspace base <target> <ref>`, clear it with " <>
+             "`gitspace base --clear`, or explicitly rebase onto the upstream with --upstream"
+         )}
 
       {:missing, ref} ->
         {:up_to_date, ref}

@@ -472,14 +472,14 @@ defmodule Gitspace.CLI do
           gitspace rebase [<workspace|workspace:member|checkout|project>...]
                           [--fetch] [--verify|--no-verify] [--ff|--no-ff]
                           [--autostash|--no-autostash]
-                          [--autosquash|--no-autosquash]
+                          [--autosquash|--no-autosquash] [--upstream]
           gitspace rebase --all [--fetch] [--verify|--no-verify] [--ff|--no-ff]
                           [--autostash|--no-autostash]
-                          [--autosquash|--no-autosquash]
+                          [--autosquash|--no-autosquash] [--upstream]
           gitspace rebase --project <name> [--project <name>]... [--fetch]
                           [--verify|--no-verify] [--ff|--no-ff]
                           [--autostash|--no-autostash]
-                          [--autosquash|--no-autosquash]
+                          [--autosquash|--no-autosquash] [--upstream]
           gitspace rebase [<target>...|--all|--project <name>...] --continue
           gitspace rebase [<target>...|--all|--project <name>...] --abort [--yes]
 
@@ -489,8 +489,11 @@ defmodule Gitspace.CLI do
         --project <name> selects every active workspace of that project, and a
         project target does the same. Each worktree is rebased onto the ref it
         was derived from (origin/main for a topic branch), falling back to its
-        upstream for plain checkouts. A branch whose push target does not exist
-        yet is reported up to date instead of failing. A conflict is reported
+        upstream for plain checkouts. A recorded base that no longer resolves
+        is refused with a hint to update or clear it; --upstream explicitly
+        ignores the recorded base and uses the configured upstream. A branch
+        whose push target does not exist yet is reported up to date instead of
+        failing. A conflict is reported
         and left in place while the remaining worktrees are still attempted.
         --continue and --abort operate on one target, or on every matching
         worktree when no target, --all or --project is given. Snoozed

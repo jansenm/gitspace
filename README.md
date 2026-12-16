@@ -948,6 +948,10 @@ gitspace base vemags@JENKINS-123 --clear      # fall back to the git upstream
 `base` writes `branch.<name>.gitspace-base` in each owned checkout, so every repository
 keeps its own ref. The change applies to the next `gitspace rebase` and to
 `gitspace log --incoming`; it does not touch the push target (`branch.<name>.merge`).
+If a recorded base no longer resolves (for example after a remote branch was pruned),
+`gitspace rebase` refuses instead of silently rebasing onto a different ref; update or
+clear the base, or explicitly rebase onto the git upstream with `gitspace rebase --upstream`.
+`gitspace log --incoming` reports a stale recorded base as not comparable.
 
 `gitspace status` prints `operation: rebase in progress (2/5) onto …` while a merge, rebase,
 cherry-pick or revert is in progress. `ls` and the inbox add the operation to the risk

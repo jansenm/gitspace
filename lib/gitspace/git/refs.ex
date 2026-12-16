@@ -187,16 +187,37 @@ defmodule Gitspace.Git.Refs do
   is the wrong side to integrate, even after it exists. Branches without a
   recorded base fall back to their configured upstream.
 
+  Returns `{:stale, ref}` when a recorded base no longer resolves; callers must
+  not silently fall back to a different ref in that case. With
+  `upstream: true` the recorded base is ignored and the configured upstream is
+  used explicitly.
+
   Returns `{:missing, ref}` when the configured upstream does not exist yet, so
   callers can treat a not-yet-pushed branch as having nothing to integrate.
   """
-  @spec rebase_base(Path.t(), %Status{}) :: {:ok, String.t()} | {:missing, String.t()} | :none
-  def rebase_base(worktree, %Status{} = status) do
-    case recorded_base(worktree, status) do
+  @spec rebase_base(Path.t(), %Status{}, keyword()) ::
+          {:ok, String.t()} | {:stale, String.t()} | {:missing, String.t()} | :none
+  def rebase_base(worktree, %Status{} = status, opts \\ []) do
+    recorded =
+      case recorded_base(worktree, status) do
+        {:ok, base} ->
+          {:ok, base}
+
+        {:stale, base} ->
+          if opts[:upstream], do: :none, else: {:stale, base}
+
+        :none ->
+          :none
+      end
+
+    case recorded do
       {:ok, base} ->
         {:ok, base}
 
-      _ ->
+      {:stale, base} ->
+        {:stale, base}
+
+      :none ->
         case upstream_ref(worktree, status) do
           nil ->
             if is_binary(status.upstream), do: {:missing, status.upstream}, else: :none
