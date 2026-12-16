@@ -18,7 +18,7 @@ defmodule Gitspace.Teardown do
 
   import Ecto.Query
 
-  alias Gitspace.{Config, Error, Marker, Projects, Prune, Repo, Safety, Workspaces}
+  alias Gitspace.{AtomicFile, Config, Error, Marker, Projects, Prune, Repo, Safety, Workspaces}
   alias Gitspace.Git.Worktree
   alias Gitspace.Index.{Checkout, Workspace, WorkspaceMember}
 
@@ -748,32 +748,85 @@ defmodule Gitspace.Teardown do
   end
 
   defp tombstone_workspace(config, workspace, dir, removed, failures, branches, deleted) do
-    _ = File.rm(Path.join(dir, Marker.marker_filename()))
+    with :ok <- archive_workspace_marker(config, workspace, dir),
+         {:ok, workspace} <- mark_workspace_torn_down(workspace) do
+      files_removed = Prune.remove_workspace_files(dir)
+      directory_removed = Prune.empty_parents(dir, Path.dirname(dir)) != []
+      {project_removed, project_path} = remove_empty_project_dir(config, workspace)
 
+      {:ok,
+       result(
+         empty_plan(workspace, dir, branches),
+         removed,
+         failures,
+         false,
+         true,
+         directory_removed,
+         deleted
+       )
+       |> Map.merge(%{
+         files_removed: files_removed,
+         project_directory_removed: project_removed,
+         project_path: project_path
+       })}
+    end
+  end
+
+  defp archive_workspace_marker(config, workspace, dir) do
+    marker_path = Path.join(dir, Marker.marker_filename())
+
+    case File.read(marker_path) do
+      {:ok, body} ->
+        backup = Path.join([marker_trash_dir(config, workspace), Marker.marker_filename()])
+
+        with :ok <- AtomicFile.write(backup, body),
+             :ok <- remove_marker(marker_path) do
+          :ok
+        else
+          {:error, reason} ->
+            {:error,
+             Error.new(:error, "cannot archive workspace marker #{marker_path}",
+               hint: :file.format_error(reason) |> to_string(),
+               details: %{path: marker_path}
+             )}
+        end
+
+      {:error, :enoent} ->
+        :ok
+
+      {:error, reason} ->
+        {:error,
+         Error.new(:error, "cannot read workspace marker #{marker_path}",
+           hint: :file.format_error(reason) |> to_string(),
+           details: %{path: marker_path}
+         )}
+    end
+  end
+
+  defp remove_marker(path) do
+    case File.rm(path) do
+      :ok -> :ok
+      {:error, :enoent} -> :ok
+      {:error, reason} -> {:error, reason}
+    end
+  end
+
+  defp marker_trash_dir(config, workspace) do
+    stamp =
+      DateTime.utc_now()
+      |> DateTime.to_iso8601()
+      |> String.replace([":", "."], "-")
+
+    Path.join([config.data_dir, "trash", "workspaces", sanitize(workspace.name), stamp])
+  end
+
+  defp mark_workspace_torn_down(workspace) do
     workspace
     |> Ecto.Changeset.change(%{state: "torn_down", torn_down_at: DateTime.utc_now()})
     |> Repo.update()
     |> case do
       {:ok, workspace} ->
-        files_removed = Prune.remove_workspace_files(dir)
-        directory_removed = Prune.empty_parents(dir, Path.dirname(dir)) != []
-        {project_removed, project_path} = remove_empty_project_dir(config, workspace)
-
-        {:ok,
-         result(
-           empty_plan(workspace, dir, branches),
-           removed,
-           failures,
-           false,
-           true,
-           directory_removed,
-           deleted
-         )
-         |> Map.merge(%{
-           files_removed: files_removed,
-           project_directory_removed: project_removed,
-           project_path: project_path
-         })}
+        {:ok, workspace}
 
       {:error, changeset} ->
         {:error,

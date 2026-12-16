@@ -61,6 +61,25 @@ defmodule Gitspace.CLI.WorkspaceRmTest do
     end
   end
 
+  test "archives the workspace marker in trash before tombstoning", %{config: config} do
+    {:ok, workspace} = Workspaces.get(config, "vemags@dev")
+    workspace_dir = Path.dirname(workspace.marker_path)
+    marker_path = workspace.marker_path
+
+    {_, 0} = cli(["workspace", "rm", "vemags@dev", "--yes", "--json"])
+
+    refute File.exists?(marker_path)
+
+    backups =
+      Path.wildcard(Path.join([config.data_dir, "trash", "workspaces", "**", ".gitspace.json"]),
+        match_dot: true
+      )
+
+    assert [backup] = backups
+    assert Jason.decode!(File.read!(backup))["workspace"] == "vemags@dev"
+    refute File.exists?(workspace_dir)
+  end
+
   test "--delete-branch deletes branches whose commits are reachable elsewhere", %{config: config} do
     {dry, 0} = cli(["workspace", "rm", "vemags@dev", "--delete-branch", "--dry-run", "--json"])
     planned = Jason.decode!(dry)["data"]
