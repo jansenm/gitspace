@@ -44,12 +44,12 @@ end
 
 `recorded_base/2` liefert aber bewusst `{:stale, base}`, wenn der konfigurierte Ref nicht mehr auflöst (z. B. nach `git fetch --prune` oder gelöschtem Remote-Branch). In diesem Fall wird nicht gemeldet, dass die Basis fehlt, sondern still auf den konfigurierten Upstream (bei Topic-Branches typischerweise der gleichnamige Push-Branch) zurückgefallen. `gitspace base` zeigt zwar `recorded (missing)`, aber `gitspace rebase` rebased unbemerkt auf einen anderen Ref.
 
-**Auswirkung:** Ein Rebase kann auf dem falschen Branch landen oder fälschlich „up to date" melden; das widerspricht der dokumentierten Semantik „recorded base is the ref it was derived from".
+**Auswirkung:** Ein Rebase kann unbemerkt auf einen anderen Ref als die ursprünglich aufgezeichnete Basis wechseln. Der bestehende Test `ignores a recorded base that no longer resolves` (`test/gitspace/git/rebase_test.exs`) dokumentiert dieses Verhalten zwar als gewollt; in der Nutzerdokumentation ist der Unterschied zwischen „keine Basis aufgezeichnet“ und „Basis veraltet“ aber nicht eindeutig erklärt.
 
 **Empfehlung:**
-- `{:stale, base}` explizit behandeln: Fehler mit Hinweis `gitspace base <target> <new-ref>` oder `--clear`, statt Fallback; optional `--allow-stale-base`/`--upstream` explizit.
+- Entscheiden: Soll `{:stale, base}` bewusst auf den Upstream zurückfallen (dann im README/Help bei `base`/`rebase` explizit dokumentieren und im Ergebnis sichtbar machen, z. B. Hinweis „stale base ignored; using upstream“), oder soll es einen Fehler mit Hinweis `gitspace base <target> <new-ref>`/`--clear` geben? Gegebenenfalls `--allow-stale-base`/`--upstream` explizit anbieten.
 - `History.incoming_ref/3` und `branch_base/3` dieselbe Regel verwenden lassen, damit Anzeige und Rebase übereinstimmen.
-- Tests: aufgezeichnete Basis löschen/fetchen-prunen, dann `rebase`, `log --incoming` und `base` prüfen.
+- Tests: aufgezeichnete Basis löschen/fetchen-prunen, dann `rebase`, `log --incoming`, `base` und Doku-Erwartung prüfen (der bestehende Test müsste bei Verhaltensänderung angepasst werden).
 
 ### F-04-03 – Branch-Validierung bildet `git check-ref-format --branch` nicht vollständig ab
 
