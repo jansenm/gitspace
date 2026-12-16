@@ -136,8 +136,8 @@ defmodule Gitspace.CLI.Keep do
   def help do
     """
     USAGE
-      gitspace keep ls [--verbose] [--json]
-      gitspace keep prune [--older-than DAYS] [--dry-run] [--gc] [--yes] [--json]
+      gitspace doctor keep ls [--verbose] [--json]
+      gitspace doctor keep prune [--older-than DAYS] [--dry-run] [--gc] [--yes] [--json]
 
     Keep refs anchor commits under refs/gitspace/keep/ before a worktree is
     removed or its stale metadata is pruned. `prune` always removes redundant

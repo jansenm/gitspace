@@ -144,7 +144,7 @@ defmodule Gitspace.Teardown do
       nil ->
         {:error,
          Error.new(:error, "workspace #{workspace.name} has no marker path",
-           hint: "run `gitspace doctor --reindex`"
+           hint: "run `gitspace doctor reindex`"
          )}
 
       marker ->
@@ -815,7 +815,7 @@ defmodule Gitspace.Teardown do
       error ->
         {:error,
          Error.new(:error, "cannot rewrite workspace marker: #{Exception.message(error)}",
-           hint: "the removed checkouts are gone; run `gitspace doctor --reindex`"
+           hint: "the removed checkouts are gone; run `gitspace doctor reindex`"
          )}
     end
   end

@@ -41,7 +41,7 @@ defmodule Gitspace.CLI.Helpers do
     error ->
       {:error,
        Error.new(:error, "cannot open the index: #{Exception.message(error)}",
-         hint: "run `gitspace doctor --reindex`"
+         hint: "run `gitspace doctor reindex`"
        )}
   end
 

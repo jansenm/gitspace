@@ -25,11 +25,11 @@ defmodule Gitspace.KeepTest do
 
   test "doctor keep without a subcommand prints help" do
     {output, 0} = cli(["doctor", "keep"])
-    assert output =~ "gitspace keep ls"
-    assert output =~ "gitspace keep prune"
+    assert output =~ "gitspace doctor keep ls"
+    assert output =~ "gitspace doctor keep prune"
 
     {explicit, 0} = cli(["doctor", "keep", "help"])
-    assert explicit =~ "gitspace keep ls"
+    assert explicit =~ "gitspace doctor keep ls"
   end
 
   test "classifies redundant and orphaned anchors", %{config: config, repo: repo, path: path} do

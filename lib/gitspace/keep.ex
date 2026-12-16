@@ -2,7 +2,7 @@ defmodule Gitspace.Keep do
   @moduledoc """
   Inventory and pruning for `refs/gitspace/keep/*`.
 
-  Teardown and `doctor --fix` anchor commits there before removing worktrees;
+  Teardown and `doctor fix` anchor commits there before removing worktrees;
   a rebase rollback anchors the pre-rebase head only for the duration of the
   reset. Anchors whose commit is reachable from a branch, remote or tag are
   redundant and can be pruned without losing anything. Orphaned anchors are

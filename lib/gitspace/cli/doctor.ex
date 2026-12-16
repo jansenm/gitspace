@@ -191,7 +191,7 @@ defmodule Gitspace.CLI.Doctor do
         "warn",
         "#{audit.mirrors} mirror(s), #{audit.text} text entries; " <>
           Enum.map_join(counts, ", ", fn {kind, count} -> "#{count} #{kind}" end) <>
-          "; run `gitspace doctor --fix` or `gitspace reindex`"
+          "; run `gitspace doctor fix` or `gitspace doctor reindex`"
       )
     end
   end
@@ -290,7 +290,7 @@ defmodule Gitspace.CLI.Doctor do
         check(
           "keep",
           "warn",
-          "#{summary.total} keep ref(s), #{summary.redundant} redundant; run gitspace keep prune"
+          "#{summary.total} keep ref(s), #{summary.redundant} redundant; run gitspace doctor keep prune"
         )
 
       true ->

@@ -1133,7 +1133,7 @@ defmodule Gitspace.Repos do
     if File.exists?(bare) do
       {:error,
        Error.new(:conflict, "mirror path already exists: #{bare}",
-         hint: "the mirror is not in the index; run `gitspace reindex` or remove it"
+         hint: "the mirror is not in the index; run `gitspace doctor reindex` or remove it"
        )}
     else
       File.mkdir_p!(Path.dirname(bare))

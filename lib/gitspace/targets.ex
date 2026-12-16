@@ -86,7 +86,7 @@ defmodule Gitspace.Targets do
           else
             {:error,
              Error.new(:error, "workspace #{workspace.name} has no recorded path",
-               hint: "run `gitspace doctor --reindex`"
+               hint: "run `gitspace doctor reindex`"
              )}
           end
 

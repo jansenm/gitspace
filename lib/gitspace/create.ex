@@ -653,7 +653,7 @@ defmodule Gitspace.Create do
             {:error,
              Error.new(:conflict, "invalid workspace marker at #{marker_path}",
                hint:
-                 "run `gitspace doctor --reindex` or remove the directory after inspecting it",
+                 "run `gitspace doctor reindex` or remove the directory after inspecting it",
                details: %{reason: inspect(reason)}
              )}
         end
@@ -1106,7 +1106,7 @@ defmodule Gitspace.Create do
             entry_path == Path.expand(plan.path) ->
               {:error,
                Error.new(:conflict, "branch #{plan.desired_branch} points at a missing worktree",
-                 hint: "run `gitspace doctor --fix` to prune stale worktree metadata",
+                 hint: "run `gitspace doctor fix` to prune stale worktree metadata",
                  details: %{branch: plan.desired_branch, path: entry_path}
                )}
 
@@ -1966,7 +1966,7 @@ defmodule Gitspace.Create do
       Enum.map(issues, fn issue -> "#{issue[:repo] || issue[:workspace]}: #{issue[:reason]}" end)
 
     Error.new(:partial, "workspace marker written but indexing was incomplete",
-      hint: "run `gitspace doctor --reindex` after fixing the reported members",
+      hint: "run `gitspace doctor reindex` after fixing the reported members",
       details: %{issues: issues, reasons: parts}
     )
   end

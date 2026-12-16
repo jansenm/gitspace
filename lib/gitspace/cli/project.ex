@@ -443,7 +443,7 @@ defmodule Gitspace.CLI.Project do
 
     if data.workspaces_kept > 0 do
       IO.puts(
-        "  workspaces kept: #{data.workspaces_kept} (run `gitspace reindex` to report them as orphans)"
+        "  workspaces kept: #{data.workspaces_kept} (run `gitspace doctor reindex` to report them as orphans)"
       )
     end
   end

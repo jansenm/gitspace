@@ -299,7 +299,7 @@ defmodule Gitspace.Workspaces do
 
   defp marker_for(%Workspace{marker_path: nil}) do
     {:error,
-     Error.new(:error, "workspace has no marker path", hint: "run `gitspace doctor --reindex`")}
+     Error.new(:error, "workspace has no marker path", hint: "run `gitspace doctor reindex`")}
   end
 
   defp marker_for(%Workspace{marker_path: marker_path}) do
@@ -312,7 +312,7 @@ defmodule Gitspace.Workspaces do
       {:error, _reason} ->
         {:error,
          Error.new(:not_found, "workspace marker is missing or invalid: #{marker_path}",
-           hint: "run `gitspace doctor --reindex` or recreate the workspace"
+           hint: "run `gitspace doctor reindex` or recreate the workspace"
          )}
     end
   end

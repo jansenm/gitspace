@@ -3,7 +3,7 @@ defmodule Gitspace.Index do
   Owns the SQLite index lifecycle.
 
   The CLI starts the repo on demand; there is no daemon. Migrations run on every
-  start (a no-op when current). The index is disposable: `doctor --reindex`
+  start (a no-op when current). The index is disposable: `doctor reindex`
   rebuilds it from git and the workspace markers.
   """
 
