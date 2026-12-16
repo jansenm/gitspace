@@ -33,6 +33,53 @@ defmodule Gitspace.CLI.TasksTest do
     {:ok, config: config, workspace: workspace}
   end
 
+  test "rejects symlinked task scripts and task files", %{config: config, workspace: workspace} do
+    root = member_path(workspace, "a")
+    dir = Path.join(root, ".gitspace/tasks")
+    File.mkdir_p!(dir)
+    external = Path.join(Fixtures.tmp_dir!("external-task"), "build")
+    File.write!(external, "#!/bin/sh\necho outside\n")
+    File.chmod!(external, 0o755)
+    File.ln_s!(external, Path.join(dir, "build"))
+
+    assert {:error, error} = Tasks.discover(config, "vemags@dev")
+    assert error.message =~ "symlink"
+
+    File.rm!(Path.join(dir, "build"))
+    File.rmdir!(dir)
+    toml_path = Path.join(root, ".gitspace/tasks.toml")
+    File.ln_s!(external, toml_path)
+
+    assert {:error, error} = Tasks.discover(config, "vemags@dev")
+    assert error.message =~ "symlink"
+  end
+
+  test "rejects a symlinked .gitspace directory for tasks", %{
+    config: config,
+    workspace: workspace
+  } do
+    root = member_path(workspace, "a")
+    target = Fixtures.tmp_dir!("external-gitspace")
+    File.ln_s!(target, Path.join(root, ".gitspace"))
+
+    assert {:error, error} = Tasks.discover(config, "vemags@dev")
+    assert error.message =~ "symlink"
+  end
+
+  test "rechecks task content before execution", %{config: config, workspace: workspace} do
+    path = script(workspace, "a", "build", "#!/bin/sh\necho original\n")
+    toml(workspace, "b", "[tasks.build]\nrun = \"echo toml\"\n")
+    {_, 0} = cli(["tasks", "allow", "vemags@dev", "--yes"])
+
+    {:ok, plan} = Tasks.plan(config, "vemags@dev", "build", [])
+    File.write!(path, "#!/bin/sh\necho changed\n")
+    File.chmod!(path, 0o755)
+
+    result = Tasks.run(config, plan, output: :capture, print: false)
+    assert length(result.failed) == 1
+    assert hd(result.failed).reason =~ "changed after discovery"
+  end
+
   test "exec runs the same command in every member", %{workspace: workspace} do
     a = member_path(workspace, "a")
     b = member_path(workspace, "b")

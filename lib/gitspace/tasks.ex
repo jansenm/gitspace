@@ -101,15 +101,19 @@ defmodule Gitspace.Tasks do
       tasks
       |> Enum.uniq_by(& &1.identity)
       |> Enum.reduce_while({:ok, []}, fn task, {:ok, allowed} ->
-        cond do
-          is_nil(task.hash) ->
-            {:cont, {:ok, allowed}}
-
-          true ->
-            case Trust.allow(config, task.identity, @trust_path, task.hash) do
-              :ok -> {:cont, {:ok, [task | allowed]}}
-              {:error, error} -> {:halt, {:error, error}}
-            end
+        if is_binary(task.hash) do
+          case Trust.allow(config, task.identity, @trust_path, task.hash) do
+            :ok -> {:cont, {:ok, [task | allowed]}}
+            {:error, error} -> {:halt, {:error, error}}
+          end
+        else
+          {:halt,
+           {:error,
+            Error.new(
+              :refused,
+              "cannot trust tasks for #{task.repo || task.member}: task definitions are unreadable or contain symlinks",
+              hint: "remove symlinks from #{Path.join(task.checkout, ".gitspace")}"
+            )}}
         end
       end)
       |> case do
@@ -371,10 +375,16 @@ defmodule Gitspace.Tasks do
     member_name = member.name || (repo && repo.slug) || Path.basename(root)
     repo_name = repo && repo.slug
 
-    with {:ok, entries} <- read_toml(toml_path),
+    with :ok <- ensure_gitspace_dir(root),
+         {:ok, entries} <- read_toml(toml_path),
          {:ok, scripts} <- scripts(script_dir) do
-      hash = hash(root)
-      trusted = not is_nil(hash) and Trust.trusted?(config, identity, @trust_path, hash)
+      hash =
+        case hash(root) do
+          :invalid -> nil
+          value -> value
+        end
+
+      trusted = is_binary(hash) and Trust.trusted?(config, identity, @trust_path, hash)
 
       names =
         entries
@@ -422,14 +432,29 @@ defmodule Gitspace.Tasks do
   end
 
   defp read_toml(path) do
-    if File.exists?(path) do
-      with {:ok, body} <- File.read(path),
-           {:ok, data} <- decode_toml(body, path),
-           {:ok, tasks} <- tasks_table(data, path) do
-        validate_tasks(tasks, path)
-      end
-    else
-      {:ok, %{}}
+    case File.lstat(path) do
+      {:ok, %File.Stat{type: :regular}} ->
+        with {:ok, body} <- File.read(path),
+             {:ok, data} <- decode_toml(body, path),
+             {:ok, tasks} <- tasks_table(data, path) do
+          validate_tasks(tasks, path)
+        end
+
+      {:error, :enoent} ->
+        {:ok, %{}}
+
+      {:ok, %File.Stat{type: :symlink}} ->
+        {:error,
+         Error.new(:invalid_config, "task definition is a symlink: #{path}",
+           hint: "use a regular file for .gitspace/tasks.toml"
+         )}
+
+      {:ok, _stat} ->
+        {:error, Error.new(:invalid_config, "task definition is not a regular file: #{path}")}
+
+      {:error, reason} ->
+        {:error,
+         Error.new(:error, "cannot read #{path}", hint: :file.format_error(reason) |> to_string())}
     end
   end
 
@@ -534,60 +559,185 @@ defmodule Gitspace.Tasks do
   end
 
   defp scripts(dir) do
-    case File.ls(dir) do
-      {:ok, names} ->
-        Enum.reduce_while(names, {:ok, %{}}, fn name, {:ok, acc} ->
-          path = Path.join(dir, name)
-
-          cond do
-            String.starts_with?(name, ".") ->
-              {:cont, {:ok, acc}}
-
-            not File.regular?(path) ->
-              {:cont, {:ok, acc}}
-
-            not Regex.match?(@name, name) or name in [".", ".."] ->
-              {:halt,
-               {:error,
-                Error.new(:invalid_config, "invalid task script name: #{path}",
-                  hint:
-                    "use letters, digits, dots, colons, underscores and dashes; do not start with a colon"
-                )}}
-
-            true ->
-              {:cont, {:ok, Map.put(acc, name, path)}}
-          end
-        end)
-
+    case File.lstat(dir) do
       {:error, :enoent} ->
         {:ok, %{}}
 
+      {:ok, %File.Stat{type: :symlink}} ->
+        {:error,
+         Error.new(:invalid_config, "task directory is a symlink: #{dir}",
+           hint: "remove the symlink and use a regular .gitspace/tasks directory"
+         )}
+
+      {:ok, %File.Stat{type: :directory}} ->
+        case File.ls(dir) do
+          {:ok, names} ->
+            Enum.reduce_while(Enum.sort(names), {:ok, %{}}, fn name, {:ok, acc} ->
+              path = Path.join(dir, name)
+
+              case File.lstat(path) do
+                {:ok, %File.Stat{type: :symlink}} ->
+                  {:halt,
+                   {:error,
+                    Error.new(:invalid_config, "task script is a symlink: #{path}",
+                      hint: "use a regular executable file"
+                    )}}
+
+                {:ok, %File.Stat{type: :regular}} ->
+                  cond do
+                    String.starts_with?(name, ".") ->
+                      {:cont, {:ok, acc}}
+
+                    not Regex.match?(@name, name) or name in [".", ".."] ->
+                      {:halt,
+                       {:error,
+                        Error.new(:invalid_config, "invalid task script name: #{path}",
+                          hint:
+                            "use letters, digits, dots, colons, underscores and dashes; do not start with a colon"
+                        )}}
+
+                    true ->
+                      {:cont, {:ok, Map.put(acc, name, path)}}
+                  end
+
+                {:ok, _stat} ->
+                  {:cont, {:ok, acc}}
+
+                {:error, :enoent} ->
+                  {:cont, {:ok, acc}}
+
+                {:error, reason} ->
+                  {:halt,
+                   {:error,
+                    Error.new(:error, "cannot read #{path}",
+                      hint: :file.format_error(reason) |> to_string()
+                    )}}
+              end
+            end)
+
+          {:error, :enoent} ->
+            {:ok, %{}}
+
+          {:error, reason} ->
+            {:error,
+             Error.new(:error, "cannot read #{dir}",
+               hint: :file.format_error(reason) |> to_string()
+             )}
+        end
+
+      {:ok, _stat} ->
+        {:error, Error.new(:invalid_config, "task directory is not a directory: #{dir}")}
+
       {:error, reason} ->
         {:error,
-         Error.new(:error, "cannot read #{dir}", hint: :file.format_error(reason) |> to_string())}
+         Error.new(:error, "cannot inspect #{dir}",
+           hint: :file.format_error(reason) |> to_string()
+         )}
     end
   end
 
   defp hash(root) do
-    files =
-      [Path.join(root, @toml_file)] ++
-        Path.wildcard(Path.join([root, @task_dir, "**"]), match_dot: true)
+    toml_path = Path.join(root, @toml_file)
+    tasks_dir = Path.join(root, @task_dir)
 
-    files =
-      files
-      |> Enum.filter(&File.regular?/1)
-      |> Enum.sort_by(&Path.relative_to(&1, root))
+    with {:ok, toml_files} <- existing_regular_file(toml_path, @toml_file),
+         {:ok, task_files} <- collect_files(tasks_dir, @task_dir, []) do
+      files = (toml_files ++ task_files) |> Enum.sort_by(fn {relative, _path} -> relative end)
 
-    if files == [] do
-      nil
+      if files == [] do
+        nil
+      else
+        data =
+          Enum.map_join(files, "\0", fn {relative, path} ->
+            relative <> "\0" <> File.read!(path)
+          end)
+
+        :crypto.hash(:sha256, data) |> Base.encode16(case: :lower)
+      end
     else
-      data =
-        Enum.map_join(files, "\0", fn file ->
-          Path.relative_to(file, root) <> "\0" <> File.read!(file)
+      _ -> :invalid
+    end
+  rescue
+    _ -> :invalid
+  end
+
+  @doc false
+  @spec unchanged?(t()) :: boolean()
+  def unchanged?(%__MODULE__{} = task) do
+    is_binary(task.hash) and hash(task.checkout) == task.hash and
+      (is_nil(task.script) or regular_file?(task.script))
+  end
+
+  defp ensure_gitspace_dir(root) do
+    path = Path.join(root, ".gitspace")
+
+    case File.lstat(path) do
+      {:error, :enoent} ->
+        :ok
+
+      {:ok, %File.Stat{type: :directory}} ->
+        :ok
+
+      {:ok, %File.Stat{type: :symlink}} ->
+        {:error,
+         Error.new(:invalid_config, "task definition directory is a symlink: #{path}",
+           hint: "remove the symlink"
+         )}
+
+      {:ok, _stat} ->
+        {:error, Error.new(:invalid_config, "task definition path is not a directory: #{path}")}
+
+      {:error, reason} ->
+        {:error,
+         Error.new(:error, "cannot inspect #{path}",
+           hint: :file.format_error(reason) |> to_string()
+         )}
+    end
+  end
+
+  defp existing_regular_file(path, relative) do
+    case File.lstat(path) do
+      {:ok, %File.Stat{type: :regular}} -> {:ok, [{relative, path}]}
+      {:error, :enoent} -> {:ok, []}
+      _ -> {:error, :invalid}
+    end
+  end
+
+  defp collect_files(dir, relative, acc) do
+    case File.ls(dir) do
+      {:ok, names} ->
+        Enum.reduce_while(Enum.sort(names), {:ok, acc}, fn name, {:ok, acc} ->
+          path = Path.join(dir, name)
+          rel = Path.join(relative, name)
+
+          case File.lstat(path) do
+            {:ok, %File.Stat{type: :directory}} ->
+              case collect_files(path, rel, acc) do
+                {:ok, acc} -> {:cont, {:ok, acc}}
+                {:error, reason} -> {:halt, {:error, reason}}
+              end
+
+            {:ok, %File.Stat{type: :regular}} ->
+              {:cont, {:ok, [{rel, path} | acc]}}
+
+            {:ok, %File.Stat{type: :symlink}} ->
+              {:halt, {:error, :symlink}}
+
+            _ ->
+              {:cont, {:ok, acc}}
+          end
         end)
 
-      :crypto.hash(:sha256, data) |> Base.encode16(case: :lower)
+      {:error, :enoent} ->
+        {:ok, acc}
+
+      {:error, reason} ->
+        {:error, reason}
     end
+  end
+
+  defp regular_file?(path) do
+    match?({:ok, %File.Stat{type: :regular}}, File.lstat(path))
   end
 
   defp executable?(path) do
@@ -890,6 +1040,11 @@ defmodule Gitspace.Tasks do
       not task.trusted ->
         {:failure,
          "task is not trusted; review it and run `gitspace tasks allow #{workspace.name}`", nil}
+
+      not unchanged?(task) ->
+        {:failure,
+         "task definition changed after discovery; review it and run `gitspace tasks allow #{workspace.name}` again",
+         nil}
 
       true ->
         case Scripts.env(config, "#{workspace.name}:#{task.member}", extra_env(task)) do

@@ -102,6 +102,49 @@ defmodule Gitspace.HooksTest do
     assert error.message =~ "not trusted"
   end
 
+  test "symlinked hook files or supporting symlinks are not trusted", %{
+    config: config,
+    dev_result: dev_result
+  } do
+    [member] = dev_result.members
+    dir = Path.join(member.path, ".gitspace/hooks")
+    hook = Path.join(dir, "setup")
+    outside = Path.join(Fixtures.tmp_dir!("external-hook"), "setup")
+    File.write!(outside, "#!/bin/sh\nexit 0\n")
+    File.chmod!(outside, 0o755)
+
+    File.rm!(hook)
+    File.ln_s!(outside, hook)
+
+    assert {:ok, %{hooks: hooks}} = Hooks.discover(config, "demo@dev")
+    refute Enum.any?(hooks, &(&1.kind == :setup))
+
+    File.rm!(hook)
+    File.write!(hook, "#!/bin/sh\nexit 0\n")
+    File.chmod!(hook, 0o755)
+    File.ln_s!(outside, Path.join(dir, "support"))
+
+    assert {:ok, %{hooks: hooks}} = Hooks.discover(config, "demo@dev")
+    setup = Enum.find(hooks, &(&1.kind == :setup))
+    assert setup.hash == nil
+    refute setup.trusted
+
+    assert {:error, error} = Hooks.allow(config, "demo@dev")
+    assert error.code == :refused
+    assert error.message =~ "symlink"
+  end
+
+  test "unchanged? detects hook changes after discovery", %{config: config} do
+    assert {:ok, _} = Hooks.allow(config, "demo@dev")
+    assert {:ok, %{hooks: hooks}} = Hooks.discover(config, "demo@dev")
+    setup = Enum.find(hooks, &(&1.kind == :setup))
+    assert Hooks.unchanged?(setup)
+
+    File.write!(setup.path, "#!/bin/sh\nexit 0\n")
+    File.chmod!(setup.path, 0o755)
+    refute Hooks.unchanged?(setup)
+  end
+
   test "a trusted hook runs automatically on a trusted ref", %{config: config} do
     assert {:ok, _} = Hooks.allow(config, "demo@dev")
 

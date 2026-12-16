@@ -47,37 +47,49 @@ defmodule Gitspace.Hooks do
         Enum.flat_map(workspace.members, fn member ->
           checkout = member.checkout
           repo = checkout.repository
-          dir = Path.join(checkout.path, @hook_dir)
-          hash = hash_dir(dir)
 
-          Enum.flat_map(@kinds, fn kind ->
-            path = Path.join(dir, Atom.to_string(kind))
+          case safe_hooks_dir(checkout.path) do
+            {:ok, dir} ->
+              hash =
+                case hash_dir(dir) do
+                  value when is_binary(value) -> value
+                  _ -> nil
+                end
 
-            if File.regular?(path) do
-              [
-                %{
-                  kind: kind,
-                  repo: (repo && repo.slug) || Path.basename(checkout.path),
-                  identity: (repo && repo.remote_key) || checkout.path,
-                  member: member.name || ((repo && repo.slug) || Path.basename(checkout.path)),
-                  checkout: checkout.path,
-                  path: path,
-                  dir: @hook_dir,
-                  hash: hash,
-                  trusted:
-                    Trust.trusted?(
-                      config,
-                      (repo && repo.remote_key) || checkout.path,
-                      @hook_dir,
-                      hash
-                    ),
-                  executable: executable?(path)
-                }
-              ]
-            else
+              Enum.flat_map(@kinds, fn kind ->
+                path = Path.join(dir, Atom.to_string(kind))
+
+                if regular_file?(path) do
+                  [
+                    %{
+                      kind: kind,
+                      repo: (repo && repo.slug) || Path.basename(checkout.path),
+                      identity: (repo && repo.remote_key) || checkout.path,
+                      member:
+                        member.name || ((repo && repo.slug) || Path.basename(checkout.path)),
+                      checkout: checkout.path,
+                      path: path,
+                      dir: @hook_dir,
+                      hash: hash,
+                      trusted:
+                        is_binary(hash) and
+                          Trust.trusted?(
+                            config,
+                            (repo && repo.remote_key) || checkout.path,
+                            @hook_dir,
+                            hash
+                          ),
+                      executable: executable?(path)
+                    }
+                  ]
+                else
+                  []
+                end
+              end)
+
+            _ ->
               []
-            end
-          end)
+          end
         end)
 
       {:ok, %{workspace: workspace, hooks: hooks}}
@@ -91,9 +103,19 @@ defmodule Gitspace.Hooks do
       hooks
       |> Enum.uniq_by(&{&1.identity, &1.dir})
       |> Enum.reduce_while({:ok, []}, fn hook, {:ok, allowed} ->
-        case Trust.allow(config, hook.identity, hook.dir, hook.hash) do
-          :ok -> {:cont, {:ok, [hook | allowed]}}
-          {:error, error} -> {:halt, {:error, error}}
+        if is_binary(hook.hash) do
+          case Trust.allow(config, hook.identity, hook.dir, hook.hash) do
+            :ok -> {:cont, {:ok, [hook | allowed]}}
+            {:error, error} -> {:halt, {:error, error}}
+          end
+        else
+          {:halt,
+           {:error,
+            Error.new(
+              :refused,
+              "cannot trust hook from #{hook.repo}: hook directory is unreadable or contains symlinks",
+              hint: "remove symlinks from #{Path.join(hook.checkout, @hook_dir)}"
+            )}}
         end
       end)
       |> case do
@@ -163,25 +185,94 @@ defmodule Gitspace.Hooks do
   end
 
   @doc "Returns the content hash for a hook directory, or nil when it has no files."
-  @spec hash_dir(Path.t()) :: String.t() | nil
+  @spec hash_dir(Path.t()) :: String.t() | nil | :invalid
   def hash_dir(dir) do
-    files =
-      dir
-      |> Path.join("**")
-      |> Path.wildcard(match_dot: true)
-      |> Enum.filter(&File.regular?/1)
-      |> Enum.sort()
+    case collect_files(dir, "", []) do
+      {:ok, []} ->
+        nil
 
-    if files == [] do
-      nil
+      {:ok, files} ->
+        files = Enum.sort_by(files, fn {relative, _path} -> relative end)
+
+        data =
+          Enum.map_join(files, "\0", fn {relative, path} ->
+            relative <> "\0" <> File.read!(path)
+          end)
+
+        :crypto.hash(:sha256, data) |> Base.encode16(case: :lower)
+
+      {:error, _reason} ->
+        :invalid
+    end
+  rescue
+    _ -> :invalid
+  end
+
+  @doc false
+  @spec unchanged?(hook()) :: boolean()
+  def unchanged?(hook) do
+    is_binary(hook.hash) and
+      case safe_hooks_dir(hook.checkout) do
+        {:ok, dir} ->
+          dir == Path.dirname(hook.path) and regular_file?(hook.path) and
+            hash_dir(dir) == hook.hash
+
+        _ ->
+          false
+      end
+  end
+
+  defp safe_hooks_dir(checkout) do
+    gitspace_dir = Path.join(checkout, ".gitspace")
+    hooks_dir = Path.join(gitspace_dir, "hooks")
+
+    with {:ok, %File.Stat{type: :directory}} <- File.lstat(gitspace_dir) do
+      case File.lstat(hooks_dir) do
+        {:ok, %File.Stat{type: :directory}} -> {:ok, hooks_dir}
+        {:error, :enoent} -> :none
+        _ -> :invalid
+      end
     else
-      data =
-        Enum.map_join(files, "\0", fn file ->
-          Path.relative_to(file, dir) <> "\0" <> File.read!(file)
+      {:error, :enoent} -> :none
+      _ -> :invalid
+    end
+  end
+
+  defp collect_files(dir, relative, acc) do
+    case File.ls(dir) do
+      {:ok, names} ->
+        Enum.reduce_while(Enum.sort(names), {:ok, acc}, fn name, {:ok, acc} ->
+          path = Path.join(dir, name)
+          rel = if(relative == "", do: name, else: Path.join(relative, name))
+
+          case File.lstat(path) do
+            {:ok, %File.Stat{type: :directory}} ->
+              case collect_files(path, rel, acc) do
+                {:ok, acc} -> {:cont, {:ok, acc}}
+                {:error, reason} -> {:halt, {:error, reason}}
+              end
+
+            {:ok, %File.Stat{type: :regular}} ->
+              {:cont, {:ok, [{rel, path} | acc]}}
+
+            {:ok, %File.Stat{type: :symlink}} ->
+              {:halt, {:error, :symlink}}
+
+            _ ->
+              {:cont, {:ok, acc}}
+          end
         end)
 
-      :crypto.hash(:sha256, data) |> Base.encode16(case: :lower)
+      {:error, :enoent} ->
+        {:ok, acc}
+
+      {:error, reason} ->
+        {:error, reason}
     end
+  end
+
+  defp regular_file?(path) do
+    match?({:ok, %File.Stat{type: :regular}}, File.lstat(path))
   end
 
   @doc "Whether the current ref policy would allow automatic execution."
@@ -243,9 +334,21 @@ defmodule Gitspace.Hooks do
               IO.puts(:stderr, "warning: running untrusted #{kind} hook: #{hook.path}")
             end
 
-            case execute_hook(config, workspace, hook) do
-              {:ok, _} -> {:cont, %{acc | ran: [hook_summary(hook) | acc.ran]}}
-              {:error, error} -> {:halt, %{acc | error: error}}
+            if unchanged?(hook) do
+              case execute_hook(config, workspace, hook) do
+                {:ok, _} -> {:cont, %{acc | ran: [hook_summary(hook) | acc.ran]}}
+                {:error, error} -> {:halt, %{acc | error: error}}
+              end
+            else
+              {:halt,
+               %{
+                 acc
+                 | error:
+                     Error.new(:refused, "#{kind} hook changed after discovery: #{hook.path}",
+                       hint:
+                         "review the hook and run `gitspace hooks allow #{workspace.name}` again"
+                     )
+               }}
             end
         end
       end)
