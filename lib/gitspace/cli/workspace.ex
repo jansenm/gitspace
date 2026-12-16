@@ -29,6 +29,7 @@ defmodule Gitspace.CLI.Workspace do
     usage = "gitspace workspace #{mode} [<project>@]<topic> [--own repo]..."
 
     with {:ok, opts, rest} <- Helpers.parse(args, new_strict()),
+         :ok <- reject_new_only_options(mode, opts),
          {:ok, name} <- one_arg(rest, usage),
          {:ok, owned} <- specs(Keyword.get_values(opts, :own), "owned", opts),
          {:ok, borrowed} <- specs(Keyword.get_values(opts, :borrow), "borrowed", opts),
@@ -62,6 +63,27 @@ defmodule Gitspace.CLI.Workspace do
         {:error, error} ->
           {:error, error}
       end
+    end
+  end
+
+  defp reject_new_only_options(:new, _opts), do: :ok
+
+  defp reject_new_only_options(:add, opts) do
+    cond do
+      Keyword.get_values(opts, :label) != [] ->
+        {:error,
+         Error.new(:usage, "--label only applies to workspace new",
+           hint: "use `gitspace workspace label add <workspace> <label>`"
+         )}
+
+      Keyword.has_key?(opts, :description) ->
+        {:error,
+         Error.new(:usage, "--description only applies to workspace new",
+           hint: "use `gitspace workspace edit <workspace> --description D`"
+         )}
+
+      true ->
+        :ok
     end
   end
 
@@ -927,9 +949,12 @@ defmodule Gitspace.CLI.Workspace do
 
     USAGE
       gitspace workspace new [<project>@]<topic> [--own <repo>[@<ref>]]...
-      gitspace workspace add <workspace> [--own <repo>[@<ref>]]...
                                     [--borrow <repo>[@<ref>]]... [--branch B] [--base REF] [--as-is]
                                     [--label L]... [--description D]
+                                    [--as <repo>=<dir>]... [--fetch] [--dry-run]
+                                    [--setup|--no-setup] [--json]
+      gitspace workspace add <workspace> [--own <repo>[@<ref>]]...
+                                    [--borrow <repo>[@<ref>]]... [--branch B] [--base REF] [--as-is]
                                     [--as <repo>=<dir>]... [--fetch] [--dry-run]
                                     [--setup|--no-setup] [--json]
       gitspace workspace setup [<workspace>] [--force]

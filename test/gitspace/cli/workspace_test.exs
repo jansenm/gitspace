@@ -361,6 +361,34 @@ defmodule Gitspace.CLI.WorkspaceTest do
     assert Jason.decode!(conflict)["error"]["code"] == "usage"
   end
 
+  test "workspace add rejects metadata flags that only apply to workspace new" do
+    {_, 0} = cli(["workspace", "new", "a@meta", "--own", "a", "--json"])
+
+    {{:label_code, 2}, label_error} =
+      ExUnit.CaptureIO.with_io(:stderr, fn ->
+        {:label_code,
+         Gitspace.CLI.run(["workspace", "add", "a@meta", "--own", "b", "--label", "x"])}
+      end)
+
+    assert label_error =~ "--label only applies to workspace new"
+
+    {{:description_code, 2}, description_error} =
+      ExUnit.CaptureIO.with_io(:stderr, fn ->
+        {:description_code,
+         Gitspace.CLI.run([
+           "workspace",
+           "add",
+           "a@meta",
+           "--own",
+           "b",
+           "--description",
+           "nope"
+         ])}
+      end)
+
+    assert description_error =~ "--description only applies to workspace new"
+  end
+
   test "workspace add only extends an existing workspace" do
     {output, 3} = cli(["workspace", "add", "a@alias", "--own", "a", "--json"])
     error = Jason.decode!(output)["error"]
