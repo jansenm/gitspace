@@ -11,17 +11,6 @@ Die Git-Integration ist überwiegend sauber gekapselt: Argumente werden als List
 
 ## Befunde
 
-### F-04-05 – Branch-Commit-Zählung kann für nicht abgeleitete Branches gegen den Projekt-Default statt gegen den Upstream zählen
-
-**Schwere:** Mittel/Niedrig  
-**Orte:** `lib/gitspace/git/history.ex:156-175,108-130`
-
-`branch_base/3` fällt ohne aufgezeichnete `gitspace-base` zuerst auf `origin/<default_branch>` zurück und erst danach auf den konfigurierten Upstream. Für einen normalen Branch, der z. B. `origin/release/2.4` trackt, der Projektdefault aber `main` ist, zeigen `log --branch-commits` und die `UNMERGED`-Spalte in `ls` alle Commits seit `origin/main` statt seit `origin/release/2.4`. Das kann bei langlebigen Release-Branches zu großen, irreführenden Zahlen und falschen Risiko-/Übersichtsanzeigen führen.
-
-**Empfehlung:**
-- Reihenfolge klären: Für Branches mit konfiguriertem Upstream sollte der Upstream (oder ein explizit aufgezeichneter Base) Vorrang vor dem Projektdefault haben; `origin/<default>` nur als letzter Fallback für Branches ohne Upstream.
-- Dokumentation/README und Tests für Release-Branches mit abweichendem Upstream ergänzen.
-
 ### F-04-08 – `Layout.valid_ref?/1` und `valid_topic?/1` sind nicht deckungsgleich mit Git-Regeln für Sonderzeichen
 
 **Schwere:** Niedrig  

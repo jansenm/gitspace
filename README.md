@@ -830,10 +830,13 @@ gitspace log vemags@JENKINS-123:api --incoming        # what a rebase would inte
 gitspace log repo:api --fetch --json                  # refresh the mirror first
 ```
 
-Branch commits run from the recorded `gitspace-base` (or `origin/<default>`) to `HEAD`, so
-they stay visible after a push. Outgoing commits use the same range as `unpushed`:
-`@{u}..HEAD`, or "not on any remote or tag" when no upstream exists. Incoming uses
-`HEAD..@{u}`; without an upstream it falls back to `origin/<default>` and labels that base.
+Branch commits run from the recorded `gitspace-base` to `HEAD`; without one they use the
+configured upstream (for example `origin/release/2.4`) and only fall back to
+`origin/<default>` when no upstream resolves. That keeps them visible after a push and
+correct for branches tracking a non-default remote branch. Outgoing commits use the same
+range as `unpushed`: `@{u}..HEAD`, or "not on any remote or tag" when no upstream exists.
+Incoming uses `HEAD..@{u}`; without an upstream it falls back to `origin/<default>` and
+labels that base.
 The default limit is `log.max_commits` (10) per direction and member; `--limit N` overrides it
 and `--all` shows everything. Counts remain visible when a list is truncated.
 

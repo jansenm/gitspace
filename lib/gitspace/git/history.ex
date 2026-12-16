@@ -151,9 +151,11 @@ defmodule Gitspace.Git.History do
     }
   end
 
-  # The branch's own commits start at the recorded base. Without one, compare
-  # with origin/<default>: a pushed branch still shows its commits there,
-  # unlike the upstream range used by the outgoing side.
+  # The branch's own commits start at the recorded base. Without one, use the
+  # configured upstream when it resolves (for example origin/release/2.4),
+  # and only fall back to origin/<default> for branches without an upstream.
+  # A configured but not-yet-existing upstream also falls back, so a freshly
+  # created branch remains comparable.
   defp branch_base(worktree, status, default_branch) do
     case Refs.recorded_base(worktree, status) do
       {:ok, base} ->
@@ -163,9 +165,16 @@ defmodule Gitspace.Git.History do
         nil
 
       :none ->
-        case default_remote_ref(worktree, default_branch) do
-          nil -> Refs.upstream_ref(worktree, status)
-          base -> base
+        case Refs.upstream_ref(worktree, status) do
+          upstream when is_binary(upstream) ->
+            if ref_exists?(worktree, upstream) do
+              upstream
+            else
+              default_remote_ref(worktree, default_branch)
+            end
+
+          _ ->
+            default_remote_ref(worktree, default_branch)
         end
     end
   end

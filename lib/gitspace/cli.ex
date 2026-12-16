@@ -686,11 +686,12 @@ defmodule Gitspace.CLI do
                       [--limit N|--all] [--fetch]
 
         Shows commits on the branch and the two divergence sides. branch
-        commits runs from the recorded base (or origin/<default>) to HEAD and
-        still appears after a push; --branch is an alias. outgoing is what a
-        push would send; incoming is what a rebase or pull would integrate.
-        Without an upstream, outgoing means "not on any remote or tag" and
-        incoming compares with origin/<default> when that ref exists.
+        commits runs from the recorded base, otherwise the configured
+        upstream, otherwise origin/<default>, to HEAD and still appears after
+        a push; --branch is an alias. outgoing is what a push would send;
+        incoming is what a rebase or pull would integrate. Without an
+        upstream, outgoing means "not on any remote or tag" and incoming
+        compares with origin/<default> when that ref exists.
 
         The default limit is log.max_commits (10) per direction and member;
         --limit overrides it and --all shows everything. --fetch updates the

@@ -139,6 +139,27 @@ defmodule Gitspace.Git.HistoryTest do
     assert history.incoming.base == "origin/main"
   end
 
+  test "a branch tracking a non-default remote branch counts from its upstream", %{
+    bare: bare
+  } do
+    path = Fixtures.worktree!(bare, "origin/main", detach: false, branch: "release")
+    main_sha = Git.run!(["rev-parse", "origin/main"], cd: path) |> String.trim()
+    Git.run!(["update-ref", "refs/remotes/origin/release/2.4", main_sha], cd: path)
+    Git.run!(["config", "branch.release.remote", "origin"], cd: path)
+    Git.run!(["config", "branch.release.merge", "refs/heads/release/2.4"], cd: path)
+
+    Fixtures.write(path, "release.txt", "release\n")
+    Fixtures.commit!(path, "release work")
+
+    assert {:ok, history} =
+             History.read(path, default_branch: "main", directions: [:branch_commits])
+
+    assert history.upstream == "origin/release/2.4"
+    assert history.branch_commits.base == "origin/release/2.4"
+    assert history.branch_commits.total == 1
+    assert History.branch_count(path, "main") == 1
+  end
+
   test "a stale recorded base is not comparable and does not fall back to upstream", %{
     bare: bare
   } do
