@@ -266,6 +266,34 @@ defmodule Gitspace.CLI.ConfigRepoTest do
     assert Enum.any?(members, &(&1["repo"] == "cfg2" and &1["role"] == "config"))
   end
 
+  test "attach a config repo to an existing project and workspace", %{config: config} do
+    {_, 0} = cli(["project", "config-repo", "demo", "--clear", "--json"])
+    {:ok, _} = Create.co(config, "demo", "main", topic: "legacy")
+    assert {:ok, workspace} = Workspaces.get(config, "demo@legacy")
+    refute Enum.any?(workspace.members, &(&1.role == "config"))
+
+    {_, 0} = cli(["project", "config-repo", "demo", "gitspace-config", "--json"])
+
+    {attached, 0} =
+      cli(["workspace", "add", "demo@legacy", "--own", "gitspace-config", "--json"])
+
+    data = Jason.decode!(attached)["data"]
+
+    assert Enum.any?(
+             data["members"],
+             &(&1["repo"] == "gitspace-config" and &1["role"] == "config")
+           )
+
+    assert {:ok, workspace} = Workspaces.get(config, "demo@legacy")
+    config_member = Enum.find(workspace.members, &(&1.role == "config"))
+    app_member = Enum.find(workspace.members, &(&1.role != "config"))
+    assert config_member.checkout.branch == app_member.checkout.branch
+
+    assert {:ok, marker} = Marker.read(Path.dirname(workspace.marker_path))
+    marker_config = Enum.find(marker["members"], &(&1["repo"] == "gitspace-config"))
+    assert marker_config["role"] == "config"
+  end
+
   defp split_members(workspace) do
     config_member = Enum.find(workspace.members, &(&1.role == "config"))
     app_member = Enum.find(workspace.members, &(&1.role != "config"))

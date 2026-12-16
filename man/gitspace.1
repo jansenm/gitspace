@@ -324,7 +324,9 @@ force or skip setup hooks.
 .B gitspace workspace add WORKSPACE [\-\-own REPO[@REF]]...
 Add missing members to an existing workspace. The workspace must already
 exist; a typo fails instead of creating a second workspace. Nothing existing
-is changed. Setup hooks run when members are added.
+is changed. Setup hooks run when members are added. To attach a project's
+config repository to an existing workspace, pass it as
+.BR \-\-own .
 .TP
 .B gitspace workspace setup [WORKSPACE] [\-\-force]
 Run the setup hooks for a workspace. The default target is the current
@@ -491,6 +493,9 @@ they override the generic config hook for that repository, while other
 members fall back to
 .IR .gitspace/hooks/<kind> .
 Secrets stay in project/workspace env files, not in the config repo.
+Changing it on an existing project affects new workspaces; attach it to an
+existing workspace explicitly with
+.BR "gitspace workspace add WORKSPACE \-\-own CONFIG_REPO" .
 .TP
 .B gitspace project edit [NAME] [\-\-description D|--clear-description]
 Change the project description. Without NAME, the project containing the

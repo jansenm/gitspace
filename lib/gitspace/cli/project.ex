@@ -639,6 +639,8 @@ defmodule Gitspace.CLI.Project do
       the normal project member list. Its .gitspace/hooks and .gitspace/tasks
       apply workspace-wide to the non-config members; local member .gitspace
       definitions override config-repo definitions of the same name/kind.
+      Changing it on an existing project affects new workspaces; attach it to
+      an existing workspace with `workspace add <workspace> --own <config-repo>`.
       Secrets stay in project/workspace env files, not in the config repo.
 
     REMOVING

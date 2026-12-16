@@ -36,7 +36,7 @@ Further documentation:
 or redirect stdout). Those exceptions return a usage error (exit 2) when combined with
 `--json` and are listed by `gitspace help` and `gitspace help <command>`.
 
-561 checks (557 tests, 4 properties) in ~142 s.
+562 checks (558 tests, 4 properties) in ~157 s.
 
 ## Commands
 
@@ -161,6 +161,15 @@ topic branch as the code members, and is not listed as a normal project member:
 gitspace project new vemags --repo api --repo web --config-repo gitspace-config
 gitspace project config-repo vemags gitspace-config
 gitspace project config-repo vemags --clear
+```
+
+`project config-repo` can be changed on an existing project; existing workspaces are not
+modified automatically. Add the config repository to an existing workspace explicitly (it gets
+the same role, branch coupling and hook/task behavior as on creation):
+
+```sh
+gitspace project config-repo vemags gitspace-config
+gitspace workspace add vemags@4711 --own gitspace-config
 ```
 
 Put `.gitspace/hooks/` and `.gitspace/tasks/` in the config repository. They apply to all

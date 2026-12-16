@@ -759,7 +759,8 @@ defmodule Gitspace.CLI.Workspace do
 
     `workspace add` extends an existing workspace with --own/--borrow members.
     It never creates a workspace; a typo therefore fails instead of silently
-    creating a second workspace. `workspace new` remains ensure-only.
+    creating a second workspace. `workspace new` remains ensure-only. To attach
+    a project's config repository to an existing workspace, pass it as --own.
 
     `workspace label` manages workspace labels (the only labelable object).
 
