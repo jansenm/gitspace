@@ -11,25 +11,6 @@ Die Testsuite ist für ein CLI-Werkzeug dieser Größe überdurchschnittlich umf
 
 ## Befunde
 
-### F-08-01 – Keine Crash-/Fault-Injection-Tests für atomare Schreibpfade
-
-**Schwere:** Hoch/Mittel  
-**Orte:** `test/` gesamt; kritische Pfade u. a. `lib/gitspace/marker.ex`, `lib/gitspace/teardown.ex`, `lib/gitspace/rebase_journal.ex`, `lib/gitspace/workspaces.ex`, `lib/gitspace/index.ex`
-
-Die Tests prüfen normale Abläufe und fachliche Fehler (Konflikte, Refusals), aber nicht:
-
-- Schreibfehler/abgebrochene Writes bei Workspace-Markern (halb geschriebenes/leeres JSON),
-- Fehler beim Marker-Löschen/DB-Update im Teardown,
-- Schreibfehler/Read-Modify-Write-Verluste im Rebase-Journal,
-- fehlende Schreibrechte / volles Dateisystem bei Config/Projects/Trust/Marker,
-- Prozessabbruch zwischen Worktree-Anlage und Marker-Schreiben bzw. zwischen den Teardown-Schritten.
-
-**Auswirkung:** Die in Review 02 beschriebenen Inkonsistenzen bleiben unentdeckt; Regressionen in Recovery-Pfaden fallen erst beim Nutzer auf.
-
-**Empfehlung:**
-- Dateisystem-/Prozess-Fehler über eine kleine testbare Abstraktion (oder temporäre Verzeichnisse mit `chmod`, `File`-Wrapper) injizieren; Tests für „Fehler nach Schritt X“ mit anschließendem `doctor reindex`/Wiederanlauf.
-- Property-/State-Machine-Tests für Create/Teardown: zufällige Fehlerpunkte, Invariante = Marker/DB/Dateisystem bleiben konsistent oder klar als recoverbar markiert.
-
 ### F-08-02 – Keine echten Nebenläufigkeits-/Lock-Tests
 
 **Schwere:** Mittel/Hoch  

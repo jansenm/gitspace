@@ -38,6 +38,27 @@ defmodule Gitspace.MarkerTest do
     assert length(read["members"]) == 2
   end
 
+  test "failed marker replacement leaves the previous marker intact and no temp files" do
+    root = Fixtures.tmp_dir!("markers-fault")
+    work_dir = Path.join(root, "topic")
+    original = Marker.build("topic", description: "original", members: [])
+    Marker.write!(work_dir, original)
+
+    File.chmod!(work_dir, 0o555)
+
+    try do
+      assert_raise RuntimeError, ~r/cannot write/, fn ->
+        Marker.write!(work_dir, Marker.build("topic", description: "broken", members: []))
+      end
+
+      assert {:ok, read} = Marker.read(work_dir)
+      assert read["description"] == "original"
+      assert Path.wildcard(Path.join(work_dir, ".gitspace.json.tmp-*")) == []
+    after
+      File.chmod!(work_dir, 0o755)
+    end
+  end
+
   test "finds all markers under a root" do
     root = Fixtures.tmp_dir!("markers")
 
