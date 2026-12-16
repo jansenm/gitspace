@@ -18,8 +18,6 @@ defmodule Gitspace.CLI.Completion do
 
   @cache_version 3
 
-  alias Gitspace.CLI.Spec
-
   @spec run(map(), [String.t()]) :: {:ok, map(), fun()} | {:error, Gitspace.Error.t()}
   def run(_global, args) do
     case args do
