@@ -546,7 +546,8 @@ gitspace workspace rm demo@4711 --no-destroy
 Hooks run with the resolved workspace environment, secrets, `GITSPACE_*` and
 `GITSPACE_HOOK`, `GITSPACE_HOOK_REPO`, `GITSPACE_HOOK_PATH`. Setup hooks run in
 their member checkout; destroy hooks run before a full workspace removal. Hook
-output goes to stderr so `--json` stays valid.
+output goes to stderr so stdout remains a single valid JSON document under `--json`
+(stderr is diagnostic and may contain hook output).
 
 Hooks are code. Trusting the hook hash only says the hook itself did not change;
 it does not sandbox the build or tests the hook runs. A pull-request branch can
@@ -814,7 +815,9 @@ gitspace repo fetch --all --force        # force-update rewritten refs
 
 Long local operations report progress inline in text mode: `gitspace --refresh`,
 `gitspace ls --refresh`, `gitspace status <workspace|project|repo> --refresh`, and
-`gitspace doctor fix`/`doctor reindex`. `--json` is always silent and stays a single document.
+`gitspace doctor fix`/`doctor reindex`. With `--json`, stdout stays a single valid JSON
+document and progress lines are suppressed; hook output, `--verbose` git argv, and
+diagnostic/warning messages may still appear on stderr.
 
 `gitspace doctor debug` prints the version, source branch, commit, build timestamp and
 runtime versions. Release builds embed this metadata at build time; a source checkout

@@ -17,8 +17,12 @@ borrowed members are symlinks to existing checkouts.
 With no arguments
 .B gitspace
 prints the inbox: workspaces and checkouts that need a decision.
-Long operations print one progress line per item in text mode; JSON output is
-silent and remains a single document.
+Long operations print one progress line per item in text mode. With
+.B \-\-json
+stdout remains a single JSON document and progress lines are suppressed;
+diagnostic messages, hook output and
+.B \-\-verbose
+git argv may still appear on stderr.
 .SH GLOSSARY
 .TP
 .B project

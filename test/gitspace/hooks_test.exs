@@ -258,6 +258,29 @@ defmodule Gitspace.HooksTest do
     assert [_ | _] = Jason.decode!(output)["data"]["hooks"]
   end
 
+  test "workspace setup --json keeps stdout a single document with hook logs on stderr", %{
+    config: config
+  } do
+    assert {:ok, _} = Hooks.allow(config, "demo@dev")
+    parent = self()
+
+    stderr =
+      ExUnit.CaptureIO.capture_io(:stderr, fn ->
+        stdout =
+          ExUnit.CaptureIO.capture_io(fn ->
+            send(parent, {:code, Gitspace.CLI.run(["workspace", "setup", "demo@dev", "--json"])})
+          end)
+
+        send(parent, {:stdout, stdout})
+      end)
+
+    assert_receive {:code, 0}
+    assert_receive {:stdout, stdout}
+    decoded = Jason.decode!(stdout)
+    assert decoded["ok"] == true
+    assert stderr =~ "running setup hook"
+  end
+
   test "base ref policy trusts a feature branch created from a trusted base", %{config: config} do
     config = %{config | hooks_ref: "base"}
     assert {:ok, _} = Hooks.allow(config, "demo@dev")

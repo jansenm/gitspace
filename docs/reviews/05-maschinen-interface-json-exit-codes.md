@@ -29,23 +29,6 @@ Es gibt ein globales `schema_version: 1`, aber keine dokumentierten pro-Befehl-S
 - Redundante Aliase (`work`) als deprecated markieren oder entfernen; `json_safe` nur für bekannte Typen verwenden und unbekannte Werte laut fehlschlagen lassen (bzw. Tests).
 - Golden-Tests je Befehl (inkl. Fehler- und Leerfälle).
 
-### F-05-05 – JSON-Modus ist nicht überall „still" auf stderr
-
-**Schwere:** Niedrig/Mittel  
-**Orte:** `lib/gitspace/hooks.ex:275-281`, `lib/gitspace/cli/progress.ex:10-27`, `lib/gitspace/git.ex:55-57`, `README.md`
-
-Der JSON-Dokumentationsanspruch „`--json` is always silent and stays a single document" gilt für stdout und für den Progress-Callback, aber nicht für alle stderr-Ausgaben:
-
-- Hooks schreiben `running setup hook: ...` direkt auf stderr, auch bei `--json`,
-- `--verbose` in Kombination mit `--json` lässt `Git.run` die Git-argv auf stderr ausgeben,
-- Warnungen aus `HookOutput`/`Direnv` können auf stderr erscheinen.
-
-Immerhin bleibt stdout ein einzelnes JSON-Dokument; die Aussage „silent" ist aber irreführend, wenn Skripte stderr als Fehlerkanal interpretieren.
-
-**Empfehlung:**
-- Dokumentieren: „JSON bleibt auf stdout ein Dokument; Diagnose-/Warnausgaben können auf stderr erscheinen" oder im JSON-Modus Hook-Logs unterdrücken und in die JSON-Daten aufnehmen (`ran`/`skipped` sind bereits vorhanden).
-- Test: `--json` mit Setup-Hook prüfen (stdout parses als JSON, stderr leer oder definiert).
-
 ### F-05-06 – Secrets können in JSON-Ausgaben erscheinen
 
 **Schwere:** Mittel (Dokumentations-/Sicherheitsaspekt)  
