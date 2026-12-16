@@ -11,17 +11,6 @@ Die Testsuite ist für ein CLI-Werkzeug dieser Größe überdurchschnittlich umf
 
 ## Befunde
 
-### F-08-02 – Keine echten Nebenläufigkeits-/Lock-Tests
-
-**Schwere:** Mittel/Hoch  
-**Orte:** `test/support/index_case.ex`, `test/gitspace/cli_test.exs` und 23 weitere `async: false`-Dateien; keine Tests mit mehreren OS-Prozessen
-
-`Gitspace.IndexCase` stoppt/startet das global benannte Ecto-Repo pro Test und setzt globale Env-Variablen; alle CLI-Integrationstests laufen `async: false` und sequenziell im selben BEAM. Es gibt keine Tests, die zwei echte `gitspace`-Prozesse parallel starten oder Lock-/Retry-Verhalten prüfen. Auch SQLite-`busy_timeout`-Fehler, Completion-Stamp-Races und parallele Marker-/Trust-Updates sind ungetestet.
-
-**Empfehlung:**
-- Einige wenige End-to-End-Tests als separate OS-Prozesse (z. B. `mix run -e ...` oder gebautes Binary/Port) für `co`+`co`, `label`+`label`, `allow`+`revoke`, `reindex`+`ls`.
-- Lock-/Retry-Tests mit künstlich gehaltener DB-/Datei-Sperre; Completion-Cache-Race-Test (mehrere gleichzeitige `__complete`/Mutationen).
-
 ### F-08-03 – PTY-/Interaktionstests nur als Unit-Test des Prompt-Moduls
 
 **Schwere:** Mittel  
