@@ -372,6 +372,25 @@ defmodule Gitspace.CLI.WorkspaceTest do
     assert Jason.decode!(bad_selector)["error"]["code"] == "usage"
   end
 
+  test "co supports --dry-run and --description" do
+    {dry, 0} =
+      cli([
+        "co",
+        "a@main",
+        "--topic",
+        "planned",
+        "--description",
+        "planned work",
+        "--dry-run",
+        "--json"
+      ])
+
+    data = Jason.decode!(dry)["data"]
+    assert data["dry_run"] == true
+    assert data["description"] == "planned work"
+    refute File.exists?(data["path"])
+  end
+
   test "co --no-setup skips setup hooks" do
     {output, 0} = cli(["co", "a@main", "--topic", "skip-setup", "--no-setup", "--json"])
     data = Jason.decode!(output)["data"]

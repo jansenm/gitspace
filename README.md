@@ -281,6 +281,7 @@ Aliases may change when repositories are added; checkout directories never move.
 directories are chosen per checkout and recorded in the workspace marker:
 
 ```sh
+gitspace co api@main --dry-run --description "API work"
 gitspace co api@main --as api-main            # single member: bare name works
 gitspace co vemags@main --topic dev --as api=v2-api   # multi-member: repo=name
 gitspace workspace new vemags@JENKINS-123 --own api --as api=v2-api --own web

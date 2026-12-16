@@ -621,8 +621,8 @@ defmodule Gitspace.CLI do
         USAGE
           gitspace checkout <project>[@<ref>] [--topic T] [--only M,...] [--exclude M,...]
                                       [--as-is] [--branch B] [--base REF] [--detach]
-                                      [--as [REPO=]DIR]... [--label L]... [--fetch]
-                                      [--setup|--no-setup] [--json]
+                                      [--as [REPO=]DIR]... [--label L]... [--description D]
+                                      [--fetch] [--dry-run] [--setup|--no-setup] [--json]
 
         @<ref> is the starting point. Without a ref the project default ref
         (or the common default branch across members) is checked out as-is and

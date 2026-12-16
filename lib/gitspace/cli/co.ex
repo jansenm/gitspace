@@ -20,7 +20,9 @@ defmodule Gitspace.CLI.Co do
         base: opts[:base],
         detach: opts[:detach],
         labels: Keyword.get_values(opts, :label),
+        description: opts[:description],
         fetch: opts[:fetch],
+        dry_run: opts[:dry_run],
         setup: opts[:setup],
         no_setup: opts[:setup] == false,
         created_by: "co",
@@ -51,7 +53,9 @@ defmodule Gitspace.CLI.Co do
       base: :string,
       detach: :boolean,
       label: :keep,
+      description: :string,
       fetch: :boolean,
+      dry_run: :boolean,
       setup: :boolean
     ] ++ Helpers.global_strict()
   end
@@ -98,7 +102,10 @@ defmodule Gitspace.CLI.Co do
       marker: result.marker_path,
       ref: ref,
       labels: result.labels,
+      description: result.description,
       base: result.base,
+      dry_run: result.dry_run,
+      created: result.created,
       direnv: result.direnv,
       direnv_error: result.direnv_error,
       setup: result.setup,
@@ -147,6 +154,8 @@ defmodule Gitspace.CLI.Co do
     action =
       cond do
         data.reused -> "already checked out"
+        data.dry_run and data.created -> "would create"
+        data.dry_run -> "would update"
         Enum.all?(data.members, &(&1.action == "created")) -> "created"
         true -> "updated"
       end

@@ -239,8 +239,8 @@ defmodule Gitspace.CLI.Spec do
       usage: [
         "gitspace checkout <project>[@<ref>] [--topic T] [--only M,...] [--exclude M,...]",
         "                              [--as-is] [--branch B] [--base REF] [--detach]",
-        "                              [--as [REPO=]DIR]... [--label L]... [--fetch] [--setup|--no-setup]",
-        "                              [--json]"
+        "                              [--as [REPO=]DIR]... [--label L]... [--description D]",
+        "                              [--fetch] [--dry-run] [--setup|--no-setup] [--json]"
       ],
       flags: [
         topic: :string,
@@ -252,7 +252,9 @@ defmodule Gitspace.CLI.Spec do
         base: :string,
         detach: :boolean,
         label: :keep,
+        description: :string,
         fetch: :boolean,
+        dry_run: :boolean,
         setup: :boolean,
         no_setup: :boolean
       ],
