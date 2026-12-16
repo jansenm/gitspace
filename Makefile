@@ -52,7 +52,7 @@ ifndef VERBOSE
 .SILENT:
 endif
 
-.PHONY: all build deps test check cover format format-check lint ci man bench build-info burrito run
+.PHONY: all build deps test test-fast check cover format format-check lint ci man bench bench-cli build-info burrito run
 .PHONY: install install-man uninstall clean mostlyclean distclean maintainer-clean help
 
 ##
@@ -83,9 +83,13 @@ burrito: deps build-info
 ## TEST AND QUALITY
 ## ----------------
 
-## test                » run the test suite
+## test                » run the full test suite (including slow/integration tests)
 test: build
 	$(MIX) test
+
+## test-fast           » run the fast unit suite (exclude slow/integration tags)
+test-fast: build
+	$(MIX) test --exclude slow --exclude integration
 
 ## check               » GNU alias for the test suite
 check: test
@@ -124,6 +128,10 @@ bench:
 	else \
 		$(MIX) run bench/bench.exs; \
 	fi
+
+## bench-cli           » run in-process CLI and completion-cache overhead benchmark
+bench-cli:
+	$(MIX) run bench/bench_cli.exs
 
 ## man                 » lint and render the manpage
 man:

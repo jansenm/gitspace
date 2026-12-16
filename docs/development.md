@@ -63,6 +63,21 @@ CI runs `make ci` (see `.github/workflows/ci.yml`).
 - **Git floor:** 2.42 (`worktree add --orphan` for local repositories).
 - **Packaging:** `mix release` + Burrito 1.5.0 with the host glibc ERTS.
 
+## Startup budget
+
+The CLI is a one-shot BEAM process; startup and completion latency are part of the user
+experience.
+
+- `gitspace --version`, `help` and a completion cache hit must not read `config.toml`, start
+  the SQLite index or scan repositories. Target: well under 1.0 s including BEAM start on the
+  reference machine.
+- A full warm `ls` or completion cache miss should stay below ~1.5 s on the reference machine;
+  the completion cache is what keeps repeated Tab presses fast.
+- `make bench-cli` reports in-process timings for `--version`, `help`, completion cold and
+  completion cache hit; `make bench` covers the Git/worktree operations. The existing Burrito
+  measurements below provide the cold-start reference (payload extraction is the dominant
+  cost).
+
 ## Burrito caveats — do not “fix” these casually
 
 1. **Keep `skip_nifs: true`.** Burrito treats every Linux target as a cross-build and

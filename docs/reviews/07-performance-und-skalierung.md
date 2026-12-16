@@ -11,21 +11,6 @@ Die wichtigste Performance-Maßnahme ist bereits eingebaut: Der Status-Cache (TT
 
 ## Befunde
 
-### F-07-07 – End-to-End-Startzeit und Completion-Cache
-
-**Schwere:** Niedrig/Mittel  
-**Orte:** `README.md` (Binary-Startzeiten, Completion-Cache), `lib/gitspace/cli/completion.ex:9-13,460-520,575-605`, `lib/gitspace/cli.ex:35-40`
-
-Jeder CLI-Aufruf startet die BEAM (Burrito kalt ~1.58 s, warm `ls` ~0.60 s, warm `doctor` ~1.37 s laut README). Die Completion-Skripte mildern das durch Cache + `.stamp`, aber:
-
-- jeder mutierende Befehl bumpt den Stamp und invalidiert damit alle Completion-Kontexte,
-- ein Cache-Miss startet den vollen Befehl inklusive Config/Index,
-- der Stamp/Cache-Write ist nicht race-sicher (siehe Review 03).
-
-**Empfehlung:**
-- Akzeptable Startzeit als Budget dokumentieren und im Benchmark/CI messen (End-to-End `hyperfine`-artig oder `:timer.tc` um `Gitspace.CLI.run/2`).
-- Cache-Invalidierung ggf. granularer (z. B. nur von der Mutation betroffene Listen) oder Stamp-Writes robuster machen; Cold-Start-Anteile durch Lazy-Index/Config-Nutzung prüfen.
-
 ## Positiv aufgefallen
 
 - Status-Cache mit TTL verhindert teure Git-Aufrufe bei normalen Listenaufrufen (`Checkouts.fresh?/2`, `config.status_max_age`).
