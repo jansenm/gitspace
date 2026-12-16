@@ -3,12 +3,14 @@ defmodule Gitspace.Error do
   A stable, user-facing error with a machine-readable code and an exit code.
 
   The exit-code mapping is part of the CLI contract and must not change
-  casually. Unknown errors use 1.
+  casually. `new/3` rejects atoms outside the fixed code table so typos fail
+  loudly instead of silently becoming exit 1.
   """
 
   defexception [:code, :message, :hint, :details, :exit_code]
 
   @exit_codes %{
+    error: 1,
     usage: 2,
     not_found: 3,
     ambiguous: 3,
@@ -21,6 +23,8 @@ defmodule Gitspace.Error do
     invalid_config: 7
   }
 
+  @known_codes Map.keys(@exit_codes)
+
   @type t :: %__MODULE__{
           code: atom(),
           message: String.t(),
@@ -29,14 +33,22 @@ defmodule Gitspace.Error do
           exit_code: pos_integer()
         }
 
+  @doc "The fixed error-code to process-exit-code table."
+  @spec exit_codes() :: %{atom() => pos_integer()}
+  def exit_codes, do: @exit_codes
+
   @spec new(atom(), String.t(), keyword()) :: t()
   def new(code, message, opts \\ []) when is_atom(code) and is_binary(message) do
+    if code not in @known_codes do
+      raise ArgumentError, "unknown gitspace error code: #{inspect(code)}"
+    end
+
     %__MODULE__{
       code: code,
       message: message,
       hint: opts[:hint],
       details: Map.new(opts[:details] || %{}),
-      exit_code: Map.get(@exit_codes, code, 1)
+      exit_code: Map.fetch!(@exit_codes, code)
     }
   end
 

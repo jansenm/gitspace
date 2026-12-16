@@ -97,17 +97,6 @@ Das ist für `--values` erwartbar, aber der Unterschied zwischen Text- und JSON-
 - README/Manpage: Warnung, dass `--json` bei Env-/Secret-Befehlen Werte im Klartext enthalten kann; ggf. `--values` auch bei `workspace env ls`/`project env ls` explizit machen oder ein `--redact` anbieten.
 - Test, der dokumentiert, welche Befehle Werte nur mit explizitem Flag ausgeben.
 
-### F-05-07 – Fehlerobjekte validieren Code-Atome nicht
-
-**Schwere:** Niedrig  
-**Orte:** `lib/gitspace/error.ex:10-48`
-
-`Error.new/3` akzeptiert jedes Atom als `code` und fällt bei unbekannten Codes still auf Exit 1 zurück. Ein Tippfehler wie `Error.new(:notfound, ...)` würde als Exit 1 und JSON-Code `"notfound"` erscheinen, ohne dass Tests oder Compiler das bemerken. Die Exit-Code-Tabelle ist damit nur konventionell, nicht erzwungen.
-
-**Empfehlung:**
-- `@known_codes`/Typprüfung erzwingen (z. B. `when code in [...]` oder `@spec` + Compile-Time-Check) und unbekannte Codes in Tests/`Error.new` ablehnen.
-- Test, der die öffentlich dokumentierten Codes/Exit-Codes abdeckt.
-
 ## Positiv aufgefallen
 
 - Einheitlicher Envelope mit `schema_version`, `ok`, `data` bzw. `error` (`lib/gitspace/cli/output.ex:19-68`).
