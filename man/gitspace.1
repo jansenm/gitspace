@@ -121,7 +121,8 @@ lists changed and untracked paths;
 adds the staged and unstaged patch and implies
 .BR \-\-long .
 .B \-\-diff\-lines
-limits the patch. These options need a single checkout or member target.
+limits the patch. With a workspace, project or repository target, every
+checkout is inspected and clean checkouts are omitted from the detail sections.
 .TP
 .B gitspace path TARGET
 Print the target's path and nothing else. A repository target needs exactly
@@ -289,7 +290,9 @@ Create a workspace with explicit owned and borrowed members.
 .B \-\-borrow
 symlinks an existing checkout instead of creating a worktree.
 .B \-\-as
-chooses a member directory.
+chooses a member directory as
+.IR repo=dir ;
+a bare directory name is accepted for a single selected member.
 .B \-\-base REF
 records the rebase base for the owned branches; it must resolve in every owned
 member.
@@ -393,7 +396,7 @@ and
 .B \-\-label
 filter;
 .B \-\-all
-includes torn-down workspaces.
+includes snoozed workspaces.
 .B \-\-snoozed
 lists only actively snoozed workspaces.
 .B \-\-paths
@@ -411,7 +414,7 @@ They use the cached status; run
 .B "gitspace ls \-\-refresh"
 to update it.
 .TP
-.B gitspace workspace rm WORKSPACE[:MEMBER] [\-\-force] [\-\-delete-branch] [\-\-destroy|\-\-no\-destroy]
+.B gitspace workspace rm WORKSPACE[:MEMBER] [\-\-force] [\-\-delete-branch] [\-\-destroy|\-\-no\-destroy] [\-\-dry\-run] [\-\-yes] [\-\-json]
 Remove a workspace or one member. For a full workspace removal,
 .B \-\-destroy
 runs the destroy hooks first and aborts if they fail.
@@ -456,10 +459,12 @@ Remove future project members.
 .PP
 Change future project membership. Existing workspaces are never moved.
 .TP
-.B gitspace project rm NAME [\-\-force]
+.B gitspace project rm NAME [\-\-force] [\-\-keep-directory]
 Remove the project definition. Refuses while workspaces exist;
 .B \-\-force
-keeps every checkout directory in place.
+removes only the definition and keeps every checkout directory in place;
+.B \-\-keep-directory
+leaves an otherwise empty project directory in place.
 .TP
 .B gitspace repo init NAME
 Create an empty local repository, its implicit project and the first
@@ -736,12 +741,16 @@ without a terminal.
 .B \-\-include\-snoozed
 Include snoozed workspaces in the inbox and in batch commands such as
 .BR "rebase \-\-all" .
-.TP
+.PP
 .B \-\-refresh
-Recompute cached local git status. Never fetches.
-.TP
+and
 .B \-\-fetch
-Update mirrors from their remotes. Requires network access.
+are command options rather than global flags; they are documented with
+.BR ls ,
+.BR status ,
+.B fetch
+and
+.BR rebase .
 .SH EXIT STATUS
 .TP
 .B 0
