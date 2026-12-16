@@ -970,6 +970,11 @@ Override the data directory.
 .TP
 .B GITSPACE_PROJECTS_ROOT
 Override the projects root.
+.B GITSPACE_CHECKOUTS
+is a legacy alias for this variable.
+.TP
+.B GITSPACE_LOCK_TIMEOUT
+Mutation-lock timeout in milliseconds (default 10000).
 .TP
 .B GITSPACE_NO_PROMPT
 Disable interactive confirmation even on a terminal.
@@ -982,6 +987,11 @@ and
 when a terminal is available; the fallback is
 .BR vi .
 .PP
+See
+.I docs/configuration.md
+in the source distribution for the complete configuration key table, defaults,
+environment overrides and internal/development variables.
+
 The
 .B env
 and

@@ -11,22 +11,6 @@ Die Dokumentation ist funktional breit: README und `gitspace(1)` beschreiben fas
 
 ## Befunde
 
-### F-09-05 – Referenz der Konfiguration und Umgebungsvariablen ist unvollständig/verstreut
-
-**Schwere:** Niedrig/Mittel  
-**Orte:** `README.md:84-96,474-475,505-509,764,794,832`, `man/gitspace.1:847-950`, `lib/gitspace/cli/config.ex:7`, `lib/gitspace/config.ex:120-136,240-260`
-
-Konfigurationsschlüssel und Umgebungsvariablen sind über README, Manpage, CLI-Help und Code verstreut:
-
-- Die Manpage enthält viele Config-Keys nur im Zusammenhang mit einzelnen Features (`hooks.*`, `direnv.enabled`, `fetch.prune`), aber keine vollständige kanonische Tabelle mit Typ, Default, Quelle (`file`/`env`/`default`) und Gültigkeitsbereich.
-- `GITSPACE_CHECKOUTS` (Legacy-Alias für `GITSPACE_PROJECTS_ROOT` in `Config.apply_env/1` und `CLI.Config`) ist in Manpage-ENVIRONMENT und README nicht dokumentiert.
-- `GITSPACE_NO_PROMPT` ist in Manpage/README erwähnt, aber nicht in allen Help-Kontexten; interne/Development-Variablen (`GITSPACE_ERTS`, `GITSPACE_BENCH_*`, `__BURRITO`) sind nur in Entwicklerabschnitten bzw. gar nicht erklärt.
-- Die Liste der `config`-Keys existiert mehrfach (CLI-Help, Manpage, README-Beispiele, `CLI.Config.keys/0`); Completion nutzt inzwischen `keys/0`, die Doku nicht.
-
-**Empfehlung:**
-- Eine kanonische Referenztabelle (aus `Config`-Defaults/Typen generierbar) in `docs/configuration.md` und/oder Manpage: Key, Default, Bedeutung, Env-Override, Beispiel.
-- Legacy-/Entwickler-Variablen in einem Abschnitt „Environment variables“ vollständig auflisten und intern/öffentlich markieren.
-
 ### F-09-06 – Help/Manpage sind gegenüber `Spec` noch nicht vollständig flag-genau
 
 **Schwere:** Niedrig  
