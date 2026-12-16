@@ -11,17 +11,6 @@ Die Dokumentation ist funktional breit: README und `gitspace(1)` beschreiben fas
 
 ## Befunde
 
-### F-09-02 – `README` überverspricht Maschinen-Interface und Stille
-
-**Schwere:** Mittel  
-**Orte:** `README.md:34,794`, `man/gitspace.1:719ff` (OPTIONS), im Vergleich zu `lib/gitspace/cli/shell_command.ex:81-85`, `lib/gitspace/cli/config.ex:107-114`, `lib/gitspace/cli/env_command.ex:42-43`, `lib/gitspace/hooks.ex:275-281`
-
-Die README-Tabelle sagt „`--json` on every command“ und an anderer Stelle „`--json` is always silent and stays a single document“. Tatsächlich lehnen `shell`, `config export` und `env --shell` `--json` ab; im JSON-Modus können weiterhin Diagnose-/Hook-Ausgaben auf stderr erscheinen (siehe Review 05 F-05-03/F-05-05). Auch die Manpage dokumentiert die Ausnahmen nicht.
-
-**Empfehlung:**
-- Nach der Entscheidung aus Review 05 entweder Verhalten ändern oder Doku präzisieren: „`--json` is available for data commands; `shell`, `env --shell` and `config export` stream or emit shell/bundle text; stdout remains a single JSON document while diagnostics may use stderr.“
-- Eine Tabelle „JSON-Unterstützung pro Befehl“ (oder aus `Spec` generiert) in Doku/Manpage aufnehmen.
-
 ### F-09-03 – Kein Backup-/Restore-/Upgrade-Runbook für dauerhafte Daten
 
 **Schwere:** Mittel/Hoch (betriebskritisch)  

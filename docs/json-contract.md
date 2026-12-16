@@ -31,10 +31,20 @@ Partial execution (always exit 7):
 required, `7` partial/invalid configuration. A partial result always exits `7`;
 its `error.code` retains the underlying cause when there is a single one.
 
-## JSON exceptions
+## JSON support by command
 
-`shell`, `env --shell` and `config export` reject `--json` with a usage error
-(exit 2). `config export` already emits the raw versioned bundle JSON.
+| Command group | `--json` behavior |
+|---|---|
+| `gitspace`, `ls`, `show`, `status`, `path`, `env`, `exec`, `run`, `direnv`, `log`, `checkout`/`co`, `fetch`, `push`, `rebase`, `base`, `workspace *`, `project *`, `repo *`, `doctor *`, `scan`, `link`, `unlink`, `setup`, `hooks *`, `tasks *` | standard envelope |
+| `config list/get/set/import` | standard envelope; `config export` is an exception below |
+| `shell` | rejected with usage error (exit 2); streams shell I/O |
+| `env --shell` | rejected with usage error (exit 2); prints shell export lines |
+| `config export` | rejected with usage error when `--json` is combined; without `--json` its stdout is the raw versioned bundle JSON |
+| `completion bsh\|zsh\|fish` | prints a shell completion script, not a JSON envelope |
+| `help`, `version`, `__complete` | meta/plumbing output, not a JSON envelope |
+
+JSON output keeps stdout a single document; diagnostics, hook output and
+`--verbose` git argv may still appear on stderr.
 
 ## Field conventions and deprecated aliases
 
