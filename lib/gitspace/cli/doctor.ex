@@ -202,23 +202,33 @@ defmodule Gitspace.CLI.Doctor do
 
   defp check_repositories(config) do
     rows = Repos.list(config)
+    verbose = Git.verbose?()
 
     results =
-      Enum.map(rows, fn %{repo: repo} ->
-        cond do
-          repo.state == "external" ->
-            :external
+      rows
+      |> Task.async_stream(
+        fn %{repo: repo} ->
+          cond do
+            repo.state == "external" ->
+              :external
 
-          is_nil(repo.bare_path) or not File.dir?(repo.bare_path) ->
-            :missing_mirror
+            is_nil(repo.bare_path) or not File.dir?(repo.bare_path) ->
+              :missing_mirror
 
-          true ->
-            case Worktree.list(repo.bare_path) do
-              {:ok, entries} -> {:prunable, Enum.count(entries, & &1.prunable)}
-              {:error, _} -> :broken
-            end
-        end
-      end)
+            true ->
+              Git.with_verbose(verbose, fn ->
+                case Worktree.list(repo.bare_path) do
+                  {:ok, entries} -> {:prunable, Enum.count(entries, & &1.prunable)}
+                  {:error, _} -> :broken
+                end
+              end)
+          end
+        end,
+        max_concurrency: max(min(System.schedulers_online(), 8), 1),
+        ordered: true,
+        timeout: :infinity
+      )
+      |> Enum.map(fn {:ok, result} -> result end)
 
     managed = Enum.count(results, &(&1 != :external))
     external = Enum.count(results, &(&1 == :external))

@@ -11,18 +11,6 @@ Die wichtigste Performance-Maßnahme ist bereits eingebaut: Der Status-Cache (TT
 
 ## Befunde
 
-### F-07-04 – Reindex und `doctor` verursachen viele Einzeloperationen
-
-**Schwere:** Mittel  
-**Orte:** `lib/gitspace/index.ex:51-105`, `lib/gitspace/checkouts.ex:130-194`, `lib/gitspace/workspaces.ex:14-80`, `lib/gitspace/cli/doctor.ex:76-110`
-
-`Index.reindex/2` lädt alle Repos, ruft pro Repo `Repos.sync` → `Checkouts.sync_repo` → `Worktree.list` + pro Worktree `import` (mit mehreren Git-Aufrufen und einzelnem DB-Upsert) und markiert danach fehlende Checkouts in einem `update_all`. Anschließend werden alle Marker gelesen/validiert und pro Workspace/Member einzeln in die DB geschrieben (`Workspaces.reimport`), plus `doctor`-Checks, die erneut Mirrors/Worktrees prüfen. Auf großen Installationen ist das langsam und erzeugt viele SQLite-Einzeltransaktionen (siehe Review 03).
-
-**Empfehlung:**
-- Reindex in Phasen mit Batch-Transaktionen (`insert_all`/`update_all` oder `Repo.transaction` pro Batch) und optionaler paralleler Git-Abfrage.
-- Worktree-/Repo-Status aus vorhandenen Porcelain-Ausgaben wiederverwenden; Reindex standardmäßig ohne vollständige Status-Neuberechnung (Cache beibehalten) anbieten, ggf. `--refresh-status`.
-- Fortschritt/ETA und `--jobs` für Reindex/Fetch; Benchmark mit N=100/1000 synthetischen Checkouts.
-
 ### F-07-07 – End-to-End-Startzeit und Completion-Cache
 
 **Schwere:** Niedrig/Mittel  

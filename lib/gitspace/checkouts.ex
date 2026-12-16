@@ -13,31 +13,35 @@ defmodule Gitspace.Checkouts do
     path = Path.expand(path)
 
     with {:ok, root, status} <- read_status(path) do
-      attrs = %{
-        repository_id: repo.id,
-        path: root,
-        kind: opts[:kind] || infer_kind(root),
-        source: opts[:source] || "managed",
-        state: "ok",
-        branch: status.branch,
-        head_sha: status.head,
-        detached: status.detached,
-        dirty: status.dirty,
-        ahead: status.ahead || 0,
-        behind: status.behind || 0,
-        untracked: status.untracked,
-        unpushed:
-          Refs.unpushed(root, status,
-            remote: repo.origin_kind != "local" or (opts[:source] || "managed") == "external"
-          ),
-        branch_commits: History.branch_count(root, repo.default_branch, status),
-        last_status_at: DateTime.utc_now(),
-        last_seen_at: DateTime.utc_now(),
-        created_by: opts[:created_by]
-      }
-
-      upsert(attrs)
+      upsert(import_attrs(repo, root, status, opts))
     end
+  end
+
+  defp import_attrs(repo, root, status, opts) do
+    now = DateTime.utc_now()
+
+    %{
+      repository_id: repo.id,
+      path: root,
+      kind: opts[:kind] || infer_kind(root),
+      source: opts[:source] || "managed",
+      state: "ok",
+      branch: status.branch,
+      head_sha: status.head,
+      detached: status.detached,
+      dirty: status.dirty,
+      ahead: status.ahead || 0,
+      behind: status.behind || 0,
+      untracked: status.untracked,
+      unpushed:
+        Refs.unpushed(root, status,
+          remote: repo.origin_kind != "local" or (opts[:source] || "managed") == "external"
+        ),
+      branch_commits: History.branch_count(root, repo.default_branch, status),
+      last_status_at: now,
+      last_seen_at: now,
+      created_by: opts[:created_by]
+    }
   end
 
   @spec refresh(Config.t(), Checkout.t()) :: {:ok, Checkout.t()} | {:error, Error.t()}
@@ -145,54 +149,91 @@ defmodule Gitspace.Checkouts do
 
   @doc "Imports every worktree of a mirror and marks vanished managed checkouts missing."
   @spec sync_repo(Config.t(), Repository.t()) :: {:ok, map()} | {:error, Error.t()}
-  def sync_repo(%Config{} = config, %Repository{} = repo) do
+  def sync_repo(%Config{} = _config, %Repository{} = repo) do
     case Worktree.list(repo.bare_path) do
       {:ok, worktrees} ->
         entries = Enum.reject(worktrees, & &1.bare)
         paths = MapSet.new(entries, &Path.expand(&1.path))
+        verbose = Git.verbose?()
 
-        {imported, missing_entries, issues} =
-          Enum.reduce(entries, {0, 0, []}, fn entry, {count, missing, issues} ->
-            if File.dir?(entry.path) do
-              case import(config, repo, entry.path, kind: "worktree", source: "managed") do
-                {:ok, _checkout, _created} -> {count + 1, missing, issues}
-                {:error, error} -> {count, missing, [error | issues]}
+        # Read git status in parallel, then apply all database changes in one
+        # transaction instead of one write transaction per worktree.
+        statuses =
+          entries
+          |> Task.async_stream(
+            fn entry ->
+              if File.dir?(entry.path) do
+                {entry, Git.with_verbose(verbose, fn -> read_status(entry.path) end)}
+              else
+                {entry, :missing}
               end
-            else
-              _ = upsert(missing_attrs(repo, entry))
-              {count, missing + 1, issues}
-            end
+            end,
+            max_concurrency: concurrency([]),
+            ordered: true,
+            timeout: :infinity
+          )
+          |> Enum.map(fn {:ok, result} -> result end)
+
+        result =
+          Repo.transaction(fn ->
+            {imported, missing_entries, issues} =
+              Enum.reduce(statuses, {0, 0, []}, fn
+                {_entry, {:ok, root, status}}, {imported, missing, issues} ->
+                  attrs = import_attrs(repo, root, status, kind: "worktree", source: "managed")
+
+                  case upsert(attrs) do
+                    {:ok, _checkout, _created} -> {imported + 1, missing, issues}
+                    {:error, error} -> {imported, missing, [error | issues]}
+                  end
+
+                {_entry, {:error, error}}, {imported, missing, issues} ->
+                  {imported, missing, [error | issues]}
+
+                {entry, :missing}, {imported, missing, issues} ->
+                  case upsert(missing_attrs(repo, entry)) do
+                    {:ok, _checkout, _created} -> {imported, missing + 1, issues}
+                    {:error, error} -> {imported, missing + 1, [error | issues]}
+                  end
+              end)
+
+            vanished =
+              from(c in Checkout,
+                where: c.repository_id == ^repo.id,
+                where: c.source == "managed",
+                where: c.path not in ^MapSet.to_list(paths)
+              )
+              |> Repo.update_all(
+                set: [
+                  state: "missing",
+                  dirty: nil,
+                  ahead: nil,
+                  behind: nil,
+                  untracked: nil,
+                  unpushed: nil,
+                  branch_commits: nil,
+                  last_status_at: nil
+                ]
+              )
+              |> elem(0)
+
+            {imported, missing_entries + vanished, Enum.reverse(issues)}
           end)
 
-        missing =
-          missing_entries +
-            (from(c in Checkout,
-               where: c.repository_id == ^repo.id,
-               where: c.source == "managed",
-               where: c.path not in ^MapSet.to_list(paths)
-             )
-             |> Repo.update_all(
-               set: [
-                 state: "missing",
-                 dirty: nil,
-                 ahead: nil,
-                 behind: nil,
-                 untracked: nil,
-                 unpushed: nil,
-                 branch_commits: nil,
-                 last_status_at: nil
-               ]
-             )
-             |> elem(0))
+        case result do
+          {:ok, {imported, missing, issues}} ->
+            {:ok,
+             %{
+               repository: repo.slug,
+               worktrees: length(entries),
+               imported: imported,
+               missing: missing,
+               issues: issues
+             }}
 
-        {:ok,
-         %{
-           repository: repo.slug,
-           worktrees: length(entries),
-           imported: imported,
-           missing: missing,
-           issues: Enum.reverse(issues)
-         }}
+          {:error, reason} ->
+            {:error,
+             Error.new(:error, "cannot sync checkouts for #{repo.slug}: #{inspect(reason)}")}
+        end
 
       {:error, result} ->
         {:error, Error.new(:error, "cannot list worktrees for #{repo.slug}: #{result.stderr}")}

@@ -7,7 +7,9 @@ defmodule Gitspace.Index do
   rebuilds it from git and the workspace markers.
   """
 
-  alias Gitspace.{Checkouts, Config, Error, Lock, Projects, Repo, Repos, Workspaces}
+  import Ecto.Query
+
+  alias Gitspace.{Config, Error, Lock, Projects, Repo, Repos, Workspaces}
   alias Gitspace.Index.{Checkout, Repository}
 
   @busy_retries 6
@@ -244,14 +246,33 @@ defmodule Gitspace.Index do
   end
 
   defp mark_missing_checkouts do
-    Repo.all(Checkout)
-    |> Enum.reduce(0, fn checkout, count ->
-      if File.dir?(checkout.path) or checkout.state == "missing" do
-        count
-      else
-        _ = Checkouts.mark_missing(checkout, "missing")
-        count + 1
-      end
-    end)
+    now = DateTime.utc_now()
+
+    missing =
+      Repo.all(Checkout)
+      |> Enum.filter(&(not File.dir?(&1.path) and &1.state != "missing"))
+      |> Enum.map(& &1.id)
+
+    if missing == [] do
+      0
+    else
+      {count, _} =
+        from(c in Checkout, where: c.id in ^missing)
+        |> Repo.update_all(
+          set: [
+            state: "missing",
+            dirty: nil,
+            ahead: nil,
+            behind: nil,
+            untracked: nil,
+            unpushed: nil,
+            branch_commits: nil,
+            last_status_at: nil,
+            last_seen_at: now
+          ]
+        )
+
+      count
+    end
   end
 end

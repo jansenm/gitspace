@@ -35,6 +35,9 @@ CI runs `make ci` (see `.github/workflows/ci.yml`).
   (workspace names are `project@topic`).
 - **Checkout paths:** the workspace marker is authoritative. Project paths and topic names are
   chosen at creation and never re-derived; alias changes never move an existing checkout.
+- **Reindex:** worktree status reads run in parallel and are written in one SQLite
+  transaction per repository; vanished checkouts are marked missing with a single batch update.
+  `doctor check` inspects repositories concurrently.
 - **Status cache:** 1 h TTL. `ls` and the inbox read the cache; `status --refresh` computes.
   The first view refreshes up to `status.initial_refresh_limit` (default 20) checkouts that
   have never been measured; the rest show stale/unknown until `--refresh`.
