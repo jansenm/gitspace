@@ -13,6 +13,7 @@ defmodule Gitspace.CLI.Completion do
   """
 
   alias Gitspace.{Config, Projects, Repos, Workspaces}
+  alias Gitspace.AtomicFile
   alias Gitspace.CLI.Helpers
   alias Gitspace.CLI.Spec
 
@@ -498,18 +499,8 @@ defmodule Gitspace.CLI.Completion do
       "lists" => lists
     }
 
-    path = cache_path()
-    tmp = path <> ".tmp"
-    File.mkdir_p!(Path.dirname(path))
-
-    with :ok <- File.write(tmp, Jason.encode!(payload)),
-         :ok <- File.rename(tmp, path) do
-      :ok
-    else
-      _ ->
-        _ = File.rm(tmp)
-        :ok
-    end
+    _ = AtomicFile.write(cache_path(), Jason.encode!(payload))
+    :ok
   rescue
     _ -> :ok
   end
@@ -589,9 +580,7 @@ defmodule Gitspace.CLI.Completion do
     dir = Path.dirname(path)
 
     if File.dir?(dir) do
-      tmp = path <> ".tmp"
-      File.write!(tmp, Integer.to_string(System.system_time(:microsecond)))
-      File.rename!(tmp, path)
+      AtomicFile.write!(path, Integer.to_string(System.system_time(:microsecond)))
     end
 
     :ok

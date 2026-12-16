@@ -8,7 +8,7 @@ defmodule Gitspace.RebaseJournal do
   recorded post-rebase head and their working tree is clean.
   """
 
-  alias Gitspace.Config
+  alias Gitspace.{AtomicFile, Config}
 
   @spec path(Config.t()) :: Path.t()
   def path(%Config{} = config), do: Path.join(config.data_dir, "rebase.json")
@@ -29,17 +29,9 @@ defmodule Gitspace.RebaseJournal do
 
   @spec save(Config.t(), map()) :: :ok
   def save(%Config{} = config, data) when is_map(data) do
-    path = path(config)
-    tmp = path <> ".tmp"
-    File.mkdir_p!(Path.dirname(path))
-
-    with :ok <- File.write(tmp, Jason.encode!(data)),
-         :ok <- File.rename(tmp, path) do
-      :ok
-    else
-      _ ->
-        _ = File.rm(tmp)
-        :ok
+    case AtomicFile.write(path(config), Jason.encode!(data)) do
+      :ok -> :ok
+      {:error, _reason} -> :ok
     end
   rescue
     _ -> :ok

@@ -9,7 +9,7 @@ defmodule Gitspace.Projects do
   the parent of that directory. Defaults are created under `projects.root`.
   """
 
-  alias Gitspace.{Config, Error, Layout, Marker, Repo}
+  alias Gitspace.{AtomicFile, Config, Error, Layout, Marker, Repo}
   alias Gitspace.Index.Repository
 
   @projects_file "projects.toml"
@@ -81,15 +81,10 @@ defmodule Gitspace.Projects do
         {:error, reason} -> raise "cannot encode projects: #{inspect(reason)}"
       end
 
-    tmp = file <> ".tmp"
-
-    with :ok <- File.write(tmp, body),
-         :ok <- File.rename(tmp, file) do
+    with :ok <- AtomicFile.write(file, body) do
       :ok
     else
       {:error, reason} ->
-        _ = File.rm(tmp)
-
         {:error,
          Error.new(:error, "cannot save projects: #{format_reason(reason)}",
            hint: "check that #{file} is writable"

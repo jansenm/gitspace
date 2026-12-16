@@ -6,7 +6,7 @@ defmodule Gitspace.MirrorIndex do
   `remote.origin.url` win when they disagree. Reindex and doctor rebuild it.
   """
 
-  alias Gitspace.{Config, Layout}
+  alias Gitspace.{AtomicFile, Config, Layout}
 
   @filename "remotes.txt"
   @header "# sha256\tidentity\talias\talias-source\n"
@@ -17,8 +17,6 @@ defmodule Gitspace.MirrorIndex do
   @spec write(Config.t(), [map()]) :: :ok | {:error, term()}
   def write(%Config{} = config, repos) do
     path = path(config)
-    File.mkdir_p!(Path.dirname(path))
-    tmp = path <> ".tmp"
 
     body =
       repos
@@ -37,14 +35,7 @@ defmodule Gitspace.MirrorIndex do
         |> IO.iodata_to_binary()
       end)
 
-    with :ok <- File.write(tmp, @header <> body),
-         :ok <- File.rename(tmp, path) do
-      :ok
-    else
-      {:error, reason} ->
-        _ = File.rm(tmp)
-        {:error, reason}
-    end
+    AtomicFile.write(path, @header <> body)
   end
 
   @spec read(Config.t()) :: {:ok, [map()]} | {:error, term()}

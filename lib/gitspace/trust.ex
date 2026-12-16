@@ -6,7 +6,7 @@ defmodule Gitspace.Trust do
   intentionally machine-local and never part of a project bundle.
   """
 
-  alias Gitspace.{Config, Error}
+  alias Gitspace.{AtomicFile, Config, Error}
 
   @schema_version 1
 
@@ -64,17 +64,11 @@ defmodule Gitspace.Trust do
   defp save(%Config{} = config, entries) do
     body = %{"schema_version" => @schema_version, "hooks" => entries}
     path = path(config)
-    tmp = path <> ".tmp"
 
-    with :ok <- File.mkdir_p(Path.dirname(path)),
-         :ok <- File.write(tmp, Jason.encode!(body, pretty: true) <> "\n"),
-         :ok <- File.chmod(tmp, 0o600),
-         :ok <- File.rename(tmp, path) do
+    with :ok <- AtomicFile.write(path, Jason.encode!(body, pretty: true) <> "\n", mode: 0o600) do
       :ok
     else
       {:error, reason} ->
-        _ = File.rm(tmp)
-
         {:error,
          Error.new(:error, "cannot write #{path}",
            hint: :file.format_error(reason) |> to_string()

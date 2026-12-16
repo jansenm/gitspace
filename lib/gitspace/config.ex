@@ -10,6 +10,8 @@ defmodule Gitspace.Config do
   and ephemeral environments without running `setup` first.
   """
 
+  alias Gitspace.AtomicFile
+
   @schema_version 1
   @sync_names ~w(nextcloud dropbox onedrive icloud iclouddrive google-drive)
 
@@ -100,18 +102,9 @@ defmodule Gitspace.Config do
     path = config.path || config_path()
 
     with {:ok, _config} <- validate(config),
-         {:ok, body} <- TomlElixir.encode(to_map(config)) do
-      File.mkdir_p!(Path.dirname(path))
-      tmp = path <> ".tmp"
-
-      with :ok <- File.write(tmp, body),
-           :ok <- File.rename(tmp, path) do
-        :ok
-      else
-        {:error, reason} ->
-          _ = File.rm(tmp)
-          {:error, reason}
-      end
+         {:ok, body} <- TomlElixir.encode(to_map(config)),
+         :ok <- AtomicFile.write(path, body) do
+      :ok
     end
   end
 

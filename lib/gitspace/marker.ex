@@ -10,7 +10,7 @@ defmodule Gitspace.Marker do
   @marker_file ".gitspace.json"
   @schema_version 1
 
-  alias Gitspace.Layout
+  alias Gitspace.{AtomicFile, Layout}
 
   @spec write!(Path.t(), map()) :: Path.t()
   def write!(work_dir, marker) when is_map(marker) do
@@ -22,7 +22,7 @@ defmodule Gitspace.Marker do
       |> Map.put_new("schema_version", @schema_version)
 
     path = Path.join(work_dir, @marker_file)
-    File.write!(path, Jason.encode!(marker, pretty: true) <> "\n")
+    AtomicFile.write!(path, Jason.encode!(marker, pretty: true) <> "\n")
     path
   end
 
