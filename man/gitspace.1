@@ -483,7 +483,14 @@ and
 .I .gitspace/tasks
 apply workspace-wide to the other members and execute in their checkouts;
 local member definitions override config-repo hooks/tasks of the same kind or
-name. Secrets stay in project/workspace env files, not in the config repo.
+name. Hooks in the config repo may be scoped to one repository with
+.IR .gitspace/hooks/<repo>/setup
+or
+.IR .gitspace/hooks/<repo>/destroy ;
+they override the generic config hook for that repository, while other
+members fall back to
+.IR .gitspace/hooks/<kind> .
+Secrets stay in project/workspace env files, not in the config repo.
 .TP
 .B gitspace project edit [NAME] [\-\-description D|--clear-description]
 Change the project description. Without NAME, the project containing the
@@ -871,7 +878,14 @@ Repository hooks live at
 .I .gitspace/hooks/setup
 and
 .I .gitspace/hooks/destroy
-inside a member checkout. They must be executable files. Gitspace discovers
+inside a member checkout. The dedicated config repository can also define
+generic hooks at those paths, or scope a hook to one target repository at
+.I .gitspace/hooks/<repo>/setup
+or
+.I .gitspace/hooks/<repo>/destroy
+inside the config checkout. A scoped config hook overrides the generic config
+hook of the same kind for that repository; a local member hook overrides both.
+Hooks must be executable files. Gitspace discovers
 them but runs them only when their directory hash is trusted and the
 .B hooks.auto
 or

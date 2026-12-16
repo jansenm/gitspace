@@ -3,9 +3,12 @@ defmodule Gitspace.Hooks do
   Discover, trust and run repository lifecycle hooks.
 
   Hooks live in `.gitspace/hooks/setup` and `.gitspace/hooks/destroy` inside a
-  member checkout. They are executable files in any language. Discovery is
-  automatic; execution depends on a local content hash and the configured ref
-  policy.
+  member checkout. A project's dedicated config repository may provide hooks
+  for the workspace, either generically at `.gitspace/hooks/<kind>` or scoped
+  per target repository at `.gitspace/hooks/<repo>/<kind>`; local member hooks
+  override config hooks of the same kind. Hooks are executable files in any
+  language. Discovery is automatic; execution depends on a local content hash
+  and the configured ref policy.
   """
 
   import Bitwise, only: [band: 2]
@@ -88,32 +91,66 @@ defmodule Gitspace.Hooks do
             ((target_repo && target_repo.slug) || Path.basename(target_checkout.path))
 
         Enum.flat_map(@kinds, fn kind ->
-          path = Path.join(dir, Atom.to_string(kind))
+          case hook_path(dir, kind, origin, target_member) do
+            nil ->
+              []
 
-          if regular_file?(path) do
-            [
-              %{
-                kind: kind,
-                repo: repo_name,
-                identity: identity,
-                member: member_name,
-                checkout: target_checkout.path,
-                source_checkout: source_checkout.path,
-                path: path,
-                dir: @hook_dir,
-                hash: hash,
-                trusted: is_binary(hash) and Trust.trusted?(config, identity, @hook_dir, hash),
-                executable: executable?(path)
-              }
-            ]
-          else
-            []
+            path ->
+              [
+                %{
+                  kind: kind,
+                  repo: repo_name,
+                  identity: identity,
+                  member: member_name,
+                  checkout: target_checkout.path,
+                  source_checkout: source_checkout.path,
+                  path: path,
+                  dir: @hook_dir,
+                  hash: hash,
+                  trusted: is_binary(hash) and Trust.trusted?(config, identity, @hook_dir, hash),
+                  executable: executable?(path)
+                }
+              ]
           end
         end)
 
       _ ->
         []
     end
+  end
+
+  # Config-repo hooks may be scoped to one target repository by a directory
+  # named after the member or repository alias. A scoped hook overrides the
+  # generic config hook for that repo; local member hooks override both.
+  defp hook_path(dir, kind, :config, target_member) do
+    kind_name = Atom.to_string(kind)
+
+    scoped =
+      target_member
+      |> target_names()
+      |> Enum.map(&Path.join([dir, &1, kind_name]))
+      |> Enum.find(&regular_file?/1)
+
+    scoped || generic_hook_path(dir, kind_name)
+  end
+
+  defp hook_path(dir, kind, :local, _target_member) do
+    generic_hook_path(dir, Atom.to_string(kind))
+  end
+
+  defp generic_hook_path(dir, kind_name) do
+    path = Path.join(dir, kind_name)
+    if regular_file?(path), do: path
+  end
+
+  defp target_names(%{checkout: checkout} = member) do
+    [
+      Map.get(member, :name),
+      checkout.repository && checkout.repository.slug,
+      Path.basename(checkout.path)
+    ]
+    |> Enum.reject(&is_nil/1)
+    |> Enum.uniq()
   end
 
   defp merge_by_kind(inherited, local) do
@@ -242,8 +279,8 @@ defmodule Gitspace.Hooks do
     is_binary(hook.hash) and
       case safe_hooks_dir(source) do
         {:ok, dir} ->
-          dir == Path.dirname(hook.path) and regular_file?(hook.path) and
-            hash_dir(dir) == hook.hash
+          inside? = Path.dirname(hook.path) == dir or String.starts_with?(hook.path, dir <> "/")
+          inside? and regular_file?(hook.path) and hash_dir(dir) == hook.hash
 
         _ ->
           false

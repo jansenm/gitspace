@@ -36,7 +36,7 @@ Further documentation:
 or redirect stdout). Those exceptions return a usage error (exit 2) when combined with
 `--json` and are listed by `gitspace help` and `gitspace help <command>`.
 
-560 checks (556 tests, 4 properties) in ~142 s.
+561 checks (557 tests, 4 properties) in ~142 s.
 
 ## Commands
 
@@ -166,9 +166,20 @@ gitspace project config-repo vemags --clear
 Put `.gitspace/hooks/` and `.gitspace/tasks/` in the config repository. They apply to all
 non-config members of the workspace and run in the target member's checkout, so setup
 hooks and build/deploy tasks can change with the topic branch and merge with the feature.
-Local `.gitspace/` definitions in a member checkout override config-repo hooks/tasks with
-the same kind or task name. Secrets still belong in project/workspace env files and
-`.env.secrets`, never in the config repository.
+Config-repo hooks can be scoped to one repository with a subdirectory named after the
+member or repository alias:
+
+```text
+.gitspace/hooks/setup        # generic config hook for every member
+.gitspace/hooks/api/setup    # only for the `api` member
+.gitspace/hooks/web/destroy
+```
+
+A scoped hook overrides the generic config hook of the same kind for that repository;
+other repositories still use the generic hook when present. Local
+`.gitspace/hooks/<kind>` or `.gitspace/tasks/<name>` definitions in a member checkout
+override both config-repo definitions. Secrets still belong in project/workspace env
+files and `.env.secrets`, never in the config repository.
 
 ### `co` and branch modes
 
@@ -527,7 +538,10 @@ dotenv layers, and sources `<workspace>/.envrc.local` when present. Repo-specifi
 ## Hooks
 
 A project's dedicated config repository can provide shared hooks; they appear as hooks for
-each non-config member and execute in that member's checkout.
+each non-config member and execute in that member's checkout. Place generic config hooks at
+`.gitspace/hooks/setup` / `.gitspace/hooks/destroy` in the config checkout, or scope a hook
+to one repository at `.gitspace/hooks/<repo>/setup` / `.gitspace/hooks/<repo>/destroy`.
+Local member hooks override config-repo hooks of the same kind.
 
 A member checkout may provide executable lifecycle hooks:
 

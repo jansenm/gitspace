@@ -183,6 +183,75 @@ defmodule Gitspace.CLI.ConfigRepoTest do
     assert [%{path: ^local_hook}] = Enum.filter(hooks, &(&1.kind == :setup))
   end
 
+  test "config-repo hooks can be scoped to a repository subdirectory", %{config: config} do
+    web_source = Fixtures.source_repo!()
+    {:ok, _} = Repos.add(config, Fixtures.repo_url(web_source), name: "web")
+    {:ok, _} = Projects.add_members(config, "demo", ["web"])
+
+    {:ok, _} = Create.co(config, "demo", "main", topic: "scoped")
+    assert {:ok, workspace} = Workspaces.get(config, "demo@scoped")
+    config_member = Enum.find(workspace.members, &(&1.role == "config"))
+    app_member = Enum.find(workspace.members, &(&1.checkout.repository.slug == "app"))
+    web_member = Enum.find(workspace.members, &(&1.checkout.repository.slug == "web"))
+
+    config_root = config_member.checkout.path
+    generic = Path.join(config_root, ".gitspace/hooks/setup")
+    scoped = Path.join(config_root, ".gitspace/hooks/web/setup")
+
+    write_executable(generic, """
+    #!/bin/sh
+    printf generic > hook.txt
+    """)
+
+    write_executable(scoped, """
+    #!/bin/sh
+    printf web > hook.txt
+    """)
+
+    scoped_destroy = Path.join(config_root, ".gitspace/hooks/web/destroy")
+
+    write_executable(scoped_destroy, """
+    #!/bin/sh
+    printf destroy-web > destroy.txt
+    """)
+
+    assert {:ok, %{hooks: hooks}} = Hooks.discover(config, "demo@scoped")
+
+    assert [app_hook] = Enum.filter(hooks, &(&1.member == app_member.name and &1.kind == :setup))
+    assert [web_hook] = Enum.filter(hooks, &(&1.member == web_member.name and &1.kind == :setup))
+    assert app_hook.path == generic
+    assert web_hook.path == scoped
+    assert Hooks.unchanged?(web_hook)
+    assert Enum.any?(hooks, &(&1.member == web_member.name and &1.path == scoped_destroy))
+
+    assert {:ok, _} = Hooks.allow(config, "demo@scoped")
+    assert {:ok, %{status: :ok}} = Hooks.run(config, "demo@scoped", :setup, mode: :explicit)
+
+    assert File.read!(Path.join(app_member.checkout.path, "hook.txt")) == "generic"
+    assert File.read!(Path.join(web_member.checkout.path, "hook.txt")) == "web"
+
+    assert {:ok, %{status: :ok}} = Hooks.run(config, "demo@scoped", :destroy, mode: :explicit)
+    assert File.read!(Path.join(web_member.checkout.path, "destroy.txt")) == "destroy-web"
+    refute File.exists?(Path.join(app_member.checkout.path, "destroy.txt"))
+
+    local = Path.join(web_member.checkout.path, ".gitspace/hooks/setup")
+
+    write_executable(local, """
+    #!/bin/sh
+    printf local > hook.txt
+    """)
+
+    assert {:ok, %{hooks: hooks}} = Hooks.discover(config, "demo@scoped")
+
+    assert [local_hook] =
+             Enum.filter(hooks, &(&1.member == web_member.name and &1.kind == :setup))
+
+    assert local_hook.path == local
+
+    assert [app_hook] = Enum.filter(hooks, &(&1.member == app_member.name and &1.kind == :setup))
+    assert app_hook.path == generic
+  end
+
   test "project new accepts --config-repo", %{config: config} do
     source = Fixtures.source_repo!()
     {:ok, _} = Repos.add(config, Fixtures.repo_url(source), name: "cfg2")

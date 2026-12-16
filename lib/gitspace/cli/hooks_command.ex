@@ -166,9 +166,13 @@ defmodule Gitspace.CLI.HooksCommand do
 
     REPOSITORY HOOKS
       A member checkout may contain .gitspace/hooks/setup and
-      .gitspace/hooks/destroy. They must be executable. Gitspace discovers them
-      but runs a hook only when its directory hash is trusted and the hooks.auto
-      or hooks.destroy policy allows the current refs.
+      .gitspace/hooks/destroy. A project's dedicated config repository may
+      provide workspace-wide hooks at those paths, or scope a hook to one
+      repository at .gitspace/hooks/<repo>/setup|destroy. A scoped config hook
+      overrides the generic config hook for that repository; local member hooks
+      override both. Hooks must be executable. Gitspace discovers them but runs
+      a hook only when its directory hash is trusted and the hooks.auto or
+      hooks.destroy policy allows the current refs.
 
       `hooks allow` prints each hook's kind, path and directory hash before
       asking for confirmation, then trusts the current hash. Review the code
