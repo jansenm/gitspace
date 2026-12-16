@@ -274,8 +274,6 @@ defmodule Gitspace.CLI.Workspace do
     [
       label: :string,
       project: :string,
-      active: :boolean,
-      torn_down: :boolean,
       all: :boolean,
       snoozed: :boolean,
       paths: :boolean

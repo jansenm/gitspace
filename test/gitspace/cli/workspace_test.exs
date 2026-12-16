@@ -401,6 +401,14 @@ defmodule Gitspace.CLI.WorkspaceTest do
     assert Jason.decode!(conflict)["error"]["code"] == "usage"
   end
 
+  test "workspace ls rejects removed active and torn-down flags" do
+    {output, 2} = cli(["workspace", "ls", "--active", "--json"])
+    assert Jason.decode!(output)["error"]["code"] == "usage"
+
+    {output, 2} = cli(["workspace", "ls", "--torn-down", "--json"])
+    assert Jason.decode!(output)["error"]["code"] == "usage"
+  end
+
   test "workspace add rejects metadata flags that only apply to workspace new" do
     {_, 0} = cli(["workspace", "new", "a@meta", "--own", "a", "--json"])
 
