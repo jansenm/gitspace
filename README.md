@@ -954,7 +954,7 @@ clear the base, or explicitly rebase onto the git upstream with `gitspace rebase
 `gitspace log --incoming` reports a stale recorded base as not comparable.
 
 `gitspace status` prints `operation: rebase in progress (2/5) onto …` while a merge, rebase,
-cherry-pick or revert is in progress. `ls` and the inbox add the operation to the risk
+`git am`, cherry-pick/revert sequence, sequencer or bisect is in progress. `ls` and the inbox add the operation to the risk
 reasons. The state is read from the worktree's git dir, so no index migration is needed.
 The temporary anchor used during rollback is removed again after a successful reset.
 

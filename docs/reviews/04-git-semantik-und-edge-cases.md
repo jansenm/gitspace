@@ -22,24 +22,6 @@ Die Git-Integration ist überwiegend sauber gekapselt: Argumente werden als List
 - Reihenfolge klären: Für Branches mit konfiguriertem Upstream sollte der Upstream (oder ein explizit aufgezeichneter Base) Vorrang vor dem Projektdefault haben; `origin/<default>` nur als letzter Fallback für Branches ohne Upstream.
 - Dokumentation/README und Tests für Release-Branches mit abweichendem Upstream ergänzen.
 
-### F-04-06 – Operationserkennung erfasst nicht alle laufenden Git-Zustände
-
-**Schwere:** Niedrig/Mittel  
-**Orte:** `lib/gitspace/git/operation.ex:22-49`, `lib/gitspace/cli/rebase.ex:330-380`, `lib/gitspace/git/rebase.ex:269-278`
-
-`Operation.read/1` erkennt nur `rebase-merge`, `rebase-apply`, `MERGE_HEAD`, `CHERRY_PICK_HEAD` und `REVERT_HEAD`. Nicht abgedeckt sind u. a.:
-
-- `sequencer`-Zustände (mehrteilige Cherry-pick-/Revert-Sequenzen ohne aktuell gesetzten `CHERRY_PICK_HEAD` zwischen den Schritten),
-- `BISECT_LOG`/Bisect,
-- `git am` wird über `rebase-apply` als „rebase in progress" beschrieben (irreführend),
-- `AUTO_MERGE`/`REBASE_HEAD` sind für die Erkennung selbst nicht nötig, können aber bei Diagnosen fehlen.
-
-**Auswirkung:** `status`/`ls` melden in solchen Zuständen keinen Vorgang; `rebase` könnte starten, obwohl ein anderer Sequencer-Zustand aktiv ist, oder `--abort`/`--continue` trifft eine falsche Operation.
-
-**Empfehlung:**
-- Erkennung um Sequencer-/Bisect-Zustände erweitern (inkl. eigener Beschreibung und passender Recovery-Hinweise) und `git am` unterscheiden.
-- Tests mit `git am`, sequenziertem Cherry-pick und Bisect (mindestens über Zustandsdateien/Git-Fixtures).
-
 ### F-04-07 – Remote-Namen mit `/` und option-artige Remotes in Push/Fetch
 
 **Schwere:** Niedrig/Mittel  

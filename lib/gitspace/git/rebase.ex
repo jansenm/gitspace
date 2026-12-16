@@ -273,7 +273,11 @@ defmodule Gitspace.Git.Rebase do
 
       operation ->
         {:error,
-         failure(:refused, Operation.describe(operation), "finish or abort it before rebasing")}
+         failure(
+           :refused,
+           Operation.describe(operation),
+           Operation.recovery(operation)
+         )}
     end
   end
 
