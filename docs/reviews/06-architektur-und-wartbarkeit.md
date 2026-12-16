@@ -11,19 +11,6 @@ Die grundlegende Trennung zwischen Domänenmodulen (`Gitspace.*`) und CLI-Schich
 
 ## Befunde
 
-### F-06-01 – Toter Code und Projektvorlagen-Reste
-
-**Schwere:** Niedrig/Mittel  
-**Orte:** `lib/gitspace.ex:1-18`, `lib/gitspace/cli/reindex.ex:1-59`, `lib/gitspace/application.ex:1-29`
-
-- `Gitspace.hello/0` inklusive Doc-Beispiel ist ungenutzter Mix-Generator-Boilerplate.
-- `Gitspace.CLI.Reindex` wird nirgends dispatchelt oder referenziert (der Befehl ist `doctor reindex`); das Modul ist toter Code und kann bei Refactorings verwirren (z. B. denkt man, `gitspace reindex` existiere noch).
-- `application.ex` enthält noch die Supervisor-Kommentare aus der Vorlage und startet im Burrito-Fall direkt `Gitspace.CLI.main/1` (inkl. `System.halt/1`) aus `Application.start/2` heraus. Das koppelt Release-Entrypoint und OTP-Start und erschwert Tests/Einbettung.
-
-**Empfehlung:**
-- `Gitspace.hello/0` und `CLI.Reindex` löschen; falls eine Legacy-Alias-Funktion gewünscht ist, explizit dokumentieren und testen.
-- Burrito-Entrypoint in ein eigenes Modul (z. B. `Gitspace.Burrito.main/1`) verschieben; `Application.start/2` schlank halten.
-
 ### F-06-02 – Sehr große Module mit gemischten Verantwortlichkeiten
 
 **Schwere:** Mittel  
