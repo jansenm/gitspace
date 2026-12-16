@@ -386,6 +386,14 @@ the current directory. `--local` selects `<workspace>/.env.local`, which is crea
 earlier dotenv layers; arbitrary parent secrets are not interpolatable.
 `project env ls` does the same for the project context. Bundle export keeps the placeholders.
 
+**Secrets and JSON:** `--json` is not a redacted view. `project env ls --json` and
+`workspace env ls --json` (including `--local`, which reads `.env.local`) return plaintext
+values by default. `project secret ls --json` returns keys only unless `--values` is given;
+with `--values` the secret values are plaintext in JSON and text. `env --json` omits values
+unless `--values` is given; with `--values` it returns resolved values (including interpolated
+allowlisted process variables) in plaintext. Do not store JSON logs of env/secret commands in
+shared CI artifacts.
+
 Both `project env edit` and `workspace env edit` prepend a generated
 `# >>> gitspace env context >>>` block with the currently resolved file-layer and
 `GITSPACE_*` values. Secret values are shown as `<hidden>`; the process environment is not

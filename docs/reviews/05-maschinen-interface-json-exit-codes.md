@@ -11,24 +11,6 @@ Der JSON-Envelope ist einheitlich aufgebaut (`schema_version`, `ok`, `data` bzw.
 
 ## Befunde
 
-### F-05-06 – Secrets können in JSON-Ausgaben erscheinen
-
-**Schwere:** Mittel (Dokumentations-/Sicherheitsaspekt)  
-**Orte:** `lib/gitspace/cli/env_command.ex:16-25`, `lib/gitspace/cli/project.ex:141-155`, `lib/gitspace/cli/workspace.ex:499-508`, `lib/gitspace/cli/env_file.ex:48-63`
-
-JSON-Ausgaben sind keine redigierte Ansicht:
-
-- `gitspace project env ls --json` liefert Werte immer (ohne `--values`), weil Env-Werte standardmäßig angezeigt werden,
-- `gitspace workspace env ls --json --local` liefert Werte aus `.env.local`,
-- `gitspace project secret ls --values --json` liefert Secret-Werte (bewusst),
-- `gitspace env --values --json` liefert aufgelöste Werte inkl. interpolierter Prozessvariablen (siehe Security-Review F-01-06).
-
-Das ist für `--values` erwartbar, aber der Unterschied zwischen Text- und JSON-Ausgabe bzw. die Tatsache, dass JSON-Werte nicht maskiert sind, sollte klar dokumentiert sein (z. B. für Logs/CI-Artefakte).
-
-**Empfehlung:**
-- README/Manpage: Warnung, dass `--json` bei Env-/Secret-Befehlen Werte im Klartext enthalten kann; ggf. `--values` auch bei `workspace env ls`/`project env ls` explizit machen oder ein `--redact` anbieten.
-- Test, der dokumentiert, welche Befehle Werte nur mit explizitem Flag ausgeben.
-
 ## Positiv aufgefallen
 
 - Einheitlicher Envelope mit `schema_version`, `ok`, `data` bzw. `error` (`lib/gitspace/cli/output.ex:19-68`).

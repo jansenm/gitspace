@@ -170,6 +170,9 @@ Dotenv files override the process environment;
 .B GITSPACE_*
 always win. Burrito runtime directories are removed from the exported
 .BR PATH .
+JSON output is not redacted: env and secret commands return plaintext values
+according to their flags (project env ls and workspace env ls always,
+project secret ls and env only with \-\-values).
 .TP
 .B gitspace shell [TARGET] [\-c COMMAND] [\-\-shell PATH] [\-\-no\-env]
 Open an interactive shell in the target with its environment, or run
@@ -370,7 +373,11 @@ instead; it is created with mode 600. Fails without a terminal.
 .TP
 .B gitspace workspace env ls [WORKSPACE] [\-\-local]
 List keys and values from the workspace env file, resolved in the workspace
-context.
+context. Values are plaintext in text and JSON output, including secrets in
+.I .env.local
+when
+.B \-\-local
+is used.
 .TP
 .B gitspace workspace env path [WORKSPACE] [\-\-local]
 Print the workspace env file path.
@@ -559,7 +566,9 @@ with mode 600. Fails without a terminal.
 .B gitspace project secret ls [<project>] [\-\-values]
 List project secret keys; values are hidden unless
 .B \-\-values
-is given.
+is given. With
+.B \-\-values
+the plaintext secret values appear in text and JSON output.
 .TP
 .B gitspace project secret path [<project>]
 Print the project secret file path.

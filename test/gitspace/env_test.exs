@@ -410,6 +410,55 @@ defmodule Gitspace.EnvTest do
     assert Jason.decode!(output)["error"]["code"] == "usage"
   end
 
+  test "JSON env and secret commands document plaintext value exposure", %{
+    project_path: project_path,
+    workspace_path: workspace_path
+  } do
+    File.write!(Path.join(project_path, ".env"), "PROJECT_PLAIN=visible\n")
+    File.write!(Path.join(project_path, ".env.secrets"), "PROJECT_SECRET=topsecret\n")
+    File.write!(Path.join(workspace_path, ".env.local"), "WS_SECRET=local-secret\n")
+
+    {env_json, 0} = cli(["project", "env", "ls", "demo", "--json"])
+    env_entries = Jason.decode!(env_json)["data"]["entries"]
+    assert Enum.any?(env_entries, &(&1["key"] == "PROJECT_PLAIN" and &1["value"] == "visible"))
+
+    {secret_keys, 0} = cli(["project", "secret", "ls", "demo", "--json"])
+    secret_data = Jason.decode!(secret_keys)["data"]
+    refute secret_data["values"]
+
+    assert Enum.any?(
+             secret_data["entries"],
+             &(&1["key"] == "PROJECT_SECRET" and !Map.has_key?(&1, "value"))
+           )
+
+    {secret_values, 0} = cli(["project", "secret", "ls", "demo", "--values", "--json"])
+    secret_data = Jason.decode!(secret_values)["data"]
+    assert secret_data["values"]
+
+    assert Enum.any?(
+             secret_data["entries"],
+             &(&1["key"] == "PROJECT_SECRET" and &1["value"] == "topsecret")
+           )
+
+    {workspace_json, 0} =
+      cli(["workspace", "env", "ls", "demo@dev", "--local", "--json"])
+
+    workspace_entries = Jason.decode!(workspace_json)["data"]["entries"]
+
+    assert Enum.any?(
+             workspace_entries,
+             &(&1["key"] == "WS_SECRET" and &1["value"] == "local-secret")
+           )
+
+    {plain_env, 0} = cli(["env", "demo@dev:a", "--json"])
+    plain_entries = Jason.decode!(plain_env)["data"]["entries"]
+    refute Enum.any?(plain_entries, &Map.has_key?(&1, "value"))
+
+    {value_env, 0} = cli(["env", "demo@dev:a", "--values", "--json"])
+    value_entries = Jason.decode!(value_env)["data"]["entries"]
+    assert Enum.any?(value_entries, &(&1["key"] == "FOO" and &1["value"] == "local"))
+  end
+
   test "workspace env commands resolve the current workspace and --local", %{
     workspace_path: workspace_path,
     checkout_path: checkout_path

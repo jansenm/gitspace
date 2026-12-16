@@ -48,8 +48,12 @@ its `error.code` retains the underlying cause when there is a single one.
 - `json_safe/1` converts known structs (DateTime, NaiveDateTime) and maps/lists/
   tuples; PIDs, references, functions and other unsupported runtime values raise
   instead of silently becoming `null`.
-- Values from env/secret commands are plaintext unless documented otherwise (see
-  the secrets warning in the README). `--json` is not a redacted view.
+- **Secrets warning:** `--json` is not a redacted view. `project env ls --json`
+  and `workspace env ls --json` (including `--local`) return plaintext values by
+  default. `project secret ls --json` returns keys only unless `--values` is
+  given; with `--values` plaintext secrets are included. `env --json` omits
+  `value` unless `--values` is given; with `--values` it returns resolved
+  plaintext values (including allowlisted process-variable interpolation).
 
 ## Command data fields
 
