@@ -22,7 +22,7 @@ defmodule Gitspace.CLI.Co do
         labels: Keyword.get_values(opts, :label),
         fetch: opts[:fetch],
         setup: opts[:setup],
-        no_setup: opts[:no_setup],
+        no_setup: opts[:setup] == false,
         created_by: "co",
         on_occupied: occupied_handler(global)
       ]
@@ -52,8 +52,7 @@ defmodule Gitspace.CLI.Co do
       detach: :boolean,
       label: :keep,
       fetch: :boolean,
-      setup: :boolean,
-      no_setup: :boolean
+      setup: :boolean
     ] ++ Helpers.global_strict()
   end
 

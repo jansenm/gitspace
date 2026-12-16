@@ -48,7 +48,7 @@ defmodule Gitspace.CLI.Workspace do
           fetch: opts[:fetch],
           dry_run: opts[:dry_run],
           setup: opts[:setup],
-          no_setup: opts[:no_setup],
+          no_setup: opts[:setup] == false,
           created_by: "workspace #{mode}",
           on_occupied: occupied_handler(global, opts)
         ] ++ if(mode == :new, do: description_opt(opts), else: [])
@@ -122,8 +122,7 @@ defmodule Gitspace.CLI.Workspace do
       description: :string,
       fetch: :boolean,
       dry_run: :boolean,
-      setup: :boolean,
-      no_setup: :boolean
+      setup: :boolean
     ] ++ Helpers.global_strict()
   end
 
@@ -336,8 +335,8 @@ defmodule Gitspace.CLI.Workspace do
   end
 
   defp remove(global, args) do
-    with {:ok, opts, rest} <- Helpers.parse(args, rm_strict()),
-         :ok <- validate_destroy_options(opts),
+    with :ok <- validate_destroy_flags(args),
+         {:ok, opts, rest} <- Helpers.parse(args, rm_strict()),
          {:ok, target} <- one_arg(rest, "gitspace workspace rm <workspace>[:<member>]"),
          {:ok, workspace_name, member_name} <- split_rm_target(target),
          {:ok, config} <- Helpers.load_config(),
@@ -377,8 +376,8 @@ defmodule Gitspace.CLI.Workspace do
     end
   end
 
-  defp validate_destroy_options(opts) do
-    if opts[:destroy] and opts[:no_destroy] do
+  defp validate_destroy_flags(args) do
+    if "--destroy" in args and "--no-destroy" in args do
       {:error, Error.new(:usage, "--destroy and --no-destroy are mutually exclusive")}
     else
       :ok
@@ -390,8 +389,7 @@ defmodule Gitspace.CLI.Workspace do
       force: :boolean,
       dry_run: :boolean,
       delete_branch: :boolean,
-      destroy: :boolean,
-      no_destroy: :boolean
+      destroy: :boolean
     ] ++
       Helpers.global_strict()
   end
@@ -415,22 +413,25 @@ defmodule Gitspace.CLI.Workspace do
   end
 
   defp maybe_destroy(_config, _workspace, member, _opts) when not is_nil(member), do: :ok
-  defp maybe_destroy(_config, _workspace, nil, %{no_destroy: true}), do: :ok
 
   defp maybe_destroy(config, workspace, nil, opts) do
-    mode = if opts[:destroy], do: :explicit, else: :auto
+    if opts[:destroy] == false do
+      :ok
+    else
+      mode = if opts[:destroy], do: :explicit, else: :auto
 
-    case Hooks.run(config, workspace.name, :destroy, mode: mode) do
-      {:ok, summary} ->
-        if !!opts[:destroy] or summary.status == :ok or
-             Enum.any?(summary.skipped, &String.contains?(&1.reason || "", "not trusted")) do
-          HookOutput.render_explicit(summary)
-        end
+      case Hooks.run(config, workspace.name, :destroy, mode: mode) do
+        {:ok, summary} ->
+          if !!opts[:destroy] or summary.status == :ok or
+               Enum.any?(summary.skipped, &String.contains?(&1.reason || "", "not trusted")) do
+            HookOutput.render_explicit(summary)
+          end
 
-        :ok
+          :ok
 
-      {:error, error} ->
-        {:error, error}
+        {:error, error} ->
+          {:error, error}
+      end
     end
   end
 

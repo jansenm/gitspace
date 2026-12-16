@@ -253,8 +253,7 @@ defmodule Gitspace.CLI.Spec do
         detach: :boolean,
         label: :keep,
         fetch: :boolean,
-        setup: :boolean,
-        no_setup: :boolean
+        setup: :boolean
       ],
       subcommands: [],
       hidden: false
@@ -364,8 +363,7 @@ defmodule Gitspace.CLI.Spec do
             description: :string,
             fetch: :boolean,
             dry_run: :boolean,
-            setup: :boolean,
-            no_setup: :boolean
+            setup: :boolean
           ],
           subcommands: [],
           hidden: false
@@ -388,8 +386,7 @@ defmodule Gitspace.CLI.Spec do
             as_is: :boolean,
             fetch: :boolean,
             dry_run: :boolean,
-            setup: :boolean,
-            no_setup: :boolean
+            setup: :boolean
           ],
           subcommands: [],
           hidden: false
@@ -564,7 +561,6 @@ defmodule Gitspace.CLI.Spec do
             force: :boolean,
             delete_branch: :boolean,
             destroy: :boolean,
-            no_destroy: :boolean,
             dry_run: :boolean
           ],
           subcommands: [],

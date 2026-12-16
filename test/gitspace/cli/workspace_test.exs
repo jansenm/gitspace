@@ -372,6 +372,14 @@ defmodule Gitspace.CLI.WorkspaceTest do
     assert Jason.decode!(bad_selector)["error"]["code"] == "usage"
   end
 
+  test "co --no-setup skips setup hooks" do
+    {output, 0} = cli(["co", "a@main", "--topic", "skip-setup", "--no-setup", "--json"])
+    data = Jason.decode!(output)["data"]
+
+    assert data["setup"]["status"] == "skipped"
+    assert data["setup"]["reason"] == "--no-setup"
+  end
+
   test "co --topic names the workspace and derives the owned branch" do
     {output, 0} =
       cli(["co", "a@main", "--topic", "JENKINS-42", "--json"])
