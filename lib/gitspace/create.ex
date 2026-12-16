@@ -424,7 +424,8 @@ defmodule Gitspace.Create do
              default_ref: project.default_ref
            ),
          {:ok, plans, failures} <- plan_all(config, full_name, work_dir, specs, existing, opts),
-         :ok <- validate_plan_names(existing, plans) do
+         :ok <- validate_plan_names(existing, plans),
+         :ok <- validate_adopt_dir(work_dir, existing, plans) do
       if opts[:dry_run] do
         dry_run(config, full_name, work_dir, existing, plans, failures, opts)
       else
@@ -709,11 +710,10 @@ defmodule Gitspace.Create do
          Error.new(:conflict, "workspace path exists and is not a directory: #{work_dir}")}
 
       File.dir?(work_dir) and not empty_dir?(work_dir) ->
-        {:error,
-         Error.new(:conflict, "workspace directory is not empty and has no marker",
-           hint: "move it aside or choose another name",
-           details: %{path: work_dir}
-         )}
+        # Worktrees may survive a crash before the marker was written; the
+        # caller validates every entry against the planned members and adopts
+        # matching checkouts idempotently.
+        {:ok, Map.put(empty_existing(), :adopt_dir?, true)}
 
       true ->
         {:ok, empty_existing()}
@@ -878,6 +878,34 @@ defmodule Gitspace.Create do
   defp plan_new_member(config, _name, work_dir, %{ownership: "borrowed"} = spec, _opts) do
     plan_borrowed(config, spec, nil, work_dir)
   end
+
+  defp validate_adopt_dir(work_dir, %{adopt_dir?: true}, plans) do
+    expected =
+      plans
+      |> Enum.map(fn plan ->
+        plan
+        |> Map.get(:link_path, plan.path)
+        |> Path.relative_to(work_dir)
+        |> Path.split()
+        |> List.first()
+      end)
+      |> MapSet.new()
+
+    entries = File.ls!(work_dir)
+    stray = Enum.reject(entries, &MapSet.member?(expected, &1))
+
+    if stray == [] do
+      :ok
+    else
+      {:error,
+       Error.new(:conflict, "workspace directory is not empty and has no marker",
+         hint: "move it aside or choose another name",
+         details: %{path: work_dir, unexpected: stray}
+       )}
+    end
+  end
+
+  defp validate_adopt_dir(_work_dir, _existing, _plans), do: :ok
 
   defp validate_plan_names(existing, plans) do
     existing_names =

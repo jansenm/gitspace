@@ -11,17 +11,6 @@ Die Sicherheitsphilosophie ist grundsätzlich gut: riskante Worktrees werden vor
 
 ## Befunde
 
-### F-02-06 – Workspace-Erstellung: Crash zwischen Worktrees und Marker hinterlässt verwaiste Worktrees
-
-**Schwere:** Mittel  
-**Orte:** `lib/gitspace/create.ex:1663-1710,1990-2003`
-
-Die Erstellung legt zuerst Worktrees an und schreibt den Marker erst danach (`write_workspace/6`). Das ist für partielle Fehler bewusst ensure-only und ein erneuter Lauf ergänzt fehlende Member. Ein harter Prozessabbruch **vor** dem Marker-Schreiben hinterlässt jedoch Worktrees, die weder im Index noch im Marker stehen. `doctor reindex` findet Worktrees über die Mirrors, aber ohne Marker keinen Workspace; ein erneutes `co`/`workspace new` muss entscheiden, ob es die vorhandenen Verzeichnisse als Konflikt behandelt oder adoptiert. Der Code hat dafür Pfadkonflikt-/Worktree-Prüfungen, aber die Wiederanlauf-Semantik nach Crash ist nicht symmetrisch zu Teardown.
-
-**Empfehlung:**
-- Intention vor physischer Aktion persistieren (z. B. temporärer Marker/Journal mit geplanten Membern), oder beim Start/`co` vorhandene valid Worktrees im Zielverzeichnis erkennen und idempotent adoptieren.
-- Expliziter Test: Worktrees anlegen, Marker-Schreiben abbrechen, dann `workspace new` erneut ausführen und `doctor`/`reindex` prüfen.
-
 ## Positiv aufgefallen
 
 - Riskante Member werden vor `workspace rm --force` mit Keep-Ref, `tracked.patch`, `untracked.tar.gz` und `info.json` archiviert (`lib/gitspace/teardown.ex:400-490`).

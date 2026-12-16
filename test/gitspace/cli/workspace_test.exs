@@ -1,7 +1,8 @@
 defmodule Gitspace.CLI.WorkspaceTest do
   use Gitspace.IndexCase, async: false
 
-  alias Gitspace.{Config, Fixtures, Git, Marker, Repos}
+  alias Gitspace.{Config, Fixtures, Git, Marker, Repos, Workspaces}
+  alias Gitspace.Git.Worktree
 
   setup %{config: config} do
     :ok = Config.save(config)
@@ -252,6 +253,51 @@ defmodule Gitspace.CLI.WorkspaceTest do
       cli(["workspace", "new", "borrow-branch", "--borrow", "a", "--branch", "x", "--json"])
 
     assert Jason.decode!(output)["error"]["code"] == "usage"
+  end
+
+  test "adopts worktrees left behind before the marker was written", %{config: config} do
+    {_, 0} = cli(["project", "new", "a", "--repo", "a", "--repo", "b"])
+    work_dir = Path.join([config.projects_root, "a", "orphan"])
+    File.mkdir_p!(work_dir)
+    {:ok, repo_a} = Repos.get(config, "a")
+    {:ok, repo_b} = Repos.get(config, "b")
+
+    {:ok, _} =
+      Worktree.add(repo_a.bare_path, Path.join(work_dir, "a"), "origin/main",
+        branch: "feature/orphan"
+      )
+
+    {:ok, _} =
+      Worktree.add(repo_b.bare_path, Path.join(work_dir, "b"), "origin/main",
+        branch: "feature/orphan"
+      )
+
+    refute File.exists?(Path.join(work_dir, ".gitspace.json"))
+    assert {:error, _} = Workspaces.get(config, "a@orphan")
+
+    {output, 0} = cli(["workspace", "new", "orphan", "--own", "a", "--own", "b", "--json"])
+    data = Jason.decode!(output)["data"]
+    assert Enum.sort(Enum.map(data["members"], & &1["repo"])) == ["a", "b"]
+    assert File.exists?(Path.join(work_dir, ".gitspace.json"))
+    assert {:ok, workspace} = Workspaces.get(config, "a@orphan")
+    assert length(workspace.members) == 2
+
+    {reindex, 0} = cli(["doctor", "reindex", "--json"])
+    assert Jason.decode!(reindex)["ok"]
+    assert {:ok, _} = Workspaces.get(config, "a@orphan")
+  end
+
+  test "rejects an unmanaged non-empty workspace directory", %{config: config} do
+    {_, 0} = cli(["project", "new", "a", "--repo", "a"])
+    work_dir = Path.join([config.projects_root, "a", "stray"])
+    File.mkdir_p!(Path.join(work_dir, "notes"))
+    File.write!(Path.join([work_dir, "notes", "keep.txt"]), "keep\n")
+
+    {output, 4} = cli(["workspace", "new", "stray", "--own", "a", "--json"])
+    error = Jason.decode!(output)["error"]
+    assert error["code"] == "conflict"
+    assert "notes" in error["details"]["unexpected"]
+    assert File.read!(Path.join([work_dir, "notes", "keep.txt"])) == "keep\n"
   end
 
   test "CREATE-10 a path conflict exits 4 and leaves the path untouched" do
