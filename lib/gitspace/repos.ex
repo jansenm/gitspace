@@ -1,5 +1,11 @@
 defmodule Gitspace.Repos do
-  @moduledoc "Registered repositories, aliases and their hashed bare mirrors."
+  @moduledoc """
+  Domain service for registered repositories, aliases and their hashed bare
+  mirrors (plural `Repos`, not the Ecto repo `Gitspace.Repo`).
+
+  `Gitspace.Index.Repository` is the SQLite row; this module manages the
+  mirrors and repository operations on disk and in the index.
+  """
 
   import Ecto.Query
 

@@ -1,4 +1,12 @@
 defmodule Gitspace.Index.Workspace do
+  @moduledoc """
+  SQLite index row for an active or torn-down workspace.
+
+  The durable definition lives in the workspace marker and is represented in
+  domain code by `%Gitspace.Workspaces{}`; this singular schema is only the
+  disposable index/cache row.
+  """
+
   use Ecto.Schema
   import Ecto.Changeset
 

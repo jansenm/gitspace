@@ -2,6 +2,9 @@ defmodule Gitspace.Projects do
   @moduledoc """
   Project definitions: named sets of repositories.
 
+  This module keeps both the definition store and the `%Gitspace.Projects{}`
+  struct (plural module name, singular project record; not an Ecto schema).
+
   Projects are user intent, so they are not derived from git. They live in
   `<data>/projects.toml`; the SQLite index only records workspace instances.
 

@@ -2,6 +2,7 @@ defmodule Gitspace.CLI.Workspace do
   @moduledoc false
 
   alias Gitspace.{Create, Env, Error, Hooks, Teardown, Workspaces}
+  # CLI adapter for inbox/ls/status; the domain read models are Gitspace.Inventory.
   alias Gitspace.Inventory, as: CoreInventory
   alias Gitspace.CLI.{EnvFile, Helpers, HookOutput, Inventory, Label, Output, Prompt}
 

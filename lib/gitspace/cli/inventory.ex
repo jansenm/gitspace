@@ -1,5 +1,12 @@
 defmodule Gitspace.CLI.Inventory do
-  @moduledoc false
+  @moduledoc """
+  CLI adapter and renderer for inbox, `ls`, `status` and `show`.
+
+  The read-model queries live in `Gitspace.Inventory`; this module parses
+  options, resolves targets, emits progress and formats/emits the results.
+  Other CLI modules that need the adapter alias it explicitly as
+  `CoreInventory` to distinguish it from the domain module.
+  """
 
   alias Gitspace.{Error, Inventory, Repo, Targets, Workspaces}
   alias Gitspace.Index.Repository

@@ -2,6 +2,10 @@ defmodule Gitspace.Workspaces do
   @moduledoc """
   Workspace metadata and recovery from `.gitspace.json` markers.
 
+  This module owns the `%Gitspace.Workspaces{}` definition struct and the
+  marker/domain operations. The SQLite rows live in `Gitspace.Index.Workspace`
+  (singular), while `Gitspace.Inventory` builds read models from them.
+
   The index is a cache; the marker is the durable record. `reindex/1` walks the
   checkout root, reads every marker, validates members against git, and rebuilds
   the workspace rows. Drift is reported, never silently repaired.

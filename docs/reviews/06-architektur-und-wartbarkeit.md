@@ -93,18 +93,6 @@ Es mischen sich `{:ok, ...} | {:error, %Error{}}`, rohe `{:error, reason}` und E
 - Unbenutzte öffentliche Funktionen (z. B. `hello/0`, `CLI.Reindex`) über Compiler-Warnungen/`mix xref unreachable` prüfen.
 - Eine kleine CI-Datei (oder dokumentierter CI-Aufruf) für reproduzierbare Läufe.
 
-### F-06-08 – Namens- und Strukturkognitive Reibungspunkte
-
-**Schwere:** Niedrig  
-**Orte:** `lib/gitspace/repo.ex`, `lib/gitspace/repos.ex`, `lib/gitspace/projects.ex`, `lib/gitspace/cli/inventory.ex`, `lib/gitspace/index/workspace.ex`
-
-- `Gitspace.Repo` ist das Ecto-Repo (SQLite), `Gitspace.Repos` ist die Domänenlogik für registrierte Repositories; die Namen sind leicht zu verwechseln.
-- `Gitspace.Projects` enthält das Struct `%Gitspace.Projects{}` (Plural) und die Modul-Funktionen; `Workspaces` analog.
-- `Gitspace.CLI.Inventory` wird in `CLI.Workspace` als `CoreInventory` aliast, während `Gitspace.Inventory` existiert; das erschwert das Lesen.
-
-**Empfehlung:**
-- Optional umbenennen (`Gitspace.EctoRepo`/`Gitspace.DB`, `Gitspace.Project` als Struct, `Gitspace.ProjectStore`), oder mindestens im Moduldoc-Hinweis klarstellen; keine große Umbenennung nötig, wenn Dokumentation/Konventionen es auffangen.
-
 ## Positiv aufgefallen
 
 - Klare Trennung von Domänenmodulen und CLI-Modulen; `CLI`-Module sind weitgehend dünne Adapter.
