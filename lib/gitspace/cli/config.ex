@@ -110,7 +110,8 @@ defmodule Gitspace.CLI.Config do
   defp reject_export_json(%{json: true}) do
     {:error,
      Error.new(:usage, "--json is not supported for config export",
-       hint: "use --output FILE or redirect stdout"
+       hint:
+         "config export already writes a raw versioned bundle JSON; use --output FILE or redirect stdout"
      )}
   end
 

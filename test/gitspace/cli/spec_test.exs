@@ -37,6 +37,26 @@ defmodule Gitspace.CLI.SpecTest do
     assert "--older-than" in Spec.value_flags()
   end
 
+  test "the --json exceptions are documented and return a usage error" do
+    exceptions = Spec.json_exceptions()
+    assert Enum.map(exceptions, & &1.command) == ["shell", "env --shell", "config export"]
+    assert Spec.top_help() =~ "JSON EXCEPTIONS"
+    assert File.read!("README.md") =~ "`shell`, `env --shell`"
+    assert File.read!("man/gitspace.1") =~ "config export"
+
+    for args <- [
+          ["shell", "--json"],
+          ["env", "--shell", "--json"],
+          ["config", "export", "--json"]
+        ] do
+      {code, output} =
+        ExUnit.CaptureIO.with_io(fn -> Gitspace.CLI.run(args) end)
+
+      assert code == 2
+      assert Jason.decode!(output)["error"]["code"] == "usage"
+    end
+  end
+
   test "the manpage mentions every visible command and subcommand" do
     man = File.read!("man/gitspace.1")
 

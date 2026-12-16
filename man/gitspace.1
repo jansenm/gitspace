@@ -727,6 +727,14 @@ Print the fish completion script.
 .TP
 .B \-\-json
 Emit the machine-readable envelope. Stable fields are documented per command.
+Exceptions that reject
+.B \-\-json
+with a usage error are
+.BR shell ,
+.B "env \-\-shell"
+and
+.BR "config export" ;
+the latter emits the raw versioned bundle JSON instead.
 .TP
 .B \-\-no-color
 Disable colored human output.

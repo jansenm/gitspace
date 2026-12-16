@@ -11,23 +11,6 @@ Der JSON-Envelope ist einheitlich aufgebaut (`schema_version`, `ok`, `data` bzw.
 
 ## Befunde
 
-### F-05-03 – „`--json` auf jedem Befehl" stimmt nicht für alle Befehle
-
-**Schwere:** Mittel  
-**Orte:** `lib/gitspace/cli/shell_command.ex:81-85`, `lib/gitspace/cli/config.ex:107-114`, `lib/gitspace/cli/env_command.ex:42-43`, `README.md` (Machine surface), `lib/gitspace/cli/spec.ex:31`
-
-`--json` ist global definiert und wird von `Helpers.global_strict/0` überall akzeptiert, aber:
-
-- `gitspace shell --json` wird explizit mit Usage-Fehler abgelehnt,
-- `gitspace config export --json` wird abgelehnt (Hinweis auf `--output`),
-- `gitspace env --shell --json` wird abgelehnt.
-
-Die README-Tabelle verspricht dagegen „`--json` on every command". Auch `Spec` führt `--json` als globales Flag, ohne die Ausnahmen zu dokumentieren. Für Automatisierung ist unklar, ob ein Befehl JSON liefert oder mit Exit 2 abbricht.
-
-**Empfehlung:**
-- Entweder die Ausnahmen explizit in `Spec`/Help/README dokumentieren (`shell`, `env --shell`, `config export` sind Stream-/Shell-Befehle) oder für diese Befehle eine konsistente JSON-Fehler-/Erfolgsantwort definieren (z. B. `shell --json -c` liefert `{exit_code, stdout, stderr}`).
-- Test, der jeden sichtbaren Befehl mit `--json` aufruft und die erwartete Antwortklasse prüft.
-
 ### F-05-04 – JSON-Feldvertrag ist nicht zentral dokumentiert oder versioniert
 
 **Schwere:** Mittel  

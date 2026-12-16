@@ -30,6 +30,22 @@ defmodule Gitspace.CLI.Spec do
 
   @global_flags ~w(--json --no-color --verbose --yes --include-snoozed --help --version -h)
 
+  @json_exceptions [
+    %{
+      command: "shell",
+      reason: "streams shell output; use `gitspace exec --json` for structured results"
+    },
+    %{
+      command: "env --shell",
+      reason:
+        "prints shell export lines; use `gitspace env --values --json` for structured values"
+    },
+    %{
+      command: "config export",
+      reason: "emits the raw versioned bundle JSON; use --output FILE or redirect stdout"
+    }
+  ]
+
   @flag_aliases %{"c" => "-c"}
 
   @shorts %{
@@ -1291,6 +1307,10 @@ defmodule Gitspace.CLI.Spec do
   @spec global_flags() :: [String.t()]
   def global_flags, do: @global_flags
 
+  @doc "Commands and modes that reject --json instead of emitting the envelope."
+  @spec json_exceptions() :: [%{command: String.t(), reason: String.t()}]
+  def json_exceptions, do: @json_exceptions
+
   @spec top_help() :: String.t()
   def top_help do
     groups = [
@@ -1330,7 +1350,17 @@ defmodule Gitspace.CLI.Spec do
        ""
      ] ++
        Enum.reject(sections, &(&1 == "")) ++
-       ["", "GLOBAL", "  " <> Enum.join(@global_flags, " ")])
+       [
+         "",
+         "GLOBAL",
+         "  " <> Enum.join(@global_flags, " "),
+         "",
+         "JSON EXCEPTIONS",
+         "  " <>
+           Enum.map_join(@json_exceptions, "\n  ", fn exception ->
+             "#{exception.command} (#{exception.reason})"
+           end)
+       ])
     |> Enum.join("\n")
   end
 

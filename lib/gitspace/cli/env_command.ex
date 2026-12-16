@@ -40,7 +40,10 @@ defmodule Gitspace.CLI.EnvCommand do
         {:error, Error.new(:usage, "--no-source requires --values")}
 
       opts[:shell] && global.json ->
-        {:error, Error.new(:usage, "--shell cannot be combined with --json")}
+        {:error,
+         Error.new(:usage, "--shell cannot be combined with --json",
+           hint: "use `gitspace env --values --json` for structured values"
+         )}
 
       true ->
         :ok

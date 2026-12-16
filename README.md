@@ -31,7 +31,13 @@ Product scope, CLI contract and acceptance plan live in the planning repository:
 | Publishing | `push`, `rebase`, `base` |
 | Maintenance | `doctor keep ls|prune` |
 | Recovery | `doctor reindex` — rediscover mirrors from disk, rebuild workspaces from markers |
-| Machine surface | `--json` on every command, exit codes 0–7, `--verbose` prints git argv |
+| Machine surface | `--json` envelope on almost every command, exit codes 0–7, `--verbose` prints git argv |
+
+`--json` emits the standard envelope on every command except `shell`, `env --shell`
+(which stream or print shell code; use `exec --json` / `env --values --json`) and
+`config export` (which already emits the raw versioned bundle JSON; use `--output FILE`
+or redirect stdout). Those exceptions return a usage error (exit 2) when combined with
+`--json` and are listed by `gitspace help` and `gitspace help <command>`.
 
 484 checks (479 tests, 4 properties, 1 doctest) in ~117 s.
 

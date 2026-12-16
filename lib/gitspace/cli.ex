@@ -600,7 +600,9 @@ defmodule Gitspace.CLI do
         environment, or run COMMAND with -c. Without a target the current
         checkout is used. --no-env skips dotenv files but still sets the
         GITSPACE_* context variables. --shell chooses the shell executable.
-        Interactive shells use script(1) so job control works.
+        Interactive shells use script(1) so job control works. --json is not
+        supported because shell output is streamed; use `gitspace exec --json`
+        for structured results.
         """
 
       "hooks" ->
@@ -816,7 +818,9 @@ defmodule Gitspace.CLI do
 
           Project .env values and secret keys are exported. Import writes .env
           and .env.secrets.example for new projects; it never writes secret
-          values and never overwrites existing files.
+          values and never overwrites existing files. `config export --json` is
+          not supported because the command already writes the raw versioned
+          bundle JSON; use --output FILE or redirect stdout.
 
         KEYS
           paths.data

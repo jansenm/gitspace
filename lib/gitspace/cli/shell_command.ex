@@ -79,7 +79,10 @@ defmodule Gitspace.CLI.ShellCommand do
   end
 
   defp reject_json(%{json: true}) do
-    {:error, Error.new(:usage, "--json is not supported for shell")}
+    {:error,
+     Error.new(:usage, "--json is not supported for shell",
+       hint: "shell streams process output; use `gitspace exec --json` for structured results"
+     )}
   end
 
   defp reject_json(_global), do: :ok
