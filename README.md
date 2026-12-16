@@ -1,36 +1,33 @@
-# gitspace (M2)
+# gitspace
 
-A workspace-centric git checkout manager. This repository implements the **creation and
-inventory path**: configure gitspace, register mirrors, define projects, check out topics,
-discover and link existing checkouts, see what needs attention, and rebuild the index from git
-and markers. Pruning and the full safety net are M3.
+A workspace-centric git checkout manager. It manages bare mirrors, project definitions and
+on-disk workspaces with owned git worktrees and borrowed checkouts, and covers the full
+day-to-day lifecycle: creation, inventory, hooks and tasks, publishing/rebase, explicit
+pruning/teardown with archival safety, and recovery from git and workspace markers.
 
-Product scope, CLI contract and acceptance plan live in the planning repository:
+Further documentation:
 
-```
-/data/mjansen/nextcloud/shared/Dokumente/planning/
-├── use-cases/12-v1-scope.md
-├── use-cases/13-v1-cli.md
-├── use-cases/14-v1-acceptance.md
-├── implementation/01-v1-plan.md
-├── implementation/04-m1-report.md
-└── implementation/05-m2-report.md
-```
+- `man/gitspace.1` — command reference (installed by `make install`)
+- `docs/configuration.md` — configuration keys and environment variables
+- `docs/operations.md` — durable data, backup/restore, upgrade and trash retention
+- `docs/troubleshooting.md` — diagnosis and safe recovery
+- `docs/json-contract.md` — machine-readable `--json` field contract
+- `docs/development.md` — build, test, architecture and release notes for maintainers
+- `docs/agent-workspaces.md` — future ideas, not a commitment
 
 ## What works
 
 | Area | Commands |
 |---|---|
-| Creation | `checkout` (`co`), `workspace new|add|setup|destroy`, `project new|env|secret|add|remove`, `repo init|import|add` |
-| Setup, config and health | `setup`, `config list|get|set|export|import`, `doctor check|fix|reindex|debug|keep` |
+| Creation | `checkout` (`co`), `workspace new|add|setup|destroy|label|edit|snooze|unsnooze|rm`, `workspace env edit|ls|path`, `project new|edit|add|remove|rm|ls`, `project env|secret edit|ls|path`, `repo init|import|add` |
+| Work and automation | `exec`, `run`, `tasks init|ls|allow|revoke`, `hooks ls|allow|revoke`, `config list|get|set|export|import` |
+| Setup and health | `setup`, `doctor check|fix|reindex|debug`, `doctor keep ls|prune` |
 | Completion | `completion bash|zsh|fish` |
 | Mirrors | `fetch [target...]`, `repo init`, `repo import`, `repo add`, `repo ls`, `repo branches`, `repo fetch <repo\|project>\|--all`, `repo alias`, `repo set-url`, `repo rm` |
 | Discovery | `scan` (read-only), `link`, `unlink` |
 | Inventory | `gitspace`, `ls`, `show`, `status`, `path`, `env`, `shell`, `direnv`, `log` |
-| Hooks | `hooks ls|allow|revoke` |
 | Publishing | `push`, `rebase`, `base` |
-| Maintenance | `doctor keep ls|prune` |
-| Recovery | `doctor reindex` — rediscover mirrors from disk, rebuild workspaces from markers |
+| Recovery | `doctor reindex` — rediscover mirrors from disk, rebuild workspaces from markers; `workspace rm` with trash archives, keep refs and branch safety |
 | Machine surface | `--json` envelope on almost every command, exit codes 0–7, `--verbose` prints git argv; contract in `docs/json-contract.md` |
 
 `--json` emits the standard envelope on every command except `shell`, `env --shell`
@@ -1093,28 +1090,31 @@ status (20) 61.6 ms.
 
 ## Known limits
 
-- `prune` and the full safety net are M3; `workspace rm` covers safe workspace and member
-  removal.
 - External checkouts are index-only: `unlink` forgets them and a later reindex cannot
   rediscover them unless you `scan`/`link` again.
 - Submodules are checked out as empty directories; LFS pointer files are checked out verbatim.
 - `scan` does not follow symlinks.
 - Stable checkout IDs survive normal reruns and reindexes, but not deletion of the index;
   workspace identity is recovered from markers.
-- `doctor fix` prunes worktree metadata; use `doctor reindex` to reconcile missing checkout rows.
+- `workspace ls` lists active workspaces by default; `--all` includes snoozed workspaces.
+  Torn-down workspaces are kept in the index for audit but are not listed as active.
+- `doctor fix` prunes worktree metadata and repairs mirrors/paths; use `doctor reindex` to
+  reconcile missing checkout rows.
 - The occupied-branch dialog has unit and strategy coverage plus a PTY smoke test; a fully
   automated PTY suite is not in place. The non-TTY and `--json` contracts are tested.
 - `GITSPACE_NO_PROMPT=1` forces non-interactive behaviour even when stdin is a terminal.
-- `workspace ls` lists active workspaces; `--all`/torn-down listings belong with M3 teardown.
 - `--dry-run` does not fetch, even with `--fetch`; it reports what the current mirror can do.
 - A partial run with **no** successful member returns the original error and writes no marker.
 - Borrowing a checkout that is owned by another workspace is allowed; `workspace rm` refuses
   to remove a checkout that is still referenced by another active workspace.
+- `exec` and `run` are intentionally non-interactive; `shell` needs a terminal unless `-c` is
+  used.
 
-## Not here yet
+## Future ideas
 
-M3 prune/safety and torn-down listings, M4 handoff and `run --all`, M5 full machine contract
-and performance, M6 dogfood and release.
+Handoff and richer agent/MCP integration are discussed in `docs/agent-workspaces.md` as
+non-committal future ideas. Current scope is the local CLI and its machine contract; see
+`docs/development.md` for the maintainer design notes and benchmarks.
 
 ## License
 

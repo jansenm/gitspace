@@ -11,24 +11,6 @@ Die Dokumentation ist funktional breit: README und `gitspace(1)` beschreiben fas
 
 ## Befunde
 
-### F-09-01 – README enthält veraltete M2-/Roadmap-Aussagen und unvollständige Feature-Tabelle
-
-**Schwere:** Mittel  
-**Orte:** `README.md:1-6,20-35,1042-1065`
-
-Die README beginnt mit `# gitspace (M2)` und sagt „Pruning and the full safety net are M3“, obwohl `workspace rm` inklusive Archivierung, Keep-Refs und Branch-Schutz bereits implementiert und dokumentiert ist. Ebenso veraltet:
-
-- „Known limits“: „`prune` and the full safety net are M3; `workspace rm` covers safe workspace and member removal“ (M3-Formulierung).
-- „`workspace ls` lists active workspaces; `--all`/torn-down listings belong with M3 teardown.“
-- „Not here yet“: „M3 prune/safety and torn-down listings, M4 handoff and `run --all`, M5 full machine contract …“ – einige dieser Punkte (`run --all`? `run` existiert, Machine contract teilweise) sind inzwischen umgesetzt oder anders benannt.
-- Die Tabelle „What works“ listet z. B. `workspace snooze|unsnooze|env|label|edit|rm`, `tasks`, `exec`, `run`, `config`-Details und viele Maintenance-Befehle nicht vollständig auf.
-
-Zudem verweist die README auf einen absoluten Planning-Pfad (`/data/mjansen/nextcloud/shared/Dokumente/planning/...`), der nur auf dem Entwicklerrechner existiert und nicht ins Repository gehört. Auch das Planungs-Repo wird nicht als optional/extern gekennzeichnet.
-
-**Empfehlung:**
-- Einleitung/Status auf den tatsächlichen Stand bringen (Roadmap-Abschnitt von Feature-Doku trennen oder in `docs/roadmap.md` verschieben); „What works“ aus `Spec.commands/0` generieren oder regelmäßig abgleichen.
-- Persönliche Pfade durch relative Verweise/Repository-URLs ersetzen oder klar als lokale Entwicklernotiz kennzeichnen.
-
 ### F-09-02 – `README` überverspricht Maschinen-Interface und Stille
 
 **Schwere:** Mittel  
