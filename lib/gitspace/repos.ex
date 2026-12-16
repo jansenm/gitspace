@@ -813,25 +813,44 @@ defmodule Gitspace.Repos do
   defp fetch_many(config, repos, opts) do
     progress = opts[:on_progress]
     total = length(repos)
+    jobs = concurrency(opts)
 
     results =
       repos
       |> Enum.with_index(1)
-      |> Enum.map(fn {repo, index} ->
-        notify(progress, {:start, index, total, repo.slug})
+      |> Task.async_stream(
+        fn {repo, index} ->
+          result =
+            try do
+              case fetch(config, repo, opts) do
+                {:ok, repo} -> {:ok, repo}
+                {:error, error} -> {:error, repo.slug, error}
+              end
+            rescue
+              error -> {:error, repo.slug, Error.new(:error, Exception.message(error))}
+            catch
+              kind, reason ->
+                {:error, repo.slug, Error.new(:error, "#{kind}: #{inspect(reason)}")}
+            end
 
-        result =
-          case fetch(config, repo, opts) do
-            {:ok, repo} -> {:ok, repo}
-            {:error, error} -> {:error, repo.slug, error}
-          end
+          {index, repo.slug, result}
+        end,
+        max_concurrency: jobs,
+        ordered: true,
+        timeout: :infinity
+      )
+      |> Enum.map(fn {:ok, {index, slug, result}} ->
+        notify(progress, {:start, index, total, slug})
 
         case result do
-          {:ok, repo} -> notify(progress, {:ok, index, total, repo.slug})
-          {:error, slug, error} -> notify(progress, {:error, index, total, slug, error.message})
-        end
+          {:ok, _repo} ->
+            notify(progress, {:ok, index, total, slug})
+            result
 
-        result
+          {:error, _slug, error} ->
+            notify(progress, {:error, index, total, slug, error.message})
+            result
+        end
       end)
 
     ok = for {:ok, repo} <- results, do: repo
@@ -841,6 +860,13 @@ defmodule Gitspace.Repos do
       {:ok, ok}
     else
       {:partial, ok, errors}
+    end
+  end
+
+  defp concurrency(opts) do
+    case opts[:jobs] do
+      jobs when is_integer(jobs) and jobs > 0 -> jobs
+      _ -> max(min(System.schedulers_online(), 8), 1)
     end
   end
 

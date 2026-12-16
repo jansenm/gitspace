@@ -401,6 +401,7 @@ defmodule Gitspace.Inventory do
   defp refresh_unknown(config, checkouts, progress) do
     checkouts =
       checkouts
+      |> List.wrap()
       |> List.flatten()
       |> Enum.uniq_by(& &1.id)
       |> Enum.take(@initial_refresh_limit)
@@ -416,30 +417,16 @@ defmodule Gitspace.Inventory do
   end
 
   defp refresh_all(config, checkouts, progress) do
-    checkouts
-    |> Enum.with_index(1)
-    |> Enum.map(fn {checkout, index} ->
-      label = progress_label(checkout)
-      notify(progress, {:start, index, length(checkouts), label})
+    checkouts =
+      checkouts
+      |> List.wrap()
+      |> List.flatten()
+      |> Enum.uniq_by(& &1.id)
 
-      case Checkouts.refresh(config, checkout) do
-        {:ok, refreshed} ->
-          notify(progress, {:ok, index, length(checkouts), label})
-          refreshed
-
-        {:error, error} ->
-          notify(progress, {:error, index, length(checkouts), label, Exception.message(error)})
-          checkout
-      end
-    end)
+    config
+    |> Checkouts.refresh_many(checkouts, on_progress: progress)
     |> Map.new(&{&1.id, &1})
   end
-
-  defp progress_label(%{repository: %Gitspace.Index.Repository{slug: slug}}), do: slug
-  defp progress_label(%{path: path}), do: Path.basename(path)
-
-  defp notify(nil, _event), do: :ok
-  defp notify(callback, event) when is_function(callback, 1), do: callback.(event)
 
   defp memberships_by_checkout do
     from(m in WorkspaceMember,

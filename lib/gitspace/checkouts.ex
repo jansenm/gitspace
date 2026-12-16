@@ -88,14 +88,32 @@ defmodule Gitspace.Checkouts do
   def refresh_many(config, checkouts, opts \\ []) do
     progress = opts[:on_progress]
     total = length(checkouts)
+    jobs = concurrency(opts)
 
     checkouts
     |> Enum.with_index(1)
-    |> Enum.map(fn {checkout, index} ->
+    |> Task.async_stream(
+      fn {checkout, index} ->
+        result =
+          try do
+            refresh(config, checkout)
+          rescue
+            error -> {:error, Error.new(:error, Exception.message(error))}
+          catch
+            kind, reason -> {:error, Error.new(:error, "#{kind}: #{inspect(reason)}")}
+          end
+
+        {checkout, index, result}
+      end,
+      max_concurrency: jobs,
+      ordered: true,
+      timeout: :infinity
+    )
+    |> Enum.map(fn {:ok, {checkout, index, result}} ->
       label = progress_label(checkout)
       notify(progress, {:start, index, total, label})
 
-      case refresh(config, checkout) do
+      case result do
         {:ok, refreshed} ->
           notify(progress, {:ok, index, total, label})
           refreshed
@@ -105,6 +123,13 @@ defmodule Gitspace.Checkouts do
           checkout
       end
     end)
+  end
+
+  defp concurrency(opts) do
+    case opts[:jobs] do
+      jobs when is_integer(jobs) and jobs > 0 -> jobs
+      _ -> max(min(System.schedulers_online(), 8), 1)
+    end
   end
 
   defp progress_label(%Checkout{repository: %Repository{slug: slug}}), do: slug

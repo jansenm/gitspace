@@ -449,6 +449,28 @@ defmodule Gitspace.CLI.WorkspaceTest do
     end
   end
 
+  test "refreshes and fetches multiple checkouts in parallel without losing results", %{
+    config: config
+  } do
+    {_, 0} = cli(["project", "new", "multi", "--repo", "a", "--repo", "b", "--json"])
+    {_, 0} = cli(["co", "multi@main", "--topic", "perf", "--json"])
+
+    {_, _} =
+      Gitspace.Repo.update_all(Gitspace.Index.Checkout, set: [last_status_at: nil])
+
+    {output, 0} = cli(["ls", "--refresh", "--json"])
+    checkouts = Jason.decode!(output)["data"]["checkouts"]
+    assert length(checkouts) == 2
+    assert Enum.all?(checkouts, &is_binary(&1["last_status_at"]))
+
+    assert Enum.all?(Gitspace.Checkouts.list(config), &(&1.last_status_at != nil))
+
+    {fetched, 0} = cli(["fetch", "multi@perf", "--json"])
+    data = Jason.decode!(fetched)["data"]
+    assert Enum.sort(data["fetched"]) == ["a", "b"]
+    assert data["failed"] == []
+  end
+
   test "workspace ls rejects removed active and torn-down flags" do
     {output, 2} = cli(["workspace", "ls", "--active", "--json"])
     assert Jason.decode!(output)["error"]["code"] == "usage"
