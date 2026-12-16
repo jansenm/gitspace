@@ -11,20 +11,6 @@ Die Grundarchitektur ist bewusst vorsichtig: Hooks und Tasks sind explizit zu tr
 
 ## Befunde
 
-### F-01-04 – Vertrauensfreigabe zeigt nicht, was genau vertraut wird
-
-**Schwere:** Mittel  
-**Orte:** `lib/gitspace/cli/hooks_command.ex:52-55`, `lib/gitspace/cli/tasks_command.ex:122-125`
-
-Beide `allow`-Befehle fragen nur mit einer Liste von Repository-Namen nach Bestätigung: `"trust hooks from ...? they execute code from the repository"`. Nicht angezeigt werden Hook-Art (`setup`/`destroy`), Dateipfade, Dateiliste, Hash oder eine Änderung gegenüber der letzten Freigabe. Bei mehreren Hooks/Tasks in einem Repository bestätigt der Nutzer implizit alle.
-
-**Auswirkung:** Der Nutzer kann nicht informiert entscheiden, welcher Code ausgeführt wird; ein neu hinzugekommener Hook in einem bereits vertrauten Repository wird in derselben pauschalen Bestätigung mit freigegeben. `--yes` bzw. `--json`-Aufrufe mit `--yes` umgehen die Prüfung ganz.
-
-**Empfehlung:**
-- Vor der Bestätigung Hook-/Task-Liste mit Pfad, Art und Hash (oder Diff gegen den letzten vertrauten Hash) ausgeben.
-- Optional gezieltes Freigeben einzelner Hooks/Tasks (`hooks allow <target>:<kind>` bzw. `--hook setup`) und eine Warnung bei geänderten Hashes.
-- Test, der prüft, dass die Bestätigungsausgabe Pfade und Hashes enthält.
-
 ### F-01-05 – Vertrauenswürdige Repository-Skripte erhalten den vollen Prozess- und Secret-Kontext
 
 **Schwere:** Mittel  

@@ -501,8 +501,12 @@ gitspace hooks allow demo@4711
 gitspace hooks revoke demo@4711
 ```
 
-`hooks allow` trusts the current hash of every discovered hook. A changed hook
-requires another allow. Trust is local and is never imported from a bundle.
+`hooks allow` shows each hook's kind, path and full directory hash (including a
+`changed from …` warning when a previous hash is stored) before asking for
+confirmation; the prompt also states that hooks run with your process
+environment and all workspace secrets. It then trusts the current hash of every
+discovered hook. A changed hook requires another allow. Trust is local and is
+never imported from a bundle.
 
 Automatic setup is controlled by the ref policy:
 
@@ -578,6 +582,11 @@ gitspace tasks init vemags@4711:api --dry-run
 gitspace tasks allow vemags@4711
 gitspace tasks revoke vemags@4711
 ```
+
+`tasks allow` lists each task with member, source (`script` or `toml`), path and
+full directory hash (plus a `changed from …` warning for a previous hash)
+before asking for confirmation, and notes that tasks run with your process
+environment and all workspace secrets.
 
 `tasks init` detects package.json, pom.xml, build.gradle, mix.exs, Cargo.toml,
 go.mod and Makefile targets and writes a starter `tasks.toml`; it never runs

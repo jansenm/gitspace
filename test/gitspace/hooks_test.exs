@@ -1,7 +1,8 @@
 defmodule Gitspace.HooksTest do
   use Gitspace.IndexCase, async: false
 
-  alias Gitspace.{Config, Create, Fixtures, Hooks, Projects, Repos}
+  alias Gitspace.{Config, Create, Fixtures, Hooks, Projects, Repos, Trust}
+  alias Gitspace.CLI.HooksCommand
 
   setup %{config: config} do
     :ok = Config.save(config)
@@ -84,6 +85,35 @@ defmodule Gitspace.HooksTest do
     assert body =~ "repo=demo"
     assert body =~ "base=main"
     assert body =~ "id="
+  end
+
+  test "approval prompt lists hook kinds, paths and hashes with change warnings", %{
+    config: config,
+    dev_result: dev_result
+  } do
+    assert {:ok, %{hooks: hooks}} = Hooks.discover(config, "demo@dev")
+    question = HooksCommand.approval_question(hooks, Trust.entries(config))
+
+    assert question =~ "workspace secrets"
+    assert question =~ "setup"
+    assert question =~ "destroy"
+
+    for hook <- hooks do
+      assert question =~ hook.path
+      assert question =~ hook.hash
+      assert question =~ "untrusted"
+    end
+
+    assert {:ok, _} = Hooks.allow(config, "demo@dev")
+    [member] = dev_result.members
+    hook = Path.join(member.path, ".gitspace/hooks/setup")
+    File.write!(hook, "#!/bin/sh\nexit 0\n")
+    File.chmod!(hook, 0o755)
+
+    assert {:ok, %{hooks: changed}} = Hooks.discover(config, "demo@dev")
+    question = HooksCommand.approval_question(changed, Trust.entries(config))
+    old_hash = hooks |> Enum.find(&(&1.kind == :setup)) |> Map.fetch!(:hash)
+    assert question =~ "changed from #{String.slice(old_hash, 0, 12)}"
   end
 
   test "changed hook content revokes trust", %{config: config, dev_result: dev_result} do

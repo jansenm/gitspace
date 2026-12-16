@@ -34,6 +34,15 @@ defmodule Gitspace.Trust do
     end)
   end
 
+  @doc "The previously recorded hash for a trust slot when it differs from current."
+  @spec previous_hash([map()], String.t(), String.t(), String.t() | nil) :: String.t() | nil
+  def previous_hash(entries, repo, path, current_hash) do
+    case Enum.find(entries, &(&1["repo"] == repo and &1["path"] == path)) do
+      %{"hash" => old} when is_binary(old) and old != current_hash -> old
+      _ -> nil
+    end
+  end
+
   @spec allow(Config.t(), String.t(), String.t(), String.t()) :: :ok | {:error, Error.t()}
   def allow(%Config{} = config, repo, path, hash) do
     entry = %{

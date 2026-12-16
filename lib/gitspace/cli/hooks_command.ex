@@ -1,7 +1,7 @@
 defmodule Gitspace.CLI.HooksCommand do
   @moduledoc false
 
-  alias Gitspace.{Error, Hooks}
+  alias Gitspace.{Error, Hooks, Trust}
   alias Gitspace.CLI.{Helpers, Output}
 
   def run(global, args) do
@@ -47,10 +47,7 @@ defmodule Gitspace.CLI.HooksCommand do
       if hooks == [] do
         {:ok, %{hooks: []}, &render_allow/1}
       else
-        repos = hooks |> Enum.map(& &1.repo) |> Enum.uniq() |> Enum.sort()
-
-        question =
-          "trust hooks from #{Enum.join(repos, ", ")}? they execute code from the repository"
+        question = approval_question(hooks, Trust.entries(config))
 
         with :ok <- Helpers.require_confirmation(global, opts, question),
              {:ok, allowed} <- Hooks.allow(config, target) do
@@ -59,6 +56,33 @@ defmodule Gitspace.CLI.HooksCommand do
       end
     end
   end
+
+  @doc false
+  def approval_question(hooks, trust_entries \\ []) do
+    repos = hooks |> Enum.map(& &1.repo) |> Enum.uniq() |> Enum.sort()
+
+    details =
+      Enum.map_join(hooks, "\n", fn hook ->
+        previous = Trust.previous_hash(trust_entries, hook.identity, hook.dir, hook.hash)
+
+        state =
+          cond do
+            is_nil(hook.hash) -> " (unreadable or symlinked)"
+            previous -> " (changed from #{short_hash(previous)})"
+            hook.trusted -> " (already trusted)"
+            true -> " (untrusted)"
+          end
+
+        "  #{hook.repo} #{hook.kind} #{hook.path} #{hash_label(hook.hash)}#{state}"
+      end)
+
+    "trust #{length(hooks)} hook(s) from #{Enum.join(repos, ", ")}? " <>
+      "they execute repository code with your user environment and all workspace secrets.\n" <>
+      details
+  end
+
+  defp hash_label(hash) when is_binary(hash), do: "sha256:#{hash}"
+  defp hash_label(_hash), do: "-"
 
   defp revoke(args) do
     with {:ok, _opts, rest} <- Helpers.parse(args, Helpers.global_strict()),
@@ -146,9 +170,10 @@ defmodule Gitspace.CLI.HooksCommand do
       but runs a hook only when its directory hash is trusted and the hooks.auto
       or hooks.destroy policy allows the current refs.
 
-      `hooks allow` trusts the current hook directory hash. Review the code
-      first: hooks run with your user, the workspace environment and its
-      secrets. A changed hook requires another allow.
+      `hooks allow` prints each hook's kind, path and directory hash before
+      asking for confirmation, then trusts the current hash. Review the code
+      first: hooks run with your user, your process environment, the workspace
+      environment and its secrets. A changed hook requires another allow.
     """
   end
 end

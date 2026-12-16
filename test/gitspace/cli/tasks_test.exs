@@ -1,7 +1,8 @@
 defmodule Gitspace.CLI.TasksTest do
   use Gitspace.IndexCase, async: false
 
-  alias Gitspace.{Config, Fixtures, Repos, Tasks, Workspaces}
+  alias Gitspace.{Config, Fixtures, Repos, Tasks, Trust, Workspaces}
+  alias Gitspace.CLI.TasksCommand
 
   setup %{config: config} do
     :ok = Config.save(config)
@@ -64,6 +65,34 @@ defmodule Gitspace.CLI.TasksTest do
 
     assert {:error, error} = Tasks.discover(config, "vemags@dev")
     assert error.message =~ "symlink"
+  end
+
+  test "approval prompt lists task sources, paths and hashes with change warnings", %{
+    config: config,
+    workspace: workspace
+  } do
+    path = script(workspace, "a", "build", "#!/bin/sh\necho build\n")
+    toml(workspace, "b", "[tasks.build]\nrun = \"echo toml\"\n")
+
+    assert {:ok, %{tasks: tasks}} = Tasks.discover(config, "vemags@dev")
+    question = TasksCommand.approval_question(tasks, Trust.entries(config))
+
+    assert question =~ "workspace secrets"
+    assert question =~ "a:build"
+    assert question =~ "script"
+    assert question =~ "toml"
+    assert question =~ path
+    assert question =~ hd(tasks).hash
+    assert question =~ "untrusted"
+
+    assert {:ok, _} = Tasks.allow(config, "vemags@dev")
+    File.write!(path, "#!/bin/sh\necho changed\n")
+    File.chmod!(path, 0o755)
+
+    assert {:ok, %{tasks: changed}} = Tasks.discover(config, "vemags@dev")
+    old_hash = Enum.find(tasks, &(&1.member == "a")).hash
+    question = TasksCommand.approval_question(changed, Trust.entries(config))
+    assert question =~ "changed from #{String.slice(old_hash, 0, 12)}"
   end
 
   test "rechecks task content before execution", %{config: config, workspace: workspace} do

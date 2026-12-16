@@ -1,7 +1,7 @@
 defmodule Gitspace.CLI.TasksCommand do
   @moduledoc false
 
-  alias Gitspace.{Error, Targets, Tasks}
+  alias Gitspace.{Error, Targets, Tasks, Trust}
   alias Gitspace.Tasks.Detect
   alias Gitspace.CLI.{Helpers, Output}
 
@@ -117,10 +117,7 @@ defmodule Gitspace.CLI.TasksCommand do
       if tasks == [] do
         {:ok, %{tasks: []}, &render_allow/1}
       else
-        repos = tasks |> Enum.map(& &1.member) |> Enum.uniq() |> Enum.sort()
-
-        question =
-          "trust tasks from #{Enum.join(repos, ", ")}? they execute code from the repository"
+        question = approval_question(tasks, Trust.entries(config))
 
         with :ok <- Helpers.require_confirmation(global, opts, question),
              {:ok, allowed} <- Tasks.allow(config, target) do
@@ -129,6 +126,32 @@ defmodule Gitspace.CLI.TasksCommand do
         end
       end
     end
+  end
+
+  @doc false
+  def approval_question(tasks, trust_entries \\ []) do
+    members = tasks |> Enum.map(& &1.member) |> Enum.uniq() |> Enum.sort()
+
+    details =
+      Enum.map_join(tasks, "\n", fn task ->
+        previous = Trust.previous_hash(trust_entries, task.identity, ".gitspace/tasks", task.hash)
+
+        state =
+          cond do
+            is_nil(task.hash) -> " (unreadable or symlinked)"
+            previous -> " (changed from #{String.slice(previous, 0, 12)})"
+            task.trusted -> " (already trusted)"
+            true -> " (untrusted)"
+          end
+
+        hash = if is_binary(task.hash), do: "sha256:#{task.hash}", else: "-"
+
+        "  #{task.member}:#{task.name} #{task.source} #{task.path} #{hash}#{state}"
+      end)
+
+    "trust #{length(tasks)} task(s) from #{Enum.join(members, ", ")}? " <>
+      "they execute repository code with your user environment and all workspace secrets.\n" <>
+      details
   end
 
   defp revoke(args) do
@@ -245,8 +268,11 @@ defmodule Gitspace.CLI.TasksCommand do
       script) and .gitspace/tasks.toml ([tasks.<name>] run = "...").
 
       Both are repository code. Gitspace discovers them but runs a task only
-      when the current task directory hash is trusted. `tasks allow` trusts the
-      current hash; a changed task requires another allow.
+      when the current task directory hash is trusted. `tasks allow` prints
+      each task's source, path and directory hash before asking for
+      confirmation, then trusts the current hash; a changed task requires
+      another allow. Tasks run with your process environment and all workspace
+      secrets.
 
       `tasks init` suggests a starter tasks.toml from package.json, pom.xml,
       build.gradle, mix.exs, Cargo.toml, go.mod or a Makefile. It never runs
