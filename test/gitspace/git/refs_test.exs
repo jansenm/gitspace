@@ -11,6 +11,18 @@ defmodule Gitspace.Git.RefsTest do
     %{bare: bare}
   end
 
+  test "a local branch named origin/foo wins over the remote alias", %{bare: bare} do
+    sha = Git.run!(["rev-parse", "refs/remotes/origin/main"], cd: bare) |> String.trim()
+    Git.run!(["update-ref", "refs/remotes/origin/foo", sha], cd: bare)
+    Git.run!(["branch", "origin/foo", sha], cd: bare)
+
+    assert {:ok, info} = Refs.resolve(bare, "origin/foo")
+    assert info.kind == :local_branch
+    assert info.name == "origin/foo"
+    assert info.branch == "origin/foo"
+    assert info.start == "refs/heads/origin/foo"
+  end
+
   test "clean detached HEAD has nothing unpushed", %{bare: bare} do
     path = Fixtures.worktree!(bare, "origin/main")
     status = Status.read!(path)

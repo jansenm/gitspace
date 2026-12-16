@@ -26,20 +26,25 @@ defmodule Gitspace.Git.Refs do
     if not Layout.valid_ref?(ref) do
       {:error, :invalid_ref}
     else
-      case strip_origin(ref) do
-        ^ref ->
-          cond do
-            info = local_info(bare, ref) -> {:ok, info}
-            info = remote_info(bare, ref) -> {:ok, info}
-            info = tag_info(bare, ref) -> {:ok, info}
-            true -> commit_info(bare, ref)
+      case local_info(bare, ref) do
+        nil ->
+          case strip_origin(ref) do
+            ^ref ->
+              cond do
+                info = remote_info(bare, ref) -> {:ok, info}
+                info = tag_info(bare, ref) -> {:ok, info}
+                true -> commit_info(bare, ref)
+              end
+
+            remote_name ->
+              case remote_info(bare, remote_name) do
+                nil -> commit_info(bare, ref)
+                info -> {:ok, info}
+              end
           end
 
-        remote_name ->
-          case remote_info(bare, remote_name) do
-            nil -> commit_info(bare, ref)
-            info -> {:ok, info}
-          end
+        info ->
+          {:ok, info}
       end
     end
   end

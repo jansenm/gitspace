@@ -51,22 +51,6 @@ end
 - `History.incoming_ref/3` und `branch_base/3` dieselbe Regel verwenden lassen, damit Anzeige und Rebase übereinstimmen.
 - Tests: aufgezeichnete Basis löschen/fetchen-prunen, dann `rebase`, `log --incoming`, `base` und Doku-Erwartung prüfen (der bestehende Test müsste bei Verhaltensänderung angepasst werden).
 
-### F-04-04 – Lokale Branches mit `origin/`-Präfix werden als Remote-Branch fehlklassifiziert
-
-**Schwere:** Mittel  
-**Orte:** `lib/gitspace/git/refs.ex:23-45,79-105`
-
-`Refs.resolve/2` ruft zuerst `strip_origin/1` auf. Für einen Ref `origin/foo` wird deshalb **nicht** zuerst `local_info` geprüft, sondern `remote_info(bare, "foo")` gesucht; existiert kein `refs/remotes/origin/foo`, fällt es auf `commit_info(bare, "origin/foo")` zurück. Ein lokal existierender Branch `origin/foo` (Git erlaubt solche Namen) wird dadurch:
-
-- als Remote-Branch `foo` interpretiert, wenn `origin/foo` existiert, oder
-- als Commit/`detached` aufgelöst, wenn nur der lokale Branch existiert.
-
-Das verletzt die dokumentierte Priorität „local branch wins over remote branch" für diesen Namensraum.
-
-**Empfehlung:**
-- Zuerst exakte lokale Branch-Prüfung (`local_info(bare, ref)`), erst danach die `origin/`-Alias-Auflösung; oder `origin/`-Präfix nur verwenden, wenn kein lokaler Branch mit exakt diesem Namen existiert.
-- Test mit einem lokalen Branch `origin/foo` und/oder Remote-Branch `foo`.
-
 ### F-04-05 – Branch-Commit-Zählung kann für nicht abgeleitete Branches gegen den Projekt-Default statt gegen den Upstream zählen
 
 **Schwere:** Mittel/Niedrig  
