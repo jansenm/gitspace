@@ -699,6 +699,14 @@ defmodule Gitspace.CLI.WorkspaceTest do
     assert workspace =~ "gitspace workspace label add|rm|set|ls"
     assert workspace =~ "gitspace workspace env edit|ls|path"
     assert workspace =~ "BORROWED MEMBERS"
+
+    {help_co, 0} = cli(["help", "co"])
+    assert help_co == co
+
+    {help_workspace, 0} = cli(["help", "workspace"])
+    assert help_workspace == workspace
+
+    {_unknown, 2} = cli(["help", "nope"])
   end
 
   defp cli(args) do

@@ -240,7 +240,7 @@ defmodule Gitspace.CLI do
           Completion.complete(command_args)
 
         "help" ->
-          help()
+          help_command(command_args)
 
         other ->
           {:error, Error.new(:usage, "unknown command: #{other}", hint: "run `gitspace help`")}
@@ -281,6 +281,16 @@ defmodule Gitspace.CLI do
   end
 
   defp help, do: help(nil)
+
+  defp help_command([]), do: help()
+
+  defp help_command([command | _rest]) do
+    if Spec.command(command) do
+      help(command)
+    else
+      {:error, Error.new(:usage, "unknown command: #{command}", hint: "run `gitspace help`")}
+    end
+  end
 
   defp help(nil) do
     {:ok, %{help: top_help()}, &render_help/1}
