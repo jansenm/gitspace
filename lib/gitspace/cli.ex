@@ -149,7 +149,7 @@ defmodule Gitspace.CLI do
 
   defp dispatch_command([command | command_args], before, global) do
     if "--help" in command_args or "-h" in command_args or "--help" in before do
-      help(command)
+      help(command, positional_help_args(command_args))
     else
       case command do
         "ls" ->
@@ -285,12 +285,18 @@ defmodule Gitspace.CLI do
 
   defp help_command([]), do: help()
 
-  defp help_command([command | _rest]) do
+  defp help_command([command | rest]) do
     if Spec.command(command) do
-      help(command)
+      help(command, rest)
     else
       {:error, Error.new(:usage, "unknown command: #{command}", hint: "run `gitspace help`")}
     end
+  end
+
+  defp positional_help_args(args) do
+    args
+    |> Enum.reject(&(&1 in ["--help", "-h"]))
+    |> Enum.reject(&String.starts_with?(&1, "-"))
   end
 
   defp help(nil) do
@@ -299,6 +305,38 @@ defmodule Gitspace.CLI do
 
   defp help(command) do
     {:ok, %{help: command_help(command)}, &render_help/1}
+  end
+
+  defp help(command, []), do: help(command)
+
+  defp help(command, path) do
+    case Spec.subcommand_path(command, path) do
+      [] ->
+        help(command)
+
+      subcommands ->
+        {:ok, %{help: subcommand_help(command, subcommands)}, &render_help/1}
+    end
+  end
+
+  defp subcommand_help(command, subcommands) do
+    leaf = List.last(subcommands)
+    path = subcommands |> Enum.map(& &1.name) |> Enum.join(" ")
+
+    usage =
+      case leaf.usage do
+        [] -> ["gitspace #{command} #{path}"]
+        lines -> lines
+      end
+
+    """
+    #{leaf.summary}
+
+    USAGE
+    #{Enum.map_join(usage, "\n", &("  " <> &1))}
+
+    Run `gitspace help #{command}` for all #{command} commands.
+    """
   end
 
   defp render_help(%{help: help}), do: IO.puts(help)

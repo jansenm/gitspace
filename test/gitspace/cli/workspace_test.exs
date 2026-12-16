@@ -780,6 +780,17 @@ defmodule Gitspace.CLI.WorkspaceTest do
     {help_co, 0} = cli(["help", "co"])
     assert help_co == co
 
+    {new_help, 0} = cli(["workspace", "new", "--help"])
+    assert new_help =~ "create a workspace with explicit members"
+    assert new_help =~ "gitspace workspace new [<project>@]<topic>"
+    refute new_help =~ "BORROWED MEMBERS"
+
+    {new_help_path, 0} = cli(["help", "workspace", "new"])
+    assert new_help_path == new_help
+
+    {label_help, 0} = cli(["workspace", "label", "add", "--help"])
+    assert label_help =~ "add labels"
+
     {help_workspace, 0} = cli(["help", "workspace"])
     assert help_workspace == workspace
 

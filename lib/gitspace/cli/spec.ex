@@ -1226,6 +1226,25 @@ defmodule Gitspace.CLI.Spec do
     end
   end
 
+  @spec subcommand_path(String.t(), [String.t()]) :: [subcommand()]
+  def subcommand_path(command_name, tokens) do
+    case command(command_name) do
+      nil -> []
+      spec -> descend_path(spec, tokens)
+    end
+  end
+
+  defp descend_path(%{subcommands: subcommands}, [token | rest]) do
+    child =
+      Enum.find(subcommands, fn subcommand ->
+        subcommand.name == token or token in subcommand.aliases
+      end)
+
+    if child, do: [child | descend_path(child, rest)], else: []
+  end
+
+  defp descend_path(_spec, _tokens), do: []
+
   @spec flag_names_for(String.t(), [String.t()]) :: [String.t()]
   def flag_names_for(command_name, tokens) do
     case command(command_name) do
