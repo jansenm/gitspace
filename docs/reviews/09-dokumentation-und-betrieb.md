@@ -11,17 +11,6 @@ Die Dokumentation ist funktional breit: README und `gitspace(1)` beschreiben fas
 
 ## Befunde
 
-### F-09-07 – README vermischt Nutzer-, Entwickler- und Betriebsdoku
-
-**Schwere:** Niedrig  
-**Orte:** `README.md` (~52 KB), Abschnitte „Decisions“, „Burrito caveats“, „Benchmarks“, „Not here yet“, „Known limits“
-
-Die README ist sehr lang und enthält gleichzeitig Schnellstart, vollständige Befehlsreferenz (teilweise redundant zur Manpage), interne Designentscheidungen, Burrito-/Build-Caveats, Benchmarkzahlen und Roadmap. Für neue Nutzer ist der Einstieg dadurch schwer; für Entwickler sind die Caveats wichtig, aber an unerwarteter Stelle.
-
-**Empfehlung:**
-- README als Einstieg + Übersicht kürzen; Details in `docs/` aufteilen (`docs/usage.md`, `docs/development.md`, `docs/operations.md`, `docs/troubleshooting.md`); Manpage als Referenz.
-- Links/Querverweise pflegen; in README klar zwischen Nutzer- und Entwicklerdoku trennen.
-
 ## Positiv aufgefallen
 
 - README und Manpage decken sehr viele Features und Beispiele ab; die Manpage ist installierbar (`make install` installiert Binary, `gsp`-Alias und `gitspace.1`).
