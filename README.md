@@ -33,7 +33,7 @@ Product scope, CLI contract and acceptance plan live in the planning repository:
 | Recovery | `doctor reindex` — rediscover mirrors from disk, rebuild workspaces from markers |
 | Machine surface | `--json` on every command, exit codes 0–7, `--verbose` prints git argv |
 
-474 checks (470 tests, 3 properties, 1 doctest) in ~112 s.
+484 checks (479 tests, 4 properties, 1 doctest) in ~117 s.
 
 ## Commands
 
