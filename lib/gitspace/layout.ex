@@ -218,10 +218,18 @@ defmodule Gitspace.Layout do
   @spec valid_branch?(String.t()) :: boolean()
   def valid_branch?(branch) when is_binary(branch) do
     branch != "" and
-      not String.contains?(branch, [" ", "..", "@{", "\\", "\0", "~", "^", ":"]) and
+      branch != "HEAD" and
+      not String.contains?(branch, [" ", "..", "@{", "\\", "\0", "~", "^", ":", "//"]) and
       not String.starts_with?(branch, ["-", "/", "."]) and
       not String.ends_with?(branch, ["/", ".", ".lock"]) and
-      Regex.match?(~r/^[A-Za-z0-9._\/-]+$/, branch)
+      Regex.match?(~r/^[A-Za-z0-9._\/-]+$/, branch) and
+      branch
+      |> String.split("/")
+      |> Enum.all?(fn segment ->
+        segment != "" and
+          not String.starts_with?(segment, ".") and
+          not String.ends_with?(segment, ".lock")
+      end)
   end
 
   @doc """

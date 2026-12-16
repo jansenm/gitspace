@@ -66,6 +66,25 @@ defmodule Gitspace.LayoutTest do
     assert Layout.branch_for("x", "feature/{work}..") == {:error, :invalid_branch}
   end
 
+  test "branch validation matches git check-ref-format rules" do
+    for branch <- [
+          "foo//bar",
+          "foo.lock/bar",
+          "foo/.bar",
+          "foo/bar.lock",
+          "HEAD",
+          "foo/bar.",
+          "foo/..bar",
+          ".foo"
+        ] do
+      refute Layout.valid_branch?(branch), "expected #{inspect(branch)} to be invalid"
+    end
+
+    for branch <- ["foo", "feature/foo", "foo.-bar", "foo./bar", "head"] do
+      assert Layout.valid_branch?(branch), "expected #{inspect(branch)} to be valid"
+    end
+  end
+
   test "topics allow slug segments and '/' but reserve '@'" do
     assert Layout.valid_topic?("4711")
     assert Layout.valid_topic?("4711/sub")

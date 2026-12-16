@@ -51,24 +51,6 @@ end
 - `History.incoming_ref/3` und `branch_base/3` dieselbe Regel verwenden lassen, damit Anzeige und Rebase übereinstimmen.
 - Tests: aufgezeichnete Basis löschen/fetchen-prunen, dann `rebase`, `log --incoming`, `base` und Doku-Erwartung prüfen (der bestehende Test müsste bei Verhaltensänderung angepasst werden).
 
-### F-04-03 – Branch-Validierung bildet `git check-ref-format --branch` nicht vollständig ab
-
-**Schwere:** Mittel  
-**Orte:** `lib/gitspace/layout.ex:219-225`, `lib/gitspace/create.ex:1120-1125`
-
-`Layout.valid_branch?/1` prüft eine Reihe von Verboten, akzeptiert aber u. a.:
-
-- `foo//bar` (doppelte Slashes; `git check-ref-format --branch` lehnt ab),
-- `foo.lock/bar` (Komponente endet auf `.lock`),
-- `foo/.bar` (Komponente beginnt mit `.`),
-- `HEAD` (kein gültiger Branch-Name).
-
-Die Validierung läuft vor der Planung, aber Git lehnt solche Namen erst beim eigentlichen `git worktree add -b ...` ab. Bei mehreren Membern kann das zu einem partiellen Workspace führen (erste Member angelegt, Folgemember scheitert am Git-Fehler), statt früh mit einer klaren Validierungsmeldung abzubrechen. `valid_topic?/1` erlaubt ebenfalls Segmente, die in abgeleiteten Branches problematisch sind, auch wenn der Workspace-Slug separat bereinigt wird.
-
-**Empfehlung:**
-- Entweder vollständige Git-Regeln implementieren (inkl. Komponentenprüfung, `//`, `.lock`, `HEAD`) oder vor der Planung `git check-ref-format --branch <name>` gegen den Mirror/Checkout ausführen und das Ergebnis cachen.
-- Tests mit `foo//bar`, `foo.lock/bar`, `HEAD`, `foo/.bar`; prüfe, dass kein Worktree angelegt wird, bevor der Name validiert ist.
-
 ### F-04-04 – Lokale Branches mit `origin/`-Präfix werden als Remote-Branch fehlklassifiziert
 
 **Schwere:** Mittel  
