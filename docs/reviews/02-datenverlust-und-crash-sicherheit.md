@@ -38,17 +38,6 @@ Die Erstellung legt zuerst Worktrees an und schreibt den Marker erst danach (`wr
 - Intention vor physischer Aktion persistieren (z. B. temporärer Marker/Journal mit geplanten Membern), oder beim Start/`co` vorhandene valid Worktrees im Zielverzeichnis erkennen und idempotent adoptieren.
 - Expliziter Test: Worktrees anlegen, Marker-Schreiben abbrechen, dann `workspace new` erneut ausführen und `doctor`/`reindex` prüfen.
 
-### F-02-10 – Metadaten-Updates: Marker zuerst, DB danach ohne Recovery-Hinweis
-
-**Schwere:** Niedrig  
-**Orte:** `lib/gitspace/workspaces.ex:208-285,407-450`
-
-`edit`, `label`, `snooze`, `unsnooze` schreiben zuerst den Marker und aktualisieren danach die SQLite-Daten. Das ist konsistent mit „Marker ist autoritativ“, aber bei einem DB-Fehler nach erfolgreichem Marker-Schreiben wird ein Fehler gemeldet, obwohl der Marker bereits geändert ist; der Hinweis im Fehlerfall suggeriert teils „nothing was changed“ (beim Marker-Schreiben) und die DB bleibt bis zum nächsten Reindex veraltet. Ein `doctor reindex` oder ein klarer Hinweis „Marker geändert, Index muss synchronisiert werden“ wäre hilfreich.
-
-**Empfehlung:**
-- Bei DB-Fehler nach Marker-Schreiben eine spezifische Fehlermeldung mit Hinweis auf `gitspace doctor reindex` liefern; optional Marker-Write und DB-Update in einer Recovery-fähigen Reihenfolge mit Journal.
-- Test mit DB-Update-Fehler (z. B. geschlossene DB) nach Marker-Schreiben.
-
 ## Positiv aufgefallen
 
 - Riskante Member werden vor `workspace rm --force` mit Keep-Ref, `tracked.patch`, `untracked.tar.gz` und `info.json` archiviert (`lib/gitspace/teardown.ex:400-490`).

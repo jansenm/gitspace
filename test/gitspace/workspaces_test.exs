@@ -19,6 +19,54 @@ defmodule Gitspace.WorkspacesTest do
     assert Workspaces.list(config) == []
   end
 
+  test "marker metadata survives an index update failure with a reindex hint", %{
+    config: config
+  } do
+    assert {:ok, _project} = Projects.create(config, "demo")
+    dir = Path.join([config.projects_root, "demo", "dev"])
+    File.mkdir_p!(dir)
+    Marker.write!(dir, Marker.build("demo@dev", project: "demo", topic: "dev", members: []))
+    assert {:ok, _summary} = Workspaces.reindex(config)
+    assert {:ok, workspace} = Workspaces.get(config, "demo@dev")
+    assert workspace.labels == []
+
+    Repo.query!(
+      "CREATE TRIGGER fail_workspace_update BEFORE UPDATE ON workspaces " <>
+        "BEGIN SELECT RAISE(ABORT, 'simulated index failure'); END"
+    )
+
+    Repo.query!(
+      "CREATE TRIGGER fail_workspace_label_insert BEFORE INSERT ON workspace_labels " <>
+        "BEGIN SELECT RAISE(ABORT, 'simulated index failure'); END"
+    )
+
+    try do
+      assert {:error, error} = Workspaces.label(config, "demo@dev", :add, ["blocked"])
+      assert error.message =~ "workspace marker updated"
+      assert error.hint =~ "gitspace doctor reindex"
+      assert error.details[:marker_updated]
+      assert Marker.read!(dir)["labels"] == ["blocked"]
+
+      assert {:error, snooze_error} =
+               Workspaces.snooze(
+                 config,
+                 "demo@dev",
+                 DateTime.utc_now() |> DateTime.add(3600, :second)
+               )
+
+      assert snooze_error.details[:marker_updated]
+      assert Marker.read!(dir)["snoozed_until"] != nil
+    after
+      Repo.query!("DROP TRIGGER fail_workspace_update")
+      Repo.query!("DROP TRIGGER fail_workspace_label_insert")
+    end
+
+    assert {:ok, _summary} = Workspaces.reindex(config)
+    assert {:ok, workspace} = Workspaces.get(config, "demo@dev")
+    assert Enum.map(workspace.labels, & &1.label) == ["blocked"]
+    assert workspace.snoozed_until != nil
+  end
+
   test "REC-1 recovers owned and borrowed members, labels and missing paths", %{config: config} do
     source = Fixtures.source_repo!()
     {:ok, demo} = Repos.add(config, Fixtures.repo_url(source), name: "demo")

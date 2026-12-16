@@ -209,15 +209,20 @@ defmodule Gitspace.Workspaces do
     with {:ok, workspace} <- get(config, name),
          {:ok, dir, marker} <- marker_for(workspace),
          {:ok, description} <- edit_description(marker["description"], opts),
-         :ok <- write_marker(dir, marker, marker["labels"] || [], description),
-         :ok <- save_metadata(workspace, marker["labels"] || [], description) do
-      {:ok,
-       %{
-         workspace: workspace.name,
-         labels: marker["labels"] || [],
-         description: description,
-         marker_path: workspace.marker_path
-       }}
+         :ok <- write_marker(dir, marker, marker["labels"] || [], description) do
+      case save_metadata(workspace, marker["labels"] || [], description) do
+        :ok ->
+          {:ok,
+           %{
+             workspace: workspace.name,
+             labels: marker["labels"] || [],
+             description: description,
+             marker_path: workspace.marker_path
+           }}
+
+        {:error, error} ->
+          {:error, index_sync_error(workspace, "metadata", error)}
+      end
     end
   end
 
@@ -236,15 +241,20 @@ defmodule Gitspace.Workspaces do
          {:ok, changes} <- normalize_labels(labels),
          current = marker["labels"] || [],
          next = apply_labels(current, changes, action),
-         :ok <- write_marker(dir, marker, next, marker["description"]),
-         :ok <- save_metadata(workspace, next, marker["description"]) do
-      {:ok,
-       %{
-         workspace: workspace.name,
-         labels: next,
-         description: marker["description"],
-         marker_path: workspace.marker_path
-       }}
+         :ok <- write_marker(dir, marker, next, marker["description"]) do
+      case save_metadata(workspace, next, marker["description"]) do
+        :ok ->
+          {:ok,
+           %{
+             workspace: workspace.name,
+             labels: next,
+             description: marker["description"],
+             marker_path: workspace.marker_path
+           }}
+
+        {:error, error} ->
+          {:error, index_sync_error(workspace, "metadata", error)}
+      end
     end
   end
 
@@ -256,15 +266,20 @@ defmodule Gitspace.Workspaces do
 
     with {:ok, workspace} <- get(config, name),
          {:ok, dir, marker} <- marker_for(workspace),
-         :ok <- write_snooze_marker(dir, marker, until, reason),
-         :ok <- save_snooze(workspace, until, reason) do
-      {:ok,
-       %{
-         workspace: workspace.name,
-         snoozed_until: until,
-         snooze_reason: reason,
-         marker_path: workspace.marker_path
-       }}
+         :ok <- write_snooze_marker(dir, marker, until, reason) do
+      case save_snooze(workspace, until, reason) do
+        :ok ->
+          {:ok,
+           %{
+             workspace: workspace.name,
+             snoozed_until: until,
+             snooze_reason: reason,
+             marker_path: workspace.marker_path
+           }}
+
+        {:error, error} ->
+          {:error, index_sync_error(workspace, "snooze", error)}
+      end
     end
   end
 
@@ -273,15 +288,20 @@ defmodule Gitspace.Workspaces do
   def unsnooze(%Config{} = config, name) do
     with {:ok, workspace} <- get(config, name),
          {:ok, dir, marker} <- marker_for(workspace),
-         :ok <- clear_snooze_marker(dir, marker),
-         :ok <- save_snooze(workspace, nil, nil) do
-      {:ok,
-       %{
-         workspace: workspace.name,
-         snoozed_until: nil,
-         snooze_reason: nil,
-         marker_path: workspace.marker_path
-       }}
+         :ok <- clear_snooze_marker(dir, marker) do
+      case save_snooze(workspace, nil, nil) do
+        :ok ->
+          {:ok,
+           %{
+             workspace: workspace.name,
+             snoozed_until: nil,
+             snooze_reason: nil,
+             marker_path: workspace.marker_path
+           }}
+
+        {:error, error} ->
+          {:error, index_sync_error(workspace, "snooze", error)}
+      end
     end
   end
 
@@ -291,6 +311,17 @@ defmodule Gitspace.Workspaces do
 
   def snoozed?(%Workspace{snoozed_until: until}) do
     DateTime.compare(until, DateTime.utc_now()) == :gt
+  end
+
+  defp index_sync_error(workspace, operation, error) do
+    %{
+      error
+      | message:
+          "workspace marker updated, but #{operation} index update failed: #{error.message}",
+        hint: "the marker is authoritative; run `gitspace doctor reindex` to resync the index",
+        details:
+          Map.merge(error.details || %{}, %{workspace: workspace.name, marker_updated: true})
+    }
   end
 
   defp apply_labels(current, changes, :add), do: Enum.uniq(current ++ changes)
@@ -390,16 +421,18 @@ defmodule Gitspace.Workspaces do
       snooze_reason: reason
     }
 
-    case workspace
-         |> Ecto.Changeset.change(attrs)
-         |> Repo.update() do
+    case db_result(fn ->
+           workspace
+           |> Ecto.Changeset.change(attrs)
+           |> Repo.update()
+         end) do
       {:ok, _workspace} ->
         :ok
 
-      {:error, changeset} ->
+      {:error, reason} ->
         {:error,
          Error.new(:error, "cannot update workspace snooze",
-           details: %{errors: Ecto.Changeset.traverse_errors(changeset, fn {msg, _} -> msg end)}
+           details: %{workspace: workspace.name, errors: db_error_details(reason)}
          )}
     end
   end
@@ -423,30 +456,50 @@ defmodule Gitspace.Workspaces do
   end
 
   defp save_metadata(workspace, labels, description) do
-    case Repo.transaction(fn ->
-           workspace
-           |> Ecto.Changeset.change(%{description: description})
-           |> Repo.update!()
+    outcome =
+      db_result(fn ->
+        Repo.transaction(fn ->
+          workspace
+          |> Ecto.Changeset.change(%{description: description})
+          |> Repo.update!()
 
-           Repo.delete_all(from(l in WorkspaceLabel, where: l.workspace_id == ^workspace.id))
+          Repo.delete_all(from(l in WorkspaceLabel, where: l.workspace_id == ^workspace.id))
 
-           Enum.each(labels, fn label ->
-             %WorkspaceLabel{}
-             |> WorkspaceLabel.changeset(%{workspace_id: workspace.id, label: label})
-             |> Repo.insert!()
-           end)
-         end) do
+          Enum.each(labels, fn label ->
+            %WorkspaceLabel{}
+            |> WorkspaceLabel.changeset(%{workspace_id: workspace.id, label: label})
+            |> Repo.insert!()
+          end)
+        end)
+      end)
+
+    case outcome do
       {:ok, _} ->
         :ok
 
       {:error, reason} ->
         {:error,
          Error.new(:error, "cannot update workspace metadata",
-           hint: inspect(reason),
-           details: %{workspace: workspace.name}
+           details: %{workspace: workspace.name, errors: db_error_details(reason)}
          )}
     end
   end
+
+  defp db_result(fun) do
+    try do
+      fun.()
+    rescue
+      error -> {:error, error}
+    end
+  end
+
+  defp db_error_details(%Ecto.Changeset{} = changeset) do
+    Ecto.Changeset.traverse_errors(changeset, fn {msg, _} -> msg end)
+  end
+
+  defp db_error_details(%{__exception__: true} = error), do: Exception.message(error)
+  defp db_error_details({reason, _stacktrace}), do: db_error_details(reason)
+  defp db_error_details(reason), do: inspect(reason)
 
   @doc "Rebuilds one workspace from a marker. Used after creation writes the marker."
   @spec recover(Config.t(), Path.t(), map()) ::
