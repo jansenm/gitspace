@@ -75,7 +75,13 @@ defmodule Gitspace.LayoutTest do
           "HEAD",
           "foo/bar.",
           "foo/..bar",
-          ".foo"
+          ".foo",
+          "foo.lock",
+          "foo@bar",
+          "foo?",
+          "foo*",
+          "foo[0]",
+          "@"
         ] do
       refute Layout.valid_branch?(branch), "expected #{inspect(branch)} to be invalid"
     end

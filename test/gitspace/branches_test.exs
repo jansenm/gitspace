@@ -3,7 +3,6 @@ defmodule Gitspace.BranchesTest do
 
   alias Gitspace.{Branches, Fixtures, Repos}
   alias Gitspace.Git.Worktree
-  alias Gitspace.Git.Worktree
 
   setup %{config: config} do
     source = Fixtures.source_repo!(branches: ["hotfix/timeout"], tags: ["v1.0.0"])
@@ -49,6 +48,34 @@ defmodule Gitspace.BranchesTest do
 
     assert {:error, error} = Branches.list(config, "demo", regex: "[")
     assert error.code == :usage
+  end
+
+  test "classifies local branches with an origin/ prefix separately from remotes", %{
+    config: config,
+    repo: repo
+  } do
+    path = Path.join([config.projects_root, "demo", "origin-foo", "demo"])
+    File.mkdir_p!(Path.dirname(path))
+
+    assert {:ok, _} =
+             Worktree.add(repo.bare_path, path, "origin/main", branch: "origin/foo")
+
+    sha = Gitspace.Git.run!(["rev-parse", "origin/main"], cd: repo.bare_path) |> String.trim()
+    Gitspace.Git.run!(["update-ref", "refs/remotes/origin/foo", sha], cd: repo.bare_path)
+
+    assert {:ok, data} = Branches.list(config, "demo")
+    local = Enum.find(data.branches, &(&1.kind == :local and &1.name == "origin/foo"))
+    assert local
+    assert local.checked_out == path
+
+    remote = Enum.find(data.branches, &(&1.kind == :remote and &1.name == "foo"))
+    assert remote
+    refute remote.default
+    refute remote.checked_out
+
+    main_remote = Enum.find(data.branches, &(&1.kind == :remote and &1.name == "main"))
+    assert main_remote
+    assert main_remote.default
   end
 
   test "marks a local branch as checked out", %{config: config, repo: repo} do

@@ -41,23 +41,6 @@ Die README nennt selbst, dass eine vollständige automatisierte PTY-Suite fehlt.
 - PTY-Testhelfer (z. B. `script`, `expect` oder Python-`pty` über Port) für die wichtigsten Dialoge; mindestens Smoke-Tests für occupied-branch-Dialog, Ja/Nein-Bestätigung, Shell-Job-Control und `NO_PROMPT`.
 - Tests deterministisch mit Timeouts und ohne Abhängigkeit von Host-Terminalgrößen gestalten.
 
-### F-08-07 – Git-Edge-Cases nur teilweise abgedeckt
-
-**Schwere:** Mittel  
-**Orte:** `test/gitspace/git/` (`refs_test.exs`, `history_test.exs`, `operation_test.exs`, `publish_test.exs`, `rebase_test.exs`), `test/gitspace/layout_test.exs`
-
-Vorhanden sind gute Tests für Publish/Force-with-Lease, Rebase-Konflikte/Autostash, Worktree-Parsing, Status/Changes-Basis. Lücken:
-
-- `Layout.valid_branch?/1` wird nur gegen sich selbst/getestete Beispiele geprüft, nicht gegen `git check-ref-format --branch` (dadurch bleiben Fälle wie `foo//bar`, `foo.lock/bar`, `HEAD` unentdeckt).
-- Lokale Branches mit `origin/`-Präfix, Remote-Namen mit `/`, `--remote`-Sonderfälle.
-- Laufende Sequencer-/`git am`-/Bisect-Zustände in `Operation.read/1`.
-- Dateinamen mit führendem `-`, Leerzeichen, Zeilenumbrüchen, Unicode in Status/Changes/Archivierung.
-- Der Test `ignores a recorded base that no longer resolves` in `git/rebase_test.exs` dokumentiert den aktuellen Fallback auf den Upstream – hier sollte bewusst entschieden werden, ob das gewünschte Semantik ist (siehe Review 04 F-04-02) und die Doku entsprechend angepasst werden.
-
-**Empfehlung:**
-- Property-Test: generierte Branch-Namen akzeptiert von `Layout.valid_branch?` müssen von `git check-ref-format --branch` akzeptiert werden (oder umgekehrt als bewusste Teilmenge dokumentiert).
-- Gezielte Fixture-Tests für die genannten Sonderfälle.
-
 ### F-08-08 – Performance-/Regressionsmessungen sind nicht automatisiert
 
 **Schwere:** Niedrig/Mittel  

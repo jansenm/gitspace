@@ -32,6 +32,26 @@ defmodule Gitspace.Git.ChangesTest do
     assert [%{path: "RENAMED.md", orig_path: "README.md"}] = Enum.filter(entries, & &1.orig_path)
   end
 
+  test "preserves leading dashes, spaces, newlines and unicode in paths", %{path: path} do
+    names = [
+      "-dash.txt",
+      " leading-space.txt",
+      "space name.txt",
+      "line\nbreak.txt",
+      "ünïcode-文件.txt"
+    ]
+
+    for name <- names do
+      File.write!(Path.join(path, name), "x\n")
+    end
+
+    assert {:ok, entries} = Changes.entries(path)
+    assert Enum.all?(names, &Enum.any?(entries, fn entry -> entry.path == &1 end))
+
+    status = Gitspace.Git.Status.read!(path)
+    assert status.untracked == length(names)
+  end
+
   test "diffs staged and unstaged changes separately and caps them", %{path: path} do
     File.write!(Path.join(path, "README.md"), "# staged\n")
     Git.run!(["add", "README.md"], cd: path)

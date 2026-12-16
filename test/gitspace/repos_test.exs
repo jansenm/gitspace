@@ -380,6 +380,25 @@ defmodule Gitspace.ReposTest do
     assert repo.remote_key == "example.com/other/config"
   end
 
+  test "add from a checkout supports remote names with slashes and rejects unsafe lookups", %{
+    config: config
+  } do
+    source = Fixtures.source_repo!()
+    clone = clone_checkout!(source, "slash-remote")
+
+    Git.run!(["remote", "rename", "origin", "team/backup"], cd: clone)
+
+    assert {:ok, repo} =
+             Repos.add(config, clone, remote: "team/backup", no_fetch: true)
+
+    assert repo.remote_url == source
+    assert repo.remote_key == Layout.normalize_remote(source)
+
+    assert {:error, error} = Repos.add(config, clone, remote: "--global", no_fetch: true)
+    assert error.code == :usage
+    assert error.message =~ "no remote named --global"
+  end
+
   test "relative checkout remotes resolve against the checkout root", %{config: config} do
     source = Fixtures.source_repo!()
     clone = clone_checkout!(source, "relative-remote")

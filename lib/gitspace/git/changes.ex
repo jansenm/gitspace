@@ -111,7 +111,13 @@ defmodule Gitspace.Git.Changes do
   end
 
   defp parse(["?" <> rest | tail], acc) do
-    path = String.trim_leading(rest, " ")
+    # Porcelain v2 separates the status marker from the path with one space.
+    # Remove exactly that separator so paths starting with a space stay intact.
+    path =
+      case rest do
+        " " <> path -> path
+        other -> other
+      end
 
     parse(tail, [
       %{

@@ -35,6 +35,18 @@ defmodule Gitspace.Git.StatusTest do
     assert Status.read!(path).untracked == 1
   end
 
+  test "counts untracked files with unusual names", %{bare: bare} do
+    path = Fixtures.worktree!(bare, "origin/main")
+
+    for name <- ["-dash", " leading", "with space", "line\nbreak", "ünïcode"] do
+      File.write!(Path.join(path, name), "x\n")
+    end
+
+    status = Status.read!(path)
+    assert status.untracked == 5
+    assert status.dirty == 0
+  end
+
   test "reports branch, upstream and ahead", %{bare: bare} do
     path = Fixtures.worktree!(bare, "origin/main", detach: false, branch: "main")
     Fixtures.write(path, "change.txt", "change\n")

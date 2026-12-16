@@ -107,6 +107,40 @@ defmodule Gitspace.SafetyTest do
     assert File.read!(Path.join(dest, "--checkpoint-action=exec=sh")) == "dash-option\n"
   end
 
+  test "untracked archive round-trips spaces, newlines and unicode", %{bare: bare} do
+    path = Fixtures.worktree!(bare, "origin/main")
+
+    names = [
+      "-dash",
+      " leading-space",
+      "with space",
+      "line\nbreak",
+      "ünïcode-文件"
+    ]
+
+    for name <- names do
+      Fixtures.write(path, name, "content-of-#{name}\n")
+    end
+
+    assert {:ok, paths} = Safety.untracked(path)
+    assert Enum.sort(paths) == Enum.sort(names)
+
+    out = Path.join(Fixtures.tmp_dir!("trash"), "untracked-weird.tgz")
+    assert :ok = Safety.archive_untracked!(path, out, paths)
+
+    dest = Fixtures.tmp_dir!("extract-weird")
+
+    assert :ok =
+             :erl_tar.extract(String.to_charlist(out), [
+               :compressed,
+               {:cwd, String.to_charlist(dest)}
+             ])
+
+    for name <- names do
+      assert File.read!(Path.join(dest, name)) == "content-of-#{name}\n"
+    end
+  end
+
   test "bundle from a keep ref verifies", %{bare: bare} do
     path = Fixtures.worktree!(bare, "origin/main")
     Fixtures.write(path, "agent.txt", "agent\n")
