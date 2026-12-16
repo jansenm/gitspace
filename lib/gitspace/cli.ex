@@ -734,6 +734,8 @@ defmodule Gitspace.CLI do
         """
         USAGE
           gitspace setup [--data DIR] [--projects DIR] [--force]
+
+        --checkouts is accepted as a legacy alias for --projects.
         """
 
       _ ->
