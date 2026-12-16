@@ -643,7 +643,7 @@ defmodule Gitspace.CLI do
                               [--tags|--no-tags] [--force]
           gitspace repo rm <repo> [--force] [--dry-run] [--yes]
           gitspace repo alias <repo> <name>
-          gitspace repo set-url <repo> <url> [--push]
+          gitspace repo set-url <repo> <url> [--push] [--no-fetch]
 
         `repo init` creates an empty local repository with its first checkout;
         `repo import` adopts an existing clone without a remote.

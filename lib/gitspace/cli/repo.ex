@@ -430,7 +430,7 @@ defmodule Gitspace.CLI.Repo do
       gitspace repo fetch [<repo>|--all] [--prune|--no-prune] [--tags|--no-tags] [--force]
       gitspace repo rm <repo> [--force] [--dry-run] [--yes]
       gitspace repo alias <repo> <name>
-      gitspace repo set-url <repo> <url> [--push]
+      gitspace repo set-url <repo> <url> [--push] [--no-fetch]
 
     LISTING
       `repo ls` is compact by default: slug, projects, remote, state, default

@@ -514,10 +514,12 @@ first.
 .B gitspace repo alias REPO NAME
 Change the repository alias.
 .TP
-.B gitspace repo set-url REPO URL [\-\-push]
+.B gitspace repo set-url REPO URL [\-\-push] [\-\-no\-fetch]
 Change the fetch URL, or the push URL with
 .BR \-\-push .
-The identity and mirror directory never change.
+Adopting the first upstream for a local repository fetches once;
+.B \-\-no\-fetch
+opts out. The identity and mirror directory never change.
 .TP
 .B gitspace project env edit [<project>]
 Open

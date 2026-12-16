@@ -839,8 +839,8 @@ defmodule Gitspace.CLI.Spec do
           name: "set-url",
           aliases: [],
           summary: "change the fetch or push URL",
-          usage: ["gitspace repo set-url <repo> <url> [--push]"],
-          flags: [push: :boolean],
+          usage: ["gitspace repo set-url <repo> <url> [--push] [--no-fetch]"],
+          flags: [push: :boolean, no_fetch: :boolean],
           subcommands: [],
           hidden: false
         }
