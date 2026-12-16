@@ -365,7 +365,9 @@ gitspace shell demo@4711:api -c "mix test"
 containing the current directory, whether that is the project root, a workspace or a checkout.
 `workspace env` works the same for a workspace: without a name it uses the workspace containing
 the current directory. `--local` selects `<workspace>/.env.local`, which is created with mode
-600. `workspace env ls` resolves `${GITSPACE_*}` and shell variables in the workspace context;
+600. `workspace env ls` resolves `${GITSPACE_*}` and allowlisted process variables
+(`PATH`, `HOME`, `USER`, `LOGNAME`, `TMPDIR`, `LANG`, `TERM`, `LC_*`, `XDG_*`) plus
+earlier dotenv layers; arbitrary parent secrets are not interpolatable.
 `project env ls` does the same for the project context. Bundle export keeps the placeholders.
 
 Both `project env edit` and `workspace env edit` prepend a generated

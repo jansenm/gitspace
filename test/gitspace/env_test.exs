@@ -131,6 +131,35 @@ defmodule Gitspace.EnvTest do
              "${GITSPACE_PROJECT_PATH}|${GITSPACE_WORKSPACE_PATH}"
   end
 
+  test "dotenv interpolation only reads allowlisted process variables", %{
+    config: config,
+    project_path: project_path,
+    workspace_path: workspace_path
+  } do
+    System.put_env("OUTSIDE_SECRET", "top-secret")
+    on_exit(fn -> System.delete_env("OUTSIDE_SECRET") end)
+
+    env_path = Path.join(project_path, ".env")
+    File.write!(env_path, "LEAK=${OUTSIDE_SECRET}\n")
+
+    assert {:error, error} = Env.resolve(config, "demo@dev:a")
+    assert error.code == :invalid_config
+    assert error.message =~ "OUTSIDE_SECRET"
+    refute inspect(error) =~ "top-secret"
+
+    assert {:error, error} = Env.file_entries(env_path)
+    assert error.code == :invalid_config
+    refute inspect(error) =~ "top-secret"
+
+    File.write!(env_path, "ALLOWED=${PATH}\n")
+    File.rm(Path.join(workspace_path, ".env"))
+    File.rm(Path.join(workspace_path, ".env.local"))
+
+    assert {:ok, data} = Env.resolve(config, "demo@dev:a")
+    values = Map.new(data.entries, &{&1.key, &1.value})
+    assert values["ALLOWED"] == Env.process_env()["PATH"]
+  end
+
   test "workspace env ls resolves the workspace context", %{
     project_path: project_path,
     workspace_path: workspace_path

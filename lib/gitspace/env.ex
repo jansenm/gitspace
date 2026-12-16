@@ -18,7 +18,11 @@ defmodule Gitspace.Env do
   Security-sensitive loader and shell-startup variables (`LD_PRELOAD`,
   `LD_LIBRARY_PATH`, `LD_AUDIT`, `BASH_ENV`, `ENV`, `SHELLOPTS`, `BASHOPTS`,
   `PROMPT_COMMAND`, `PS4`) are rejected in dotenv files; `PATH` remains
-  intentionally overridable.
+  intentionally overridable. Dotenv interpolation only sees an allowlisted
+  subset of the process environment (`PATH`, `HOME`, `USER`, `LOGNAME`,
+  `TMPDIR`, `LANG`, `TERM`, `LC_*`, `XDG_*`) plus `GITSPACE_*` and earlier
+  dotenv layers, so checked-out files cannot expand arbitrary parent secrets
+  such as `${AWS_SECRET_ACCESS_KEY}`.
   """
 
   import Ecto.Query
@@ -29,6 +33,7 @@ defmodule Gitspace.Env do
   @key_regex ~r/^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=/m
   @reserved "GITSPACE_"
   @blocked_keys ~w(LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT BASH_ENV ENV SHELLOPTS BASHOPTS PROMPT_COMMAND PS4)
+  @interpolatable_process_keys ~w(PATH HOME USER LOGNAME TMPDIR LANG TERM)
   @context_sources [
     "project .env",
     "repo .env",
@@ -492,12 +497,22 @@ defmodule Gitspace.Env do
         fn key -> {key, "${#{key}}"} end
       )
 
-    base = Map.merge(process_env(), placeholders)
+    base = Map.merge(interpolation_process_env(), placeholders)
 
     case context do
       %{} = context -> Map.merge(base, context)
       _ -> base
     end
+  end
+
+  defp interpolation_process_env do
+    process_env()
+    |> Enum.filter(fn {key, _value} ->
+      key in @interpolatable_process_keys or
+        String.starts_with?(key, "LC_") or
+        String.starts_with?(key, "XDG_")
+    end)
+    |> Map.new()
   end
 
   defp load_layers(layers, base) do

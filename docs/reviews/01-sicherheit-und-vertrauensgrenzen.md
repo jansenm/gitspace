@@ -39,19 +39,6 @@ Hooks mischen `System.get_env()` mit der aufgelösten Workspace-Umgebung; Tasks 
 - Optional `--no-env`/Whitelist für Hooks/Tasks oder getrennte Secret-Freigabe einführen; mindestens eine Konfigurationsmöglichkeit, Prozessumgebung nicht automatisch zu vererben.
 - Tests dokumentieren die aktuelle Env-Zusammensetzung.
 
-### F-01-06 – Dotenv-Interpolation liest die gesamte Prozessumgebung
-
-**Schwere:** Mittel/Niedrig (bewusstes Design, aber sicherheitsrelevant)  
-**Orte:** `lib/gitspace/env.ex:77-80,475-500,503-541,555-558`
-
-`interpolation_base/1` enthält `process_env()`; eine Repository-`.env` kann daher `${AWS_SECRET}`, `${GITHUB_TOKEN}` o. Ä. referenzieren. Beim Auflösen erscheint der Wert in `gitspace env --values`, in Hooks/Tasks/Shells und ggf. in generierten Ausgaben. Command-Substitution ist korrekt über `refuse_shell` deaktiviert, aber die reine Variablenexpansion aus dem Prozessumfeld bleibt.
-
-**Auswirkung:** Ein Repository kann über eine eingecheckte `.env` Prozess-Secrets in Ausgaben oder Kindprozesse ziehen, ohne dass der Nutzer die Herkunft sofort erkennt (SOURCE zeigt nur die `.env`-Datei, nicht die interpolierte Prozessvariable).
-
-**Empfehlung:**
-- Prozessumgebung für Repository-Dateien nur per Whitelist oder Opt-in interpolieren; alternativ bei Interpolation aus Prozessvariablen eine Warnung/Quelle `process:<NAME>` ausweisen.
-- Im Review-Dokument/README klar als Vertrauensgrenze dokumentieren; Tests für `env --values` mit `${PROCESS_VAR}`.
-
 ## Positiv aufgefallen
 
 - `Trust.save/2` schreibt atomar über `.tmp` und setzt `0600` (`lib/gitspace/trust.ex:57-80`).
