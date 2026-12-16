@@ -2,7 +2,7 @@ defmodule Gitspace.CLI.Rebase do
   @moduledoc false
 
   alias Gitspace.{Checkouts, Error, Projects, RebaseJournal, Repos, Targets, Workspaces}
-  alias Gitspace.CLI.{Helpers, Progress}
+  alias Gitspace.CLI.{Helpers, Progress, Render}
   alias Gitspace.Git
   alias Gitspace.Git.{Operation, Rebase, Status}
   alias Gitspace.Index.Repository
@@ -47,7 +47,7 @@ defmodule Gitspace.CLI.Rebase do
       }
 
       if journal_error do
-        {:partial, data, &render/1, journal_error}
+        {:partial, data, &Render.Rebase.render/1, journal_error}
       else
         respond(data)
       end
@@ -610,20 +610,20 @@ defmodule Gitspace.CLI.Rebase do
 
     cond do
       failures == [] ->
-        {:ok, data, &render/1}
+        {:ok, data, &Render.Rebase.render/1}
 
       length(entries) == 1 ->
         failure = hd(failures)
         code = if failure.status == :conflict, do: :conflict, else: failure[:kind] || :refused
 
-        {:partial, data, &render/1,
+        {:partial, data, &Render.Rebase.render/1,
          Error.new(code, failure_message(failure),
            hint: failure[:hint],
            details: data
          )}
 
       true ->
-        {:partial, data, &render/1,
+        {:partial, data, &Render.Rebase.render/1,
          Error.new(:partial, "#{length(failures)} rebase(s) need attention",
            hint: Enum.map_join(failures, ", ", & &1.handle),
            details: data
@@ -637,69 +637,6 @@ defmodule Gitspace.CLI.Rebase do
   end
 
   defp failure_message(entry), do: "#{entry.handle}: #{entry[:error] || "rebase failed"}"
-
-  defp render(%{entries: entries, mode: mode}) do
-    if entries == [] do
-      IO.puts(empty_text(mode))
-    else
-      Enum.each(entries, fn entry ->
-        IO.puts("#{entry.handle}  #{entry.path}")
-        render_entry(entry)
-        IO.puts("")
-      end)
-    end
-  end
-
-  defp empty_text(:start), do: "(no managed worktrees)"
-  defp empty_text(_mode), do: "(no rebase in progress)"
-
-  defp render_entry(entry) do
-    if entry[:branch], do: IO.puts("  branch:   #{entry.branch}")
-    if entry[:upstream], do: IO.puts("  upstream: #{entry.upstream}")
-    IO.puts("  result:   #{result_text(entry)}")
-
-    if entry[:files] not in [nil, []] do
-      IO.puts("  files:    #{Enum.join(entry.files, ", ")}")
-    end
-
-    if entry[:hint], do: IO.puts("  hint:     #{entry.hint}")
-  end
-
-  defp result_text(%{status: :rebased} = entry) do
-    "rebased" <> commits_text(entry) <> heads_text(entry)
-  end
-
-  defp result_text(%{status: :up_to_date}), do: "up to date"
-
-  defp result_text(%{status: :conflict} = entry) do
-    progress =
-      if is_integer(entry[:step]) and is_integer(entry[:total]),
-        do: " (#{entry.step}/#{entry.total})",
-        else: ""
-
-    "conflict#{progress}"
-  end
-
-  defp result_text(%{status: :aborted} = entry), do: "aborted" <> heads_text(entry)
-  defp result_text(%{status: :rolled_back} = entry), do: "rolled back" <> heads_text(entry)
-  defp result_text(%{status: :skipped, reason: reason}), do: "skipped (#{reason})"
-  defp result_text(%{status: :failed, error: error}), do: "failed — #{error}"
-  defp result_text(entry), do: inspect(entry.status)
-
-  defp commits_text(%{commits: commits}) when is_integer(commits) and commits > 0 do
-    if commits == 1, do: " 1 commit", else: " #{commits} commits"
-  end
-
-  defp commits_text(_entry), do: ""
-
-  defp heads_text(%{old_head: old, new_head: new}) when is_binary(old) and is_binary(new) do
-    " (#{short(old)} -> #{short(new)})"
-  end
-
-  defp heads_text(%{new_head: new}) when is_binary(new), do: " (-> #{short(new)})"
-  defp heads_text(_entry), do: ""
-
-  defp short(sha), do: String.slice(sha, 0, 7)
 
   defp base(entry) do
     %{

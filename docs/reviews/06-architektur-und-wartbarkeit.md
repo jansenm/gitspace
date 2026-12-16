@@ -11,26 +11,6 @@ Die grundlegende Trennung zwischen Domänenmodulen (`Gitspace.*`) und CLI-Schich
 
 ## Befunde
 
-### F-06-02 – Sehr große Module mit gemischten Verantwortlichkeiten
-
-**Schwere:** Mittel  
-**Orte (Zeilenstand):**
-- `lib/gitspace/create.ex` (~2.239)
-- `lib/gitspace/repos.ex` (~1.943)
-- `lib/gitspace/cli/spec.ex` (~1.346)
-- `lib/gitspace/cli/workspace.ex` (~1.038)
-- `lib/gitspace/teardown.ex` (~998)
-- `lib/gitspace/tasks.ex` (~933)
-- `lib/gitspace/cli/inventory.ex` (~834)
-- `lib/gitspace/cli/rebase.ex` (~752)
-
-Diese Module bündeln jeweils Planung, Validierung, Git-/Dateisystem-/DB-Ausführung, Recovery, Formatierung und teils CLI-Parsing. Besonders `create.ex` und `teardown.ex` sind sicherheitskritisch und enthalten viele Zustandsübergänge, die in einer Datei schwer zu überblicken und gezielt zu testen sind.
-
-**Empfehlung:**
-- Fachliche Schnitte entlang von Phasen: z. B. `Create.Plan`, `Create.Execute`, `Create.Marker`, `Create.Setup`; `Teardown.Plan`, `Teardown.Archive`, `Teardown.Remove`, `Teardown.Recovery`; `Repos.Store`/`Repos.Alias`.
-- Reine Planungsfunktionen von IO/Git/DB trennen, damit Zustandsübergänge als Unit-/Property-Tests ohne echte Repos prüfbar sind (viele Plan-Funktionen sind bereits fast rein – das ist eine gute Basis).
-- Renderer aus `cli/workspace.ex`, `cli/inventory.ex` etc. in eigene `Render`-Module verschieben.
-
 ## Positiv aufgefallen
 
 - Klare Trennung von Domänenmodulen und CLI-Modulen; `CLI`-Module sind weitgehend dünne Adapter.

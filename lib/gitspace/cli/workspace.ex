@@ -4,7 +4,18 @@ defmodule Gitspace.CLI.Workspace do
   alias Gitspace.{Create, Env, Error, Hooks, Teardown, Workspaces}
   # CLI adapter for inbox/ls/status; the domain read models are Gitspace.Inventory.
   alias Gitspace.Inventory, as: CoreInventory
-  alias Gitspace.CLI.{EnvFile, Helpers, HookOutput, Inventory, Label, Output, Progress, Prompt}
+
+  alias Gitspace.CLI.{
+    EnvFile,
+    Helpers,
+    HookOutput,
+    Inventory,
+    Label,
+    Output,
+    Progress,
+    Prompt,
+    Render
+  }
 
   def run(global, args) do
     case args do
@@ -56,10 +67,10 @@ defmodule Gitspace.CLI.Workspace do
 
       case Create.workspace_new(config, name, owned, borrowed, create_opts) do
         {:ok, result} ->
-          {:ok, result, &render/1}
+          {:ok, result, &Render.Workspace.render/1}
 
         {:partial, result, failures} ->
-          {:partial, result, &render/1, partial_error(result, failures)}
+          {:partial, result, &Render.Workspace.render/1, partial_error(result, failures)}
 
         {:error, error} ->
           {:error, error}
@@ -284,7 +295,8 @@ defmodule Gitspace.CLI.Workspace do
 
       color = !Map.get(global, :no_color, false) and Output.tty?()
 
-      {:ok, %{workspaces: workspaces, paths: !!opts[:paths]}, &render_list(&1, color)}
+      {:ok, %{workspaces: workspaces, paths: !!opts[:paths]},
+       &Render.Workspace.render_list(&1, color)}
     end
   end
 
@@ -368,9 +380,14 @@ defmodule Gitspace.CLI.Workspace do
          :ok <- precheck_risky(plan, opts) do
       if opts[:dry_run] do
         case Teardown.execute(config, plan, dry_run: true) do
-          {:ok, result} -> {:ok, result, &render_rm/1}
-          {:partial, result, failures} -> {:partial, result, &render_rm/1, rm_partial(failures)}
-          {:error, error} -> {:error, error}
+          {:ok, result} ->
+            {:ok, result, &Render.Workspace.render_rm/1}
+
+          {:partial, result, failures} ->
+            {:partial, result, &Render.Workspace.render_rm/1, rm_partial(failures)}
+
+          {:error, error} ->
+            {:error, error}
         end
       else
         question =
@@ -384,9 +401,14 @@ defmodule Gitspace.CLI.Workspace do
         with :ok <- Helpers.require_confirmation(global, opts, question),
              :ok <- maybe_destroy(config, workspace, member_name, opts) do
           case Teardown.execute(config, plan, force: opts[:force]) do
-            {:ok, result} -> {:ok, result, &render_rm/1}
-            {:partial, result, failures} -> {:partial, result, &render_rm/1, rm_partial(failures)}
-            {:error, error} -> {:error, error}
+            {:ok, result} ->
+              {:ok, result, &Render.Workspace.render_rm/1}
+
+            {:partial, result, failures} ->
+              {:partial, result, &Render.Workspace.render_rm/1, rm_partial(failures)}
+
+            {:error, error} ->
+              {:error, error}
           end
         end
       end
@@ -590,7 +612,7 @@ defmodule Gitspace.CLI.Workspace do
          {:ok, config} <- Helpers.load_config(),
          :ok <- Helpers.start_index(config),
          {:ok, result} <- Workspaces.edit(config, name, opts) do
-      {:ok, result, &render_edit/1}
+      {:ok, result, &Render.Workspace.render_edit/1}
     end
   end
 
@@ -613,7 +635,7 @@ defmodule Gitspace.CLI.Workspace do
          {:ok, config} <- Helpers.load_config(),
          :ok <- Helpers.start_index(config),
          {:ok, result} <- Workspaces.snooze(config, name, until, reason(opts)) do
-      {:ok, result, &render_snooze/1}
+      {:ok, result, &Render.Workspace.render_snooze/1}
     end
   end
 
@@ -623,7 +645,7 @@ defmodule Gitspace.CLI.Workspace do
          {:ok, config} <- Helpers.load_config(),
          :ok <- Helpers.start_index(config),
          {:ok, result} <- Workspaces.unsnooze(config, name) do
-      {:ok, result, &render_unsnooze/1}
+      {:ok, result, &Render.Workspace.render_unsnooze/1}
     end
   end
 
@@ -721,224 +743,8 @@ defmodule Gitspace.CLI.Workspace do
     end
   end
 
-  defp render_snooze(result) do
-    suffix = if result.snooze_reason, do: " (#{result.snooze_reason})", else: ""
-
-    IO.puts(
-      "snoozed #{result.workspace} until #{DateTime.to_iso8601(result.snoozed_until)}#{suffix}"
-    )
-  end
-
-  defp render_unsnooze(result) do
-    IO.puts("unsnoozed #{result.workspace}")
-  end
-
-  defp render_edit(result) do
-    IO.puts("edited #{result.workspace}")
-    IO.puts("  description: #{result.description || "(none)"}")
-
-    labels = if result.labels == [], do: "(none)", else: Enum.join(result.labels, ", ")
-    IO.puts("  labels:      #{labels}")
-    IO.puts("  marker:      #{result.marker_path}")
-  end
-
   defp one_arg([arg], _usage), do: {:ok, arg}
   defp one_arg(_rest, usage), do: {:error, Error.new(:usage, "usage: #{usage}")}
-
-  defp render(result) do
-    action =
-      cond do
-        result.dry_run and result.created -> "would create"
-        result.dry_run -> "would update"
-        result.created -> "created"
-        true -> "updated"
-      end
-
-    IO.puts("#{action} workspace #{result.workspace}")
-    IO.puts("  path:     #{result.path}")
-    IO.puts("  marker:   #{result.marker_path}")
-
-    if result.direnv do
-      IO.puts("  direnv:   #{result.direnv}")
-    end
-
-    if result.direnv_error do
-      IO.puts(:stderr, "warning: direnv: #{result.direnv_error}")
-    end
-
-    HookOutput.render(result.workspace, result.setup, result.setup_error)
-
-    IO.puts(
-      "  labels:   #{if result.labels == [], do: "-", else: Enum.join(result.labels, ", ")}"
-    )
-
-    if result.base do
-      IO.puts("  base:     #{result.base}")
-    end
-
-    if result.description do
-      IO.puts("  describe: #{result.description}")
-    end
-
-    IO.puts("")
-
-    Output.table(
-      ["ACTION", "NAME", "OWN", "REPO", "REF", "BRANCH", "PATH"],
-      Enum.map(result.members, fn member ->
-        [
-          member.action,
-          member.name,
-          member.ownership,
-          member.repo,
-          member.ref,
-          member.branch || "(detached)",
-          member.path
-        ]
-      end)
-    )
-  end
-
-  defp snooze_label(%{snoozed: true, snoozed_until: until}), do: DateTime.to_iso8601(until)
-  defp snooze_label(_workspace), do: "-"
-
-  defp render_list(%{paths: true, workspaces: workspaces}, _color) do
-    Enum.each(workspaces, fn workspace ->
-      if workspace.path, do: IO.puts(workspace.path)
-    end)
-  end
-
-  defp render_list(%{workspaces: workspaces}, color) do
-    Output.table(
-      [
-        "NAME",
-        "MEMBERS",
-        "OWNED",
-        "BORROWED",
-        "DIRTY",
-        "AHEAD",
-        "BEHIND",
-        "UNPUSHED",
-        "UNMERGED",
-        "LABELS",
-        "SNOOZED",
-        "DESCRIPTION"
-      ],
-      Enum.map(workspaces, fn workspace ->
-        [
-          workspace.name,
-          workspace.members,
-          workspace.owned,
-          workspace.borrowed,
-          workspace_cell(workspace, :dirty, color),
-          workspace_cell(workspace, :ahead, color),
-          workspace_cell(workspace, :behind, color),
-          workspace_cell(workspace, :unpushed, color),
-          workspace_cell(workspace, :branch_commits, color),
-          workspace.labels,
-          snooze_label(workspace),
-          workspace.description
-        ]
-      end)
-    )
-  end
-
-  defp workspace_cell(workspace, field, color) do
-    tone =
-      if field in [:dirty, :unpushed, :branch_commits],
-        do: :danger,
-        else: :warning
-
-    Output.stat_cell(Map.get(workspace, field), tone, color, Map.get(workspace, :stale, false))
-  end
-
-  defp render_rm(result) do
-    action = if result.dry_run, do: "would remove", else: "removed"
-
-    title =
-      case result.member do
-        nil -> "workspace #{result.workspace}"
-        member -> "member #{result.workspace}:#{member}"
-      end
-
-    IO.puts("#{action} #{title}")
-    IO.puts("  path:     #{result.path}")
-    IO.puts("  marker:   #{result.marker_path}")
-
-    if result.removed != [] do
-      IO.puts("")
-
-      Output.table(
-        ["ACTION", "MEMBER", "OWN", "BRANCH", "PATH"],
-        Enum.map(result.removed, fn member ->
-          [
-            member.action,
-            member.name,
-            member.ownership,
-            member.branch || "(detached)",
-            member.path
-          ]
-        end)
-      )
-    end
-
-    if result.risky != [] do
-      IO.puts("")
-      IO.puts("risky members:")
-
-      Enum.each(result.risky, fn member ->
-        IO.puts("  #{member.member}: #{Enum.join(member.reasons, ", ")}")
-      end)
-    end
-
-    if result[:deleted_branches] not in [nil, []] do
-      IO.puts("")
-      IO.puts(if result.dry_run, do: "branches to delete", else: "branches deleted")
-
-      Enum.each(result.deleted_branches, fn branch ->
-        notes =
-          [
-            if(branch[:forced], do: "forced"),
-            if(branch[:keep_ref], do: "head kept at #{branch.keep_ref}")
-          ]
-          |> Enum.reject(&is_nil/1)
-
-        suffix = if notes == [], do: "", else: " (" <> Enum.join(notes, "; ") <> ")"
-        IO.puts("  #{branch.repo}:#{branch.name}#{suffix}")
-      end)
-    end
-
-    if result.branches != [] do
-      IO.puts("")
-      IO.puts("branches kept")
-
-      Enum.each(result.branches, fn branch ->
-        suffix = if branch[:reason], do: " (#{branch.reason})", else: ""
-        IO.puts("  #{branch.repo}:#{branch.name}#{suffix}")
-      end)
-    end
-
-    if result[:files_removed] not in [nil, []] do
-      IO.puts("")
-      IO.puts("workspace files removed")
-
-      Enum.each(result.files_removed, fn path ->
-        IO.puts("  #{path}")
-      end)
-    end
-
-    if result.tombstoned do
-      IO.puts("")
-      IO.puts("workspace removed; the name may be reused")
-    end
-
-    if result[:project_directory_removed] do
-      IO.puts("removed project directory #{result.project_path}")
-    end
-
-    if result.directory_kept do
-      IO.puts("directory kept because it still contains files")
-    end
-  end
 
   defp render_help(%{help: help}), do: IO.puts(help)
 

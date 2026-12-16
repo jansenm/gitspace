@@ -45,6 +45,9 @@ CI runs `make ci` (see `.github/workflows/ci.yml`).
 - **TTY detection:** read the stdin device (`/proc/self/fd/0`) for prompts and stdout
   (`/proc/self/fd/1`) for colour. `:io.columns()` returns `:enotsup` in release-style
   stdin even under a PTY. `GITSPACE_NO_PROMPT=1` forces prompts off without disabling colour.
+- **CLI renderers:** text formatting for inventory, workspace and rebase lives in
+  `Gitspace.CLI.Render.*`; command modules keep argument parsing, target resolution and
+  orchestration. New large CLI commands should follow the same split.
 - **Test isolation:** `Gitspace.IndexCase` snapshots the process environment,
   application environment and working directory per test and restores them in
   `on_exit`, even when a test fails. Tests that need a different environment
