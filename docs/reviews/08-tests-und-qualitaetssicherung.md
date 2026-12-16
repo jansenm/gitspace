@@ -41,22 +41,6 @@ Die README nennt selbst, dass eine vollständige automatisierte PTY-Suite fehlt.
 - PTY-Testhelfer (z. B. `script`, `expect` oder Python-`pty` über Port) für die wichtigsten Dialoge; mindestens Smoke-Tests für occupied-branch-Dialog, Ja/Nein-Bestätigung, Shell-Job-Control und `NO_PROMPT`.
 - Tests deterministisch mit Timeouts und ohne Abhängigkeit von Host-Terminalgrößen gestalten.
 
-### F-08-05 – JSON-Vertragstests sind punktuell, keine Golden-/Schema-Tests
-
-**Schwere:** Mittel  
-**Orte:** verteilte `cli/*_test.exs` (`assert Jason.decode!(...)["data"][...]`), `test/gitspace/cli/config_bundle_test.exs`, `test/gitspace/cli_test.exs`
-
-Viele Befehle werden mit `--json` getestet, aber in der Regel nur auf einzelne Felder. Es fehlen:
-
-- vollständige Golden- oder Schema-Tests pro Befehl (inkl. leerer Listen, Fehlerfälle, `--dry-run`, partielle Ergebnisse),
-- Tests für die in Review 05 identifizierte Lücke, dass `{:partial, data, ...}` im JSON-Modus `data` verliert,
-- ein Test, der alle sichtbaren Befehle mit `--json` aufruft und das Verhalten (`ok:true/false`, Verbote wie `shell`/`config export`) festhält,
-- ein Test, der die dokumentierten Exit-Codes je Fehlercode prüft (inkl. Einzel- vs. Mehrfachfehler bei `rebase`/`exec`/`run`).
-
-**Empfehlung:**
-- JSON-Golden-Tests mit normalisierten volatilen Feldern (Zeitstempel, Pfade/Temp-Roots) oder JSON-Schema-Validierung; pro Befehl mindestens Erfolg, Fehler, leer, partial.
-- Exit-Code-Tabelle als parametrisierter Test gegen `Error`-Konstruktion und repräsentative CLI-Fehler.
-
 ### F-08-06 – Security-Randfälle sind nicht als Tests abgedeckt
 
 **Schwere:** Mittel/Hoch  

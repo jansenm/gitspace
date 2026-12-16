@@ -75,7 +75,7 @@ JSON output keeps stdout a single document; diagnostics, hook output and
 | `ls` | `checkouts` (or `workspaces` with `--summary`), `verbose`, `paths` |
 | `show` | `workspace` / `checkout` / `project` + `members` + `workspaces` / `repo` + `checkouts` |
 | `status` | `workspace` + `refreshed`, `checkout`, `project` + `checkouts`, or `repo` + `checkouts` |
-| `path` | `path`, `exists` |
+| `path` | `path`, `kind`, `target`, optional `handle` |
 | `env` | `mode`, `path`, `context`, `entries` (`key`, optional `value`, `source`), `files`, `layers`, `watch`, `warnings` |
 | `shell` | rejected with `--json` |
 | `exec` | `workspace`, `command`, `dry_run`, `results` (`member`, `status`, `reason`, `output`) |
