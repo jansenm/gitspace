@@ -39,7 +39,7 @@ Product scope, CLI contract and acceptance plan live in the planning repository:
 or redirect stdout). Those exceptions return a usage error (exit 2) when combined with
 `--json` and are listed by `gitspace help` and `gitspace help <command>`.
 
-504 checks (499 tests, 4 properties, 1 doctest) in ~124 s.
+508 checks (504 tests, 4 properties) in ~145 s.
 
 ## Commands
 
