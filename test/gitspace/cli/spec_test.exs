@@ -79,6 +79,43 @@ defmodule Gitspace.CLI.SpecTest do
     end
   end
 
+  test "every spec flag is accepted by its command parser" do
+    for command <- Spec.commands(), not command.hidden, command.group != :meta do
+      assert_parser_accepts(command.name, [], Spec.flag_options(command.name))
+
+      for sub <- Spec.visible_subcommands(command), sub.name != "help" do
+        assert_parser_accepts(
+          command.name,
+          [sub.name],
+          Spec.flag_options(command.name, sub.name)
+        )
+      end
+    end
+  end
+
+  defp assert_parser_accepts(command, path, flag_options) do
+    for {flag, type} <- flag_options do
+      value =
+        case type do
+          :boolean -> []
+          :integer -> ["1"]
+          _ -> ["x"]
+        end
+
+      args = [command | path] ++ [flag | value] ++ ["--definitely-invalid"]
+
+      {code, stderr} =
+        ExUnit.CaptureIO.with_io(:stderr, fn ->
+          Gitspace.CLI.run(args)
+        end)
+
+      assert code == 2, "#{Enum.join([command | path], " ")} #{flag} exited #{code}"
+
+      assert stderr =~ "unknown option: --definitely-invalid",
+             "#{Enum.join([command | path], " ")} did not accept #{flag}: #{stderr}"
+    end
+  end
+
   defp help_text(args) do
     {_code, output} = ExUnit.CaptureIO.with_io(fn -> Gitspace.CLI.run(["help" | args]) end)
     output

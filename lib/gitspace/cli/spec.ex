@@ -4,7 +4,9 @@ defmodule Gitspace.CLI.Spec do
 
   Help, completion and the manpage check derive names, aliases, subcommands and
   flags from this module. Prose help still lives next to the command
-  implementation, but the structure must not be duplicated.
+  implementation, but the structure must not be duplicated. Tests verify that
+  every declared flag appears in help and the manpage, is offered by shell
+  completion, and is accepted by the command parser.
   """
 
   @type flag :: {atom(), :boolean | :string | :integer | :keep}
@@ -550,7 +552,7 @@ defmodule Gitspace.CLI.Spec do
             "gitspace workspace env ls [<workspace>] [--local] [--json]",
             "gitspace workspace env path [<workspace>] [--local]"
           ],
-          flags: [local: :boolean],
+          flags: [],
           subcommands: [
             %{
               name: "edit",
@@ -1234,17 +1236,25 @@ defmodule Gitspace.CLI.Spec do
 
   @spec flag_names(String.t(), String.t() | nil) :: [String.t()]
   def flag_names(command_name, subcommand_name \\ nil) do
+    command_name
+    |> flag_options(subcommand_name)
+    |> Enum.map(&elem(&1, 0))
+  end
+
+  @doc "Flag options and their value types for a command or subcommand."
+  @spec flag_options(String.t(), String.t() | nil) :: [{String.t(), flag()}]
+  def flag_options(command_name, subcommand_name \\ nil) do
     case {command(command_name), subcommand_name} do
       {nil, _} ->
         []
 
       {%{}, nil} ->
-        flags(command(command_name))
+        spec_flag_options(command(command_name))
 
       {%{}, sub} ->
         case subcommand(command_name, sub) do
           nil -> []
-          sub_spec -> flags(sub_spec)
+          sub_spec -> spec_flag_options(sub_spec)
         end
     end
   end
@@ -1272,7 +1282,7 @@ defmodule Gitspace.CLI.Spec do
   def flag_names_for(command_name, tokens) do
     case command(command_name) do
       nil -> []
-      spec -> flags(descend(spec, tokens))
+      spec -> spec |> descend(tokens) |> spec_flag_options() |> Enum.map(&elem(&1, 0))
     end
   end
 
@@ -1287,7 +1297,9 @@ defmodule Gitspace.CLI.Spec do
 
   defp descend(spec, _tokens), do: spec
 
-  defp flags(%{flags: flags}), do: Enum.map(flags, &flag_option/1)
+  defp spec_flag_options(%{flags: flags}) do
+    Enum.map(flags, fn {name, type} -> {flag_option({name, type}), type} end)
+  end
 
   @spec value_flags() :: [String.t()]
   def value_flags do

@@ -31,25 +31,6 @@ Diese Module bündeln jeweils Planung, Validierung, Git-/Dateisystem-/DB-Ausfüh
 - Reine Planungsfunktionen von IO/Git/DB trennen, damit Zustandsübergänge als Unit-/Property-Tests ohne echte Repos prüfbar sind (viele Plan-Funktionen sind bereits fast rein – das ist eine gute Basis).
 - Renderer aus `cli/workspace.ex`, `cli/inventory.ex` etc. in eigene `Render`-Module verschieben.
 
-### F-06-03 – `Spec` ist noch keine echte Single Source für Parser, Help und Completion
-
-**Schwere:** Mittel  
-**Orte:** `lib/gitspace/cli/spec.ex`, `lib/gitspace/cli/*.ex` (`strict/0`, `help`-Strings), `lib/gitspace/cli.ex` (`command_help`), `man/gitspace.1`, `lib/gitspace/cli/completion.ex`
-
-Die letzten UI-Fixes haben die sichtbarsten Abweichungen beseitigt, aber strukturell existieren weiterhin vier manuell gepflegte Darstellungen derselben Oberfläche:
-
-1. `Spec` (Namen, Subcommands, Usage, Flags),
-2. `OptionParser`-`strict`-Listen in jedem Command-Modul,
-3. Help-Prosa in `command_help/1` bzw. `help/0` der Module,
-4. Completion-Logik und Manpage.
-
-Beispiele für Rest-Risiko: neue Flags müssen an mehreren Stellen ergänzt werden; negative Flags (`--no-*`) werden in `Spec` deklariert, aber im Parser über OptionParser-Negation auf positive Keys abgebildet; Prosa-Help wird nicht aus `Spec` generiert. Ein mechanischer Abgleich fehlt weiterhin.
-
-**Empfehlung:**
-- Parser-Optionen aus `Spec` generieren (oder `Spec` aus zentralen Flag-Definitionen mit Typ/Alias/Negation/Kurzbeschreibung ableiten); Help-Usage und Completion daraus rendern.
-- Mindestens einen Konsistenztest einführen, der für jeden Befehl/Subcommand prüft: Spec-Flags ↔ akzeptierte Parser-Optionen ↔ in Help/Manpage erwähnte Flags.
-- Prosa-Erklärungen dürfen ergänzend bleiben, aber die `USAGE`-Zeilen nur aus einer Quelle erzeugen.
-
 ### F-06-05 – Globale Prozesszustände und schwer testbare Kopplungen
 
 **Schwere:** Mittel  
