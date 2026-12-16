@@ -518,7 +518,7 @@ defmodule Gitspace.Targets do
   @doc "Stable member name: explicit name, repository slug, or path basename."
   @spec member_name(term()) :: String.t() | nil
   def member_name(%{checkout: checkout} = member) do
-    member[:name] || repo_alias(checkout) || path_basename(checkout)
+    Map.get(member, :name) || repo_alias(checkout) || path_basename(checkout)
   end
 
   def member_name(_), do: nil
@@ -526,7 +526,7 @@ defmodule Gitspace.Targets do
   @doc "All names a member can be selected by (name and repository alias)."
   @spec member_names(term()) :: [String.t()]
   def member_names(%{checkout: checkout} = member) do
-    [member[:name], repo_alias(checkout)]
+    [Map.get(member, :name), repo_alias(checkout)]
     |> Enum.reject(&is_nil/1)
     |> Enum.uniq()
   end
