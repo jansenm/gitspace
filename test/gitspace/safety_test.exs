@@ -68,6 +68,31 @@ defmodule Gitspace.SafetyTest do
     assert File.read!(Path.join(dest, "b.txt")) == "b\n"
   end
 
+  test "untracked files starting with '-' are archived as paths, not tar options", %{bare: bare} do
+    path = Fixtures.worktree!(bare, "origin/main")
+    Fixtures.write(path, "-C", "dash-c\n")
+    Fixtures.write(path, "--checkpoint-action=exec=sh", "dash-option\n")
+
+    assert {:ok, paths} = Safety.untracked(path)
+    assert "-C" in paths
+    assert "--checkpoint-action=exec=sh" in paths
+
+    out = Path.join(Fixtures.tmp_dir!("trash"), "untracked-options.tgz")
+    assert :ok = Safety.archive_untracked!(path, out, paths)
+
+    dest = Fixtures.tmp_dir!("extract-options")
+
+    assert :ok =
+             :erl_tar.extract(String.to_charlist(out), [
+               :compressed,
+               {:cwd, String.to_charlist(dest)}
+             ])
+
+    assert File.read!(Path.join(dest, "-C")) == "dash-c\n"
+
+    assert File.read!(Path.join(dest, "--checkpoint-action=exec=sh")) == "dash-option\n"
+  end
+
   test "bundle from a keep ref verifies", %{bare: bare} do
     path = Fixtures.worktree!(bare, "origin/main")
     Fixtures.write(path, "agent.txt", "agent\n")

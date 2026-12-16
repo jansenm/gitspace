@@ -97,7 +97,7 @@ defmodule Gitspace.Safety do
   def archive_untracked!(worktree, out, paths) do
     tar = System.find_executable("tar") || "tar"
 
-    case System.cmd(tar, ["-czf", out, "-C", worktree | paths], stderr_to_stdout: true) do
+    case System.cmd(tar, ["-czf", out, "-C", worktree, "--" | paths], stderr_to_stdout: true) do
       {_output, 0} -> :ok
       {output, code} -> raise "tar failed (#{code}): #{output}"
     end
