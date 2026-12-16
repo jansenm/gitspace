@@ -1,6 +1,7 @@
 # Review 06 – Architektur & Wartbarkeit
 
 **Stand:** 2026-12-16  
+**Status:** Nur offene Findings; bereits behobene Findings wurden entfernt.
 **Scope:** Modulzuschnitt, Verantwortlichkeiten, Duplikation, toter Code, Fehlerbehandlung, Testbarkeit, statische Analyse, Kopplung an globale Prozesszustände.  
 **Methode:** Statische Analyse (Modulgrößen, Aufrufbeziehungen, Duplikate, `mix.exs`/`Makefile`).
 

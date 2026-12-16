@@ -1,6 +1,7 @@
 # Review 08 – Tests & Qualitätssicherung
 
 **Stand:** 2026-12-16  
+**Status:** Nur offene Findings; bereits behobene Findings wurden entfernt.
 **Scope:** Testabdeckung, Fixturen/Isolation, Property-Tests, Fehler-/Crash-/Concurrency-/PTY-/Security-/JSON-Tests, Completion-Tests, Performance-/Regressionsmessungen, CI-Konfiguration.  
 **Methode:** Bestandsaufnahme der 41 Testdateien (~9.000 Zeilen, 438 Checks) und Abgleich mit den in den Reviews 01–07 identifizierten Risikobereichen.
 

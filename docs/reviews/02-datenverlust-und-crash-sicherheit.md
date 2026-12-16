@@ -1,6 +1,7 @@
 # Review 02 – Datenverlust & Crash-Sicherheit
 
 **Stand:** 2026-12-16  
+**Status:** Nur offene Findings; bereits behobene Findings wurden entfernt.
 **Scope:** Atomarität von Marker-, Index- und Dateisystemänderungen, Teardown, Rebase-Rollback, Repo-/Bundle-Import, Archivierung, Keep-Refs, Wiederherstellung nach Prozessabbruch.  
 **Methode:** Statische Analyse der Schreibpfade und Recovery-Pfade. Keine Fault-Injection-Läufe in dieser Runde.
 
@@ -9,39 +10,6 @@
 Die Sicherheitsphilosophie ist grundsätzlich gut: riskante Worktrees werden vor dem Entfernen unter `<data>/trash` archiviert, Branches nur bei nachweisbarer Erreichbarkeit gelöscht, lokale Repos vor `repo rm` gebundelt, und der Index ist als disposabel gedacht. Die größte Schwachstelle ist die **fehlende Atomarität an mehreren Stellen**: Workspace-Marker werden nicht atomar geschrieben, Teardown löscht den Marker vor dem DB-Update und ignoriert Fehler, und das Rebase-Journal verschluckt Schreibfehler. Ein Absturz oder volles Dateisystem kann dadurch Zustände hinterlassen, die nicht sauber als Erfolg oder Fehler erkennbar sind.
 
 ## Befunde
-
-### F-02-01 – Workspace-Marker werden nicht atomar geschrieben
-
-**Schwere:** Hoch  
-**Orte:** `lib/gitspace/marker.ex:16-27`, `lib/gitspace/create.ex:1990-2003`, `lib/gitspace/workspaces.ex:350-445`, `lib/gitspace/teardown.ex:760-790`
-
-`Marker.write!/2` schreibt direkt mit `File.write!(path, ...)`. Ein Absturz, Stromausfall, volles Dateisystem oder abgebrochener Schreibvorgang kann `.gitspace.json` leer oder halb geschrieben hinterlassen. Da der Marker die autoritative Recovery-Quelle ist, kann ein korrupter Marker den Workspace unlesbar machen; nachfolgende `Create`-/`Teardown`-Operationen behandeln ihn als invalid/conflict und blockieren ggf. die Wiederherstellung.
-
-**Empfehlung:**
-- Atomar schreiben: temporäre Datei im selben Verzeichnis, `File.write` + `File.sync`, `File.rename`, optional Verzeichnis-Flush; vorherige Marker-Version als `.gitspace.json.bak` behalten.
-- Schreibfehler klar als Fehler propagieren (nicht nur `rescue` in einzelnen Aufrufern); Recovery sollte eine `.bak` oder das letzte valide Marker-JSON akzeptieren.
-- Fault-Injection-Test: Schreibvorgang nach N Bytes abbrechen, danach `doctor reindex`/`workspace ls` prüfen.
-
-### F-02-02 – Teardown löscht den Marker vor dem DB-Update und ignoriert Fehler
-
-**Schwere:** Hoch  
-**Orte:** `lib/gitspace/teardown.ex:750-790`
-
-`tombstone_workspace/7` beginnt mit:
-
-```elixir
-_ = File.rm(Path.join(dir, Marker.marker_filename()))
-```
-
-Der Rückgabewert wird verworfen. Erst danach wird die Workspace-Zeile per `Repo.update` auf `torn_down` gesetzt, dann werden Workspace-Dateien entfernt und Verzeichnisse geprüft. Zwei Fehlerszenarien:
-
-1. **Marker-Löschen schlägt fehl** (z. B. Rechte, I/O-Fehler): Die Workspace-Zeile wird trotzdem `torn_down`, die Dateien werden entfernt, aber der Marker bleibt liegen. Ein späterer `doctor reindex` kann den vermeintlich entfernten Workspace aus dem Marker wieder anlegen.
-2. **Abbruch zwischen `File.rm` und `Repo.update`:** Der aktive Workspace verliert seinen Marker, bleibt aber in der DB aktiv. Metadaten (Labels, Description, Snooze) sind im Marker nicht mehr vorhanden; eine Wiederherstellung ist nur über DB/Backups möglich.
-
-**Empfehlung:**
-- Entweder Marker zuerst atomar als „tombstoned“ markieren (oder in Trash verschieben) und erst danach DB-Status ändern, mit idempotentem Recovery; oder DB-Transaction + Marker-Operation mit klarer Reihenfolge und Fehlerbehandlung.
-- `File.rm`-Fehler nicht ignorieren; bei Fehler darf der Workspace nicht als erfolgreich entfernt gemeldet werden.
-- Test: Marker unlöschbar machen (Rechte) und `workspace rm --yes` prüfen; Crash-Simulation zwischen Marker-Entfernung und DB-Update.
 
 ### F-02-03 – Teardown-Entfernung ist über mehrere Schritte nicht atomar
 
@@ -58,23 +26,6 @@ Pro Member werden nacheinander Worktree-Verzeichnis entfernt, DB-Membership gel�
 - Schritte als idempotente Recovery-Operationen modellieren: Marker zunächst auf den Zielzustand (z. B. `pending_removal` mit Member-Liste) schreiben, dann physische Schritte ausführen, dann finalisieren; Wiederanlauf kann jeden Zwischenzustand fortsetzen.
 - Klar definieren, ob Branch-Löschfehler ein Workspace-Tombstone verhindern oder als Warnung mit erhaltenem Branch gemeldet werden.
 - Tests für Abbruch nach jedem Schritt (Worktree entfernt, Membership entfernt, Branch-Löschen fehlgeschlagen).
-
-### F-02-04 – Rebase-Journal verschluckt Schreibfehler und ist nicht crash-sicher
-
-**Schwere:** Hoch  
-**Orte:** `lib/gitspace/rebase_journal.ex:26-55,57-72`, `lib/gitspace/cli/rebase.ex:26,700-745`
-
-`RebaseJournal.save/2` gibt bei jedem Schreib-/Rename-Fehler `:ok` zurück (`else _ -> ... :ok`, `rescue _ -> :ok`). Der Aufrufer `write_journal/3` schreibt das Journal erst **nach** Abschluss aller Rebase-Ergebnisse. Folgen:
-
-- Ist `<data>` schreibgeschützt oder voll, wird der Nutzer nicht gewarnt; `gitspace rebase --abort --yes` kann später nicht rollbacken, obwohl die vorherige Ausgabe einen Rollback-Pfad suggeriert.
-- Crash während des Rebase-Batches vor `write_journal/3`: bereits erfolgreich abgeschlossene Rebase-Schritte sind nicht im Journal; `--abort` kann sie nicht zurückrollen.
-- `RebaseJournal.record/3` macht Read-Modify-Write auf `rebase.json` ohne Lock/Transaktion; parallele `rebase --continue`-Aufrufe können Einträge verlieren.
-- `load/1` prüft weder Schema-Version noch Struktur der Einträge; beschädigte Einträge können später zu Fehlinterpretationen führen.
-
-**Empfehlung:**
-- Schreibfehler als Fehler propagieren; Journal vor Beginn jedes Rebase-Schritts (Write-Ahead) mit `old_head`/`new_head`/Status schreiben und nach Erfolg aktualisieren; `--abort` tolerant gegen abgebrochene Einträge machen.
-- Atomar mit Temp-Datei + `fsync` + Rename; Locking (z. B. Datei-Lock) für parallele Prozesse; Schema-Version und Validierung beim Laden.
-- Test: `rebase.json` nicht schreibbar, Simulation eines Absturzes zwischen zwei Worktrees, zwei parallele `--continue`.
 
 ### F-02-06 – Workspace-Erstellung: Crash zwischen Worktrees und Marker hinterlässt verwaiste Worktrees
 

@@ -1,6 +1,7 @@
 # Review 07 – Performance & Skalierung
 
 **Stand:** 2026-12-16  
+**Status:** Nur offene Findings; bereits behobene Findings wurden entfernt.
 **Scope:** Laufzeit von `ls`/Inbox/`status`/`refresh`, Git-Subprozessanzahl, SQLite-Zugriffsmuster, Reindex/Fetch, Speicherverbrauch, Completion-Cache, CLI-Startzeit/Burrito.  
 **Methode:** Statische Analyse der Schleifen/Queries und Abgleich mit den dokumentierten Benchmarks (`README.md`, `bench/bench.exs`). Keine neuen Lastprofile erhoben.
 
@@ -9,23 +10,6 @@
 Die wichtigste Performance-Maßnahme ist bereits eingebaut: Der Status-Cache (TTL 1 h) vermeidet, dass `ls` und Inbox bei jedem Aufruf Git in allen Checkouts ausführen. **Sobald aber tatsächlich aktualisiert wird** (`--refresh`, `reindex`, `fetch`), sind die Operationen strikt sequenziell und erzeugen pro Checkout mehrere Git-Subprozesse (laut README ~240 ms/Checkout auf einem großen Repo). Bei vielen Workspaces/Checkouts wächst die Laufzeit linear mit hoher Konstante. Dazu kommen Voll-Loads und In-Memory-Filter im Read-Model sowie wiederholtes Parsen von `projects.toml`.
 
 ## Befunde
-
-### F-07-01 – Status-Refresh, Fetch und Reindex sind rein sequenziell
-
-**Schwere:** Hoch/Mittel  
-**Orte:** `lib/gitspace/checkouts.ex:87-110`, `lib/gitspace/inventory.ex:418-435`, `lib/gitspace/repos.ex:813-845`, `lib/gitspace/index.ex:51-105`, `lib/gitspace/workspaces.ex:14-80`
-
-- `Checkouts.refresh_many/3` und `Inventory.refresh_all/3` iterieren sequenziell über Checkouts und rufen pro Checkout `Checkouts.refresh/2` auf.
-- `Repos.fetch_many/3` fetcht Repositories nacheinander.
-- `Index.reindex/2` läuft sequenziell über Repos, pro Repo über `Worktrees`, pro Worktree über `Checkouts.import/4`.
-- `exec`/`run` haben bereits `--jobs` mit `Task.async_stream`; für Status/Fetch/Reindex gibt es nichts Vergleichbares.
-
-Laut README kostet `status` auf einem großen Repo ~240 ms pro Checkout; `gitspace --refresh` mit 100 Checkouts würde also >20 s sequenziell blockieren.
-
-**Empfehlung:**
-- Bounded Parallelität mit `Task.async_stream(max_concurrency: ...)` für unabhängige Git-Aufrufe einführen (Status lesen pro Checkout, Fetch pro Mirror, ggf. Reindex pro Repo); DB-Schreibvorgänge anschließend serialisiert/batched ausführen oder SQLite-Transaktionen pro Batch nutzen.
-- Optionales `--jobs N` (Default z. B. `min(System.schedulers_online(), 8)`) oder Konfigurationswert; Fortschrittsausgabe stabil/geordnet halten.
-- Tests mit mehreren Checkouts und Fehlern in einzelnen Workern (Partial-Ergebnisse, keine verlorenen Updates).
 
 ### F-07-02 – Pro Checkout werden viele Git-Subprozesse gestartet
 

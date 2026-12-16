@@ -1,6 +1,7 @@
 # Review 04 – Git-Semantik und Edge Cases
 
 **Stand:** 2026-12-16  
+**Status:** Nur offene Findings; bereits behobene Findings wurden entfernt.
 **Scope:** Ref-/Branch-Auflösung, Validierung, Worktrees, Status/History, Rebase-Basen und -Konflikte, Push, Fetch/Mirror, Dateinamen und Git-Ausgaben.  
 **Methode:** Statische Analyse der Git-Adapter und Aufrufer; gezielte `git check-ref-format`-Gegenproben.
 
@@ -9,24 +10,6 @@
 Die Git-Integration ist überwiegend sauber gekapselt: Argumente werden als Listen an Git übergeben (keine Shell-Interpolation), Ref-Validierung blockiert viele option-artige und mehrdeutige Namen, `--porcelain=v2 -z` wird für maschinenlesbare Ausgaben genutzt, und Push nutzt einen expliziten Refspec statt impliziter Upstreams. Dennoch gibt es einige semantische Fallen: einen stillen Fallback bei einer **veralteten aufgezeichneten Rebase-Basis**, eine Lücke bei der **Branch-Namen-Validierung**, Sonderfälle bei **`origin/*`-Branch-Namen**, sowie einen **Argument-Injection-Pfad in `tar`** beim Archivieren untracked Dateien.
 
 ## Befunde
-
-### F-04-01 – `tar`-Aufruf beim Archivieren untracked Dateien ist anfällig für Options-Injection
-
-**Schwere:** Hoch (Security-/Datenverlust-Randfall)  
-**Orte:** `lib/gitspace/safety.ex:95-104`, aufgerufen aus `lib/gitspace/teardown.ex:490-500`
-
-`Safety.archive_untracked!/3` ruft auf:
-
-```elixir
-System.cmd(tar, ["-czf", out, "-C", worktree | paths], ...)
-```
-
-Die `paths` stammen aus Repository-Inhalten (`git status --porcelain=v2 -z --untracked-files=normal`). Ein untracked Dateiname wie `--checkpoint-action=exec=...` oder `-C` wird von GNU `tar` als Option interpretiert, weil kein `--` vor die Pfade gesetzt wird. Beim `workspace rm --force` eines riskanten Worktrees kann ein präpariertes Repository so tar-Kommandos ausführen oder Archivierungsoptionen umbiegen.
-
-**Empfehlung:**
-- `["-czf", out, "-C", worktree, "--" | paths]` verwenden; zusätzlich Dateinamen mit führendem `-` oder Steuerzeichen ablehnen/gesondert behandeln.
-- Bevorzugt `git ls-files --others --exclude-standard -z` oder eine Archivierungsmethode mit expliziten Dateilisten ohne Options-Parsing.
-- Test mit untracked Dateien namens `-C`, `--help`, `--checkpoint-action=...`.
 
 ### F-04-02 – Veraltete aufgezeichnete Rebase-Basis fällt still auf den Upstream zurück
 
@@ -92,15 +75,15 @@ end
 - Bei Git-Aufrufen mit Remote-/Ref-Namen `--` verwenden, wo Git es unterstützt, und Remote-Namen gegen erlaubte Zeichen validieren.
 - Test mit Remote-Namen mit `/` und mit explizitem `--remote`.
 
-### F-04-08 – `Layout.valid_ref?/1` und `valid_branch?/1` sind nicht deckungsgleich mit Git-Regeln für Sonderzeichen
+### F-04-08 – `Layout.valid_ref?/1` und `valid_topic?/1` sind nicht deckungsgleich mit Git-Regeln für Sonderzeichen
 
 **Schwere:** Niedrig  
-**Orte:** `lib/gitspace/layout.ex:219-263`
+**Orte:** `lib/gitspace/layout.ex`
 
-`valid_ref?/1` ist bewusst breiter (Tags/SHAs), blockiert aber z. B. `//` nicht vollständig? (doch, `not String.contains?(ref, "//")` ist vorhanden), erlaubt aber `HEAD`/`@`-artige Revisionen und prüft nicht alle Unicode-/Control-/Lockfile-Regeln, die Git für Ref-Komponenten anwendet. `valid_topic?/1` erlaubt Punkte am Segmentrand (`.foo`, `foo.`), die in abgeleiteten Branch-Templates je nach Template problematisch sind. Die eigentliche Ablehnung passiert dadurch erst beim Git-Aufruf; Fehlermeldungen werden je nach Codepfad unterschiedlich (`usage` vs. `conflict`/Git-Fehler) formuliert.
+`valid_ref?/1` ist bewusst breiter (Tags/SHAs) und erlaubt `HEAD`/`@`-artige Revisionen; `valid_topic?/1` erlaubt Punkte an Segmenträndern (`.foo`, `foo.`), die in abgeleiteten Branch-Templates je nach Template problematisch sind. Die eigentliche Ablehnung passiert dadurch erst beim Git-Aufruf; Fehlermeldungen werden je nach Codepfad unterschiedlich (`usage` vs. `conflict`/Git-Fehler) formuliert.
 
 **Empfehlung:**
-- Eine zentrale `Git.validate_branch!/2`-Funktion einführen, die `git check-ref-format --branch` nutzt bzw. die Regeln vollständig spiegelt und in der Planungsphase vor jeder Dateisystemänderung aufgerufen wird.
+- Topic-Segmente mit denselben Regeln wie Branches validieren (oder vor der Ableitung prüfen); `valid_ref?/1` gegen die tatsächlich unterstützten Revisionsformen dokumentieren/testen.
 - Property-Tests mit generierten Branch-/Topic-Namen gegen `git check-ref-format`.
 
 ## Positiv aufgefallen

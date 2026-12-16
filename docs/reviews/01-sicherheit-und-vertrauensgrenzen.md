@@ -1,6 +1,7 @@
 # Review 01 – Sicherheit & Vertrauensgrenzen
 
 **Stand:** 2026-12-16  
+**Status:** Nur offene Findings; bereits behobene Findings wurden entfernt.
 **Scope:** Ausführung von Repository-Code (Hooks, Tasks, `exec`/`run`, Shell), Trust-Modell, Environment-/Secret-Weitergabe, Git-Umgebung, Pfadvalidierung, Bundle-Import, Projektpfade.  
 **Methode:** Statische Codeanalyse und gezielte Suche nach Vertrauensgrenzen. Kein Penetrationstest, keine Laufzeit-Angriffe gegen echte Remotes.
 
@@ -9,53 +10,6 @@
 Die Grundarchitektur ist bewusst vorsichtig: Hooks und Tasks sind explizit zu trusten, `GITSPACE_*`-Variablen sind reserviert, Command-Substitution in Dotenv-Dateien ist deaktiviert, der Trust-Store wird mit Modus `0600` atomar geschrieben, und `.envrc`-Werte werden shell-gequotet. Die größten verbleibenden Risiken liegen in **Time-of-Check-to-Time-of-Use (TOCTOU)** zwischen Hash-Prüfung und Ausführung, **Symlink-Pfaden**, der **Git-Prozessumgebung** und der **Breite der Vertrauensfreigabe**.
 
 ## Befunde
-
-### F-01-01 – Trust-Prüfung und Ausführung sind nicht atomar (TOCTOU)
-
-**Schwere:** Hoch  
-**Orte:** `lib/gitspace/hooks.ex:51,56,167-184,226-278`, `lib/gitspace/tasks.ex:376-377,571-591,887-908`
-
-`Hooks.discover/2` berechnet den Verzeichnis-Hash und das `trusted`-Flag einmalig. `Hooks.execute_hook/3` führt später `System.cmd(hook.path, [])` aus, ohne den Hash unmittelbar vor der Ausführung erneut zu prüfen. Bei Tasks ist das Zeitfenster noch größer: `discover_member/1` berechnet Hash und `trusted` beim Planen, aber `Tasks.execute/5` startet Skripte bzw. TOML-Kommandos erst nach der gesamten Abhängigkeitsplanung und ggf. nach anderen Tasks.
-
-**Auswirkung:** Wird ein Hook oder Task-Skript zwischen Prüfung und Ausführung verändert (z. B. parallel laufender Checkout, Build-Schritt, Editor oder ein anderer Prozess), kann ungeprüfter Repository-Code ausgeführt werden, obwohl der Trust-Hash ursprünglich zu einem vertrauenswürdigen Stand gehörte. Bei TOML-Tasks wird zwar der `run`-String im Struct gehalten, aber das Skript selbst ist weiterhin über den Pfad ersetzbar.
-
-**Empfehlung:**
-- Hash (und metadaten wie Modus/Symlink-Status) unmittelbar vor jedem `System.cmd` erneut berechnen und mit dem vertrauten Hash vergleichen; bei Abweichung mit `:refused` abbrechen.
-- Die geprüfte Datei möglichst über einen stabilen Dateideskriptor bzw. eine Kopie in ein temporäres Verzeichnis ausführen, oder mindestens `lstat`-Inode/Größe/mtime mitprüfen.
-- Test mit einem Hook/Task, der zwischen `discover` und Ausführung verändert wird.
-
-### F-01-02 – Symlinks werden bei Hooks/Tasks und Projektpfaden nicht ausreichend behandelt
-
-**Schwere:** Hoch  
-**Orte:** `lib/gitspace/hooks.ex:56,167-176,278`, `lib/gitspace/tasks.ex:546-550,571-589`, `lib/gitspace/projects.ex:490-560,572-590`
-
-Zwei verwandte Probleme:
-
-1. **Hooks und Task-Skripte:** `File.regular?(path)` folgt Symlinks. Ein Hook-Pfad oder Task-Skript im Checkout kann ein Symlink auf eine Datei außerhalb des Checkouts sein. `hash_dir/1` bzw. `Tasks.hash/1` hashen den Inhalt des Ziels, zeigen dem Nutzer aber den Pfad im Checkout. Ein Symlink kann außerdem nach dem Trust auf ein anderes Ziel zeigen; das ist nur durch die TOCTOU aus F-01-01 abgedeckt, nicht durch eine strukturelle Prüfung.
-2. **Projektpfade:** `Projects.ensure_path/3` prüft per `File.lstat` nur die letzte Pfadkomponente auf einen Symlink. Ein Symlink in einem **Elternverzeichnis** wird von `Path.expand` nicht aufgelöst. Dadurch können Schutzregeln (nicht `/`, nicht Home, nicht `data_dir`, nicht `projects.root`, kein Git-Checkout, keine Überlappung mit anderen Projekten) über einen symlinked parent umgangen werden. Auch der Sync-Root-Check (`Config.sync_root?/1`) arbeitet auf dem nicht-kanonischen Pfad.
-
-**Auswirkung:** Vertrauenswürdiger Hash kann an einem Pfad hängen, der auf Code außerhalb des Repositories zeigt. Projektpfade können in geschützte oder synchronisierte Verzeichnisse zeigen und dort Marker/Verzeichnisse anlegen.
-
-**Empfehlung:**
-- Hooks und Task-Skripte: Symlinks ablehnen oder mit `File.read_link`/`File.realpath` auflösen, Ziel anzeigen und erzwingen, dass das Ziel innerhalb des Checkout-Verzeichnisses liegt; `lstat`-Metadaten in den Hash aufnehmen.
-- Projektpfade: alle Pfadkomponenten per `lstat` prüfen oder `File.realpath` für existierende Eltern verwenden und kanonische Pfade gegen `data_dir`, `projects_root`, Home und andere Projekte vergleichen; Sync-Root-Check auf dem kanonischen Pfad.
-- Tests mit einem Symlink als Elternverzeichnis von `--at` und mit `.gitspace/hooks/setup` als Symlink.
-
-### F-01-03 – Git-Aufrufe: unvollständige Umgebungsbereinigung und schwache URL-Validierung
-
-**Schwere:** Mittel  
-**Orte:** `lib/gitspace/git.ex:27-44,96-128`, `lib/gitspace/repos.ex:1657-1658`, `lib/gitspace/git/mirror.ex:61-76`
-
-`Git.run/2` entfernt viele Variablen, die ein Repository umleiten können, aber nicht alle Git-Konfigurations- und Hilfsvariablen. Insbesondere fehlen `GIT_CONFIG`, `GIT_CONFIG_PARAMETERS` und die `GIT_CONFIG_KEY_*`/`GIT_CONFIG_VALUE_*`-Familie (nur `GIT_CONFIG_COUNT` wird entfernt). `GIT_CONFIG_PARAMETERS` kann Konfiguration wie `core.fsmonitor`, `core.sshCommand` oder Alias-Definitionen injizieren, die beim nächsten Git-Aufruf wirksam werden.
-
-Zusätzlich prüft `Repos.validate_url/1` nur auf leeren String (`lib/gitspace/repos.ex:1657-1658`). Die URL wird u. a. an `git clone ... <url> <bare>` (`mirror.ex:62`) übergeben. Eine URL, die mit `-` beginnt, kann von Git als Option interpretiert werden; exotische Transporte (`ext::`, `file://`, benutzerdefinierte Remote-Helper) werden nicht eingeschränkt. Über `config import` stammen solche URLs aus potenziell untrusted JSON.
-
-**Auswirkung:** In Umgebungen, in denen ein Aufrufer die Prozessumgebung kontrolliert (Agent-Harness, CI), können Git-Konfigurationsvariablen Verhalten oder Kommandos beeinflussen. Untrusted Bundle-Inhalte können Netzwerk-/Dateizugriffe oder unerwartete Transport-Commands auslösen.
-
-**Empfehlung:**
-- Alle `GIT_CONFIG*`-Variablen scrubben (oder mit `-c`/eigener Konfiguration überschreiben) und `GIT_SSH_COMMAND`/`GIT_ASKPASS` bewusst dokumentieren.
-- URL-Validierung auf erlaubte Schemata (`ssh`, `https`, `http`, `git`, `file` nur auf Wunsch) und scp-like Formen begrenzen; URLs, die mit `-` beginnen, ablehnen; bei `git clone` ein `--` vor die URL setzen.
-- Tests für `GIT_CONFIG_PARAMETERS`, führendes `-`, `ext::` und Bundle-Import mit ungewöhnlichen URLs.
 
 ### F-01-04 – Vertrauensfreigabe zeigt nicht, was genau vertraut wird
 

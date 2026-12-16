@@ -1,6 +1,7 @@
 # Review 05 – Maschinen-Interface (`--json`) und Exit-Codes
 
 **Stand:** 2026-12-16  
+**Status:** Nur offene Findings; bereits behobene Findings wurden entfernt.
 **Scope:** JSON-Envelope, strukturierte Daten pro Befehl, partielle Ergebnisse, Exit-Codes, stdout/stderr-Trennung, `--yes`/Prompt-Verhalten im JSON-Modus, Stabilität/Dokumentation der maschinenlesbaren Oberfläche.  
 **Methode:** Statische Analyse von `Output`, `Error`, den Render-/Datenpfaden der Befehle und der CLI-Dokumentation.
 
@@ -9,26 +10,6 @@
 Der JSON-Envelope ist einheitlich aufgebaut (`schema_version`, `ok`, `data` bzw. `error`) und die meisten Befehle liefern bereits strukturierte Daten statt Text. Die größten Kontraktlücken sind: **partielle Ergebnisse gehen im JSON-Modus verloren**, Exit-Codes sind bei partiellen Fehlern nicht einheitlich (zugrunde liegender Code vs. `partial`), und die Aussage „`--json` auf jedem Befehl" stimmt nicht für alle Befehle. Zudem ist der JSON-Vertrag pro Befehl kaum dokumentiert oder durch Golden-Tests abgesichert.
 
 ## Befunde
-
-### F-05-01 – Partielle Ergebnisse werden im JSON-Modus verworfen
-
-**Schwere:** Hoch/Mittel  
-**Orte:** `lib/gitspace/cli/output.ex:76-78`, partielle Rückgaben u. a. in `lib/gitspace/cli/workspace.ex:71-80`, `lib/gitspace/cli/co.ex:34-35`, `lib/gitspace/cli/rebase.ex:577-598`, `lib/gitspace/cli/config.ex:130-135`
-
-`Output.emit/2` behandelt `{:partial, data, renderer, error}` im JSON-Modus als reinen Fehler:
-
-```elixir
-def emit({:partial, _data, _renderer, %Error{} = error}, %{json: true}) do
-  emit({:error, error}, %{json: true})
-end
-```
-
-Die `data` (z. B. erfolgreich erstellte Member, Teilergebnisse eines Rebase-Batches, Import-Zusammenfassung, geplante/entfernte Member) wird komplett verworfen. Ein Automat kann bei Exit 7 nicht erkennen, welche Teile bereits erfolgreich waren, obwohl genau das für idempotente Wiederholungen wichtig ist. Im Text-Modus wird `data` dagegen gerendert und der Fehler zusätzlich auf stderr ausgegeben.
-
-**Empfehlung:**
-- Im JSON-Modus `data` mitliefern, z. B. `{"schema_version":1,"ok":false,"partial":true,"data":...,"error":...}` oder `error.details.data`; den Vertrag dokumentieren.
-- Alle partiellen Pfade (`co`, `workspace new/add/rm`, `rebase`, `push`, `config import`, `exec`/`run` bei Fehlern) auf dasselbe Format bringen.
-- Golden-Tests für partielle JSON-Antworten.
 
 ### F-05-02 – Exit-Codes bei partiellen Ergebnissen sind nicht einheitlich
 

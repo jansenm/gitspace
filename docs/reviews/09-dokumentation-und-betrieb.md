@@ -1,6 +1,7 @@
 # Review 09 – Dokumentation & Betrieb
 
 **Stand:** 2026-12-16  
+**Status:** Nur offene Findings; bereits behobene Findings wurden entfernt.
 **Scope:** README, Manpage, `docs/`, Help-Texte, Konfigurations-/Umgebungsvariablen-Referenz, Backup/Restore, Upgrade/Migration, Diagnose/Runbooks, Packaging/Installation, Entwickler- vs. Nutzerdokumentation.  
 **Methode:** Statischer Abgleich der Dokumentation mit `Spec`, CLI-Help, Code-Defaults und Betriebs-/Recovery-Pfaden.
 
