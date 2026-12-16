@@ -558,9 +558,15 @@ defmodule Gitspace.CLI.Spec do
           summary: "remove a workspace or member",
           usage: [
             "gitspace workspace rm <workspace>[:<member>] [--force] [--delete-branch]",
-            "    [--dry-run] [--yes] [--json]"
+            "    [--destroy|--no-destroy] [--dry-run] [--yes] [--json]"
           ],
-          flags: [force: :boolean, delete_branch: :boolean, dry_run: :boolean],
+          flags: [
+            force: :boolean,
+            delete_branch: :boolean,
+            destroy: :boolean,
+            no_destroy: :boolean,
+            dry_run: :boolean
+          ],
           subcommands: [],
           hidden: false
         },

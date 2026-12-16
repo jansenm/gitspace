@@ -32,6 +32,13 @@ defmodule Gitspace.CLI.WorkspaceRmTest do
     {:ok, config: config}
   end
 
+  test "rejects combining --destroy and --no-destroy" do
+    {output, 2} =
+      cli(["workspace", "rm", "vemags@dev", "--destroy", "--no-destroy", "--dry-run", "--json"])
+
+    assert Jason.decode!(output)["error"]["code"] == "usage"
+  end
+
   test "reports the branches that remain after removal", %{config: config} do
     {dry, 0} = cli(["workspace", "rm", "vemags@dev", "--dry-run", "--json"])
     planned = Jason.decode!(dry)["data"]

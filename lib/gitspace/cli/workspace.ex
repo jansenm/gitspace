@@ -337,6 +337,7 @@ defmodule Gitspace.CLI.Workspace do
 
   defp remove(global, args) do
     with {:ok, opts, rest} <- Helpers.parse(args, rm_strict()),
+         :ok <- validate_destroy_options(opts),
          {:ok, target} <- one_arg(rest, "gitspace workspace rm <workspace>[:<member>]"),
          {:ok, workspace_name, member_name} <- split_rm_target(target),
          {:ok, config} <- Helpers.load_config(),
@@ -373,6 +374,14 @@ defmodule Gitspace.CLI.Workspace do
           end
         end
       end
+    end
+  end
+
+  defp validate_destroy_options(opts) do
+    if opts[:destroy] and opts[:no_destroy] do
+      {:error, Error.new(:usage, "--destroy and --no-destroy are mutually exclusive")}
+    else
+      :ok
     end
   end
 
