@@ -57,6 +57,18 @@ defmodule Gitspace.CLI.SpecTest do
     end
   end
 
+  test "the JSON contract documents every visible command and deprecated aliases" do
+    contract = File.read!("docs/json-contract.md")
+
+    for command <- Spec.commands(), not command.hidden do
+      assert contract =~ "`#{command.name}"
+    end
+
+    assert contract =~ "deprecated"
+    assert contract =~ "schema_version"
+    assert contract =~ "json_safe"
+  end
+
   test "the manpage mentions every visible command and subcommand" do
     man = File.read!("man/gitspace.1")
 

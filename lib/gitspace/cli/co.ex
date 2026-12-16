@@ -100,6 +100,7 @@ defmodule Gitspace.CLI.Co do
       work: result.workspace,
       path: result.path,
       marker: result.marker_path,
+      marker_path: result.marker_path,
       ref: ref,
       labels: result.labels,
       description: result.description,

@@ -31,7 +31,7 @@ Product scope, CLI contract and acceptance plan live in the planning repository:
 | Publishing | `push`, `rebase`, `base` |
 | Maintenance | `doctor keep ls|prune` |
 | Recovery | `doctor reindex` — rediscover mirrors from disk, rebuild workspaces from markers |
-| Machine surface | `--json` envelope on almost every command, exit codes 0–7, `--verbose` prints git argv |
+| Machine surface | `--json` envelope on almost every command, exit codes 0–7, `--verbose` prints git argv; contract in `docs/json-contract.md` |
 
 `--json` emits the standard envelope on every command except `shell`, `env --shell`
 (which stream or print shell code; use `exec --json` / `env --values --json`) and

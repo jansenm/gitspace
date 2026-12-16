@@ -11,24 +11,6 @@ Der JSON-Envelope ist einheitlich aufgebaut (`schema_version`, `ok`, `data` bzw.
 
 ## Befunde
 
-### F-05-04 – JSON-Feldvertrag ist nicht zentral dokumentiert oder versioniert
-
-**Schwere:** Mittel  
-**Orte:** `lib/gitspace/cli/output.ex:6-10,19-68`, `README.md`, `man/gitspace.1` (OPTIONS/JSON), diverse `cli/*.ex`-Datenmaps
-
-Es gibt ein globales `schema_version: 1`, aber keine dokumentierten pro-Befehl-Schemata. Feldnamen sind teilweise redundant oder unterschiedlich:
-
-- `co` liefert u. a. `workspace` **und** `work` (Alias), `marker` statt `marker_path` in `co_data`, während `workspace new` `marker_path` liefert (`lib/gitspace/cli/co.ex:93-117`),
-- `status`/`ls` nutzen `head_sha` bzw. `head`, `path`, `branch`, `detached` unterschiedlich je Objekt,
-- `json_safe/1` wandelt beliebige Structs in Maps und Funktionen/PIDs/References still in `nil` um (`lib/gitspace/cli/output.ex:200-218`); damit können interne Strukturen oder unerwartete `nil`-Felder in den Vertrag geraten.
-
-**Auswirkung:** Konsumenten (Skripte, Agent-Harness, MCP) können sich nicht auf stabile Feldnamen verlassen; eine spätere Bereinigung wird zum Breaking Change.
-
-**Empfehlung:**
-- Pro Befehl ein dokumentiertes Schema (Felder, Typen, optionale Felder) in `man`/`docs` oder einer maschinenlesbaren Datei pflegen; `schema_version` bei Breaking Changes erhöhen.
-- Redundante Aliase (`work`) als deprecated markieren oder entfernen; `json_safe` nur für bekannte Typen verwenden und unbekannte Werte laut fehlschlagen lassen (bzw. Tests).
-- Golden-Tests je Befehl (inkl. Fehler- und Leerfälle).
-
 ### F-05-06 – Secrets können in JSON-Ausgaben erscheinen
 
 **Schwere:** Mittel (Dokumentations-/Sicherheitsaspekt)  

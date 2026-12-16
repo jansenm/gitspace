@@ -39,6 +39,8 @@ defmodule Gitspace.CLI.WorkspaceTest do
     assert data["ok"]
     assert data["schema_version"] == 1
     assert data["data"]["work"] == "a@main"
+    assert data["data"]["workspace"] == "a@main"
+    assert File.exists?(data["data"]["marker_path"])
 
     assert data["data"]["members"] |> hd() |> Map.get("path") ==
              Path.join([data_root(), "work", "a", "main", "a"])

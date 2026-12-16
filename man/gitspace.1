@@ -730,7 +730,14 @@ Print the fish completion script.
 .SH OPTIONS
 .TP
 .B \-\-json
-Emit the machine-readable envelope. Stable fields are documented per command.
+Emit the machine-readable envelope with
+.B schema_version
+(see
+.I docs/json-contract.md
+in the source distribution for per-command data fields and deprecated aliases
+.B work
+and
+.BR marker ).
 Exceptions that reject
 .B \-\-json
 with a usage error are

@@ -232,8 +232,15 @@ defmodule Gitspace.CLI.Output do
 
   def json_safe(list) when is_list(list), do: Enum.map(list, &json_safe/1)
   def json_safe(tuple) when is_tuple(tuple), do: tuple |> Tuple.to_list() |> json_safe()
-  def json_safe(value) when is_pid(value) or is_reference(value) or is_function(value), do: nil
-  def json_safe(value), do: value
+
+  def json_safe(value)
+      when is_binary(value) or is_number(value) or is_boolean(value) or is_nil(value) or
+             is_atom(value),
+      do: value
+
+  def json_safe(value) do
+    raise ArgumentError, "unsupported value in JSON output: #{inspect(value)}"
+  end
 
   defp display_width(value) do
     value
