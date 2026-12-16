@@ -45,6 +45,10 @@ CI runs `make ci` (see `.github/workflows/ci.yml`).
 - **TTY detection:** read the stdin device (`/proc/self/fd/0`) for prompts and stdout
   (`/proc/self/fd/1`) for colour. `:io.columns()` returns `:enotsup` in release-style
   stdin even under a PTY. `GITSPACE_NO_PROMPT=1` forces prompts off without disabling colour.
+- **Test isolation:** `Gitspace.IndexCase` snapshots the process environment,
+  application environment and working directory per test and restores them in
+  `on_exit`, even when a test fails. Tests that need a different environment
+  or cwd process-locally can use `EnvSource.with/2`.
 - **Process context:** the CLI is process-oriented. Git verbose tracing is
   process-local (`Git.with_verbose/2`), environment/cwd lookups go through
   `Gitspace.EnvSource` (overridable per process for tests), and `Index`

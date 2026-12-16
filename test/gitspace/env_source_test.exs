@@ -52,20 +52,14 @@ defmodule Gitspace.EnvSourceTest do
 
   test "Config reads the process-scoped environment" do
     config_path = "/tmp/gitspace-scoped-config.toml"
-    previous = System.get_env("GITSPACE_CONFIG")
-    System.delete_env("GITSPACE_CONFIG")
 
-    try do
-      assert Config.config_path() != config_path
+    assert Config.config_path() != config_path
 
-      EnvSource.with([env: Map.put(System.get_env(), "GITSPACE_CONFIG", config_path)], fn ->
-        assert Config.config_path() == config_path
-      end)
+    EnvSource.with([env: Map.put(System.get_env(), "GITSPACE_CONFIG", config_path)], fn ->
+      assert Config.config_path() == config_path
+    end)
 
-      assert Config.config_path() != config_path
-    after
-      if previous, do: System.put_env("GITSPACE_CONFIG", previous)
-    end
+    assert Config.config_path() != config_path
   end
 
   test "git verbose tracing is process-scoped" do

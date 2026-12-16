@@ -41,17 +41,6 @@ Die README nennt selbst, dass eine vollständige automatisierte PTY-Suite fehlt.
 - `bench` um End-to-End-CLI-Metriken mit synthetischen N-Workspaces erweitern und optional in CI mit großzügigen Schwellwerten/Alarmierung laufen lassen (nicht als harter Flake-Test).
 - Test-Tags einführen (`:slow`, `:integration`) für schnelle lokale Läufe; `make test` bleibt vollständig, `make test-fast` optional.
 
-### F-08-09 – Testisolation und globaler Zustand
-
-**Schwere:** Niedrig  
-**Orte:** `test/test_helper.exs:1-12`, `test/support/index_case.ex`, `test/gitspace/cli_test.exs` u. a.
-
-Die meisten CLI-Tests sind `async: false`, weil `Gitspace.IndexCase` ein globales Ecto-Repo startet/stoppt und Tests globale Umgebungsvariablen (`GITSPACE_CONFIG`, `GITSPACE_DATA`, `GITSPACE_PROJECTS_ROOT`, `GIT_CONFIG_GLOBAL`, `GITSPACE_NO_PROMPT`) setzen. `CLI.run/2` schreibt `Application.put_env(:gitspace, :verbose, ...)` und Completion-Stamps; Fehler in einem Test können den globalen Zustand für Folgetests beeinflussen (z. B. stderr-Ausgaben durch verbose). Die Suite ist dadurch langsam und potenziell reihenfolgeabhängig.
-
-**Empfehlung:**
-- Globalen Zustand in Tests explizit zurücksetzen (`on_exit` für Application-Env/ENV/Stamp) oder stärker über explizite Kontexte/Instanzen isolieren.
-- Langfristig Repo-Instanzen/Config injizierbar machen (siehe Review 06 F-06-05), um mehr Tests parallel (`async: true`) ausführen zu können.
-
 ## Positiv aufgefallen
 
 - Umfangreiche Suite mit **echten Git-Repositories** in Temp-Verzeichnissen statt Mocks (`test/support/fixtures.ex`).
