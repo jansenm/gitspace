@@ -8,14 +8,18 @@ README, `man/gitspace.1` and the other `docs/*.md` files.
 
 ```sh
 make build         # mix compile --warnings-as-errors
-make test          # full ExUnit suite
+make test          # full ExUnit suite (includes :slow and :integration tests)
+make test-fast     # fast unit suite (excludes :slow and :integration tags)
 make cover         # full test suite with 70% line coverage threshold
 make lint          # format check + warnings-as-errors
 make ci            # lint, coverage tests, manpage check
 make man           # lint/render man/gitspace.1
 ```
 
-CI runs `make ci` (see `.github/workflows/ci.yml`).
+CI runs `make ci` (see `.github/workflows/ci.yml`). PTY/OS-process concurrency tests carry
+`:integration`, and the synthetic large-inventory latency regression test carries `:slow`;
+`make test-fast` skips both tags for quick local feedback. `make bench-cli` also measures a
+configurable synthetic checkout set (`GITSPACE_BENCH_CHECKOUTS`, default 100).
 
 ## Decisions
 

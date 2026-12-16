@@ -1,5 +1,6 @@
 defmodule Gitspace.ProcessConcurrencyTest do
   use Gitspace.IndexCase, async: false
+  @moduletag :integration
 
   alias Gitspace.{Config, Create, Fixtures, Lock, Marker, Projects, Repos, Workspaces}
 

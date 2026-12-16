@@ -1,5 +1,6 @@
 defmodule Gitspace.IndexConcurrencyTest do
   use ExUnit.Case, async: false
+  @moduletag :integration
 
   alias Gitspace.Fixtures
 

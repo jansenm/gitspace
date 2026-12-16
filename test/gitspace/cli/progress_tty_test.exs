@@ -1,5 +1,6 @@
 defmodule Gitspace.CLI.ProgressTtyTest do
   use Gitspace.IndexCase, async: false
+  @moduletag :integration
 
   alias Gitspace.{Config, Create, Fixtures, Projects, Repos}
 

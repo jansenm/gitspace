@@ -11,17 +11,6 @@ Die Testsuite ist für ein CLI-Werkzeug dieser Größe überdurchschnittlich umf
 
 ## Befunde
 
-### F-08-08 – Performance-/Regressionsmessungen sind nicht automatisiert
-
-**Schwere:** Niedrig/Mittel  
-**Orte:** `bench/bench.exs`, `Makefile` (`bench` Target), `README.md` (Benchmark-Tabelle)
-
-`bench/bench.exs` misst nur Low-Level-Operationen (`Mirror.init!`, `Worktree.add`, `Worktree.list`, `Status.read`) und ist ein manuelles Skript. Es gibt keine automatisierten Schwellwerte/Regressionstests für die CLI selbst (`ls`, Inbox, `status --refresh`, `co`, `doctor`, Completion-Cache) und keine Tests mit großen Checkout-/Workspace-Zahlen (>20, >100). Die vollständige Testsuite dauert ~120 s, was schnelle Rückmeldung erschwert.
-
-**Empfehlung:**
-- `bench` um End-to-End-CLI-Metriken mit synthetischen N-Workspaces erweitern und optional in CI mit großzügigen Schwellwerten/Alarmierung laufen lassen (nicht als harter Flake-Test).
-- Test-Tags einführen (`:slow`, `:integration`) für schnelle lokale Läufe; `make test` bleibt vollständig, `make test-fast` optional.
-
 ## Positiv aufgefallen
 
 - Umfangreiche Suite mit **echten Git-Repositories** in Temp-Verzeichnissen statt Mocks (`test/support/fixtures.ex`).
