@@ -64,23 +64,6 @@ Beispiele für Rest-Risiko: neue Flags müssen an mehreren Stellen ergänzt werd
 - Einen expliziten `Context`/`Runtime`-Struct (cwd, env, verbose, config, data_dir, repo/DB-Handle) durchreichen oder mindestens `verbose`/`cwd` als Funktionsoptionen statt Application-Env/Dateisystem-Defaults verwenden.
 - Für Tests/Embedding optionale Repo-Instanzen oder einen konfigurierbaren Repo-Start vorsehen; `System.get_env` in einer kleinen `Gitspace.EnvSource`-Abstraktion kapseln.
 
-### F-06-06 – Inkonsistente Fehlerbehandlung und verstreute Bang-Aufrufe/Rescues
-
-**Schwere:** Mittel  
-**Orte:** quer durch `lib/gitspace` (39 `rescue`-Blöcke), Beispiele:
-- `lib/gitspace/index.ex:104` (`{:ok, workspace_result} = Workspaces.reindex(config)` – Match-Crash bei Fehler),
-- `lib/gitspace/teardown.ex:751` (`_ = File.rm(...)`),
-- `lib/gitspace/repos.ex:949-950` (`Repo.delete`/`File.rm_rf!`),
-- `lib/gitspace/cli/bundle.ex` (mehrere `rescue` in Dateischreibfunktionen),
-- `lib/gitspace/rebase_journal.ex:31-46` (Fehler werden zu `:ok`).
-
-Es mischen sich `{:ok, ...} | {:error, %Error{}}`, rohe `{:error, reason}` und Exceptions (`File.write!`, `File.mkdir_p!`, `raise`). Teilweise werden Fehler in `rescue` in generische `:error`-Codes mit `Exception.message` umgewandelt, wodurch die fachliche Fehlerklasse/Exit-Code verloren geht.
-
-**Empfehlung:**
-- Einheitliche Result-Typen für alle Domänenfunktionen; Bang-Funktionen nur in klar gekapselten „write“-Helfern mit sauberem Mapping auf `%Error{}`.
-- Keine Fehler still verwerfen (`_ =`), mindestens loggen/als Detail zurückgeben; `match`-Crashes durch `with`/`case` ersetzen.
-- Property-/Fault-Tests für die kritischen Schreibpfade (siehe Reviews 02/03).
-
 ## Positiv aufgefallen
 
 - Klare Trennung von Domänenmodulen und CLI-Modulen; `CLI`-Module sind weitgehend dünne Adapter.

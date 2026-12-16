@@ -585,7 +585,7 @@ defmodule Gitspace.Teardown do
         :ok
 
       {:ok, paths} ->
-        _ = Safety.archive_untracked!(worktree, Path.join(trash, "untracked.tar.gz"), paths)
+        :ok = Safety.archive_untracked!(worktree, Path.join(trash, "untracked.tar.gz"), paths)
         :ok
 
       {:error, result} ->
@@ -656,41 +656,49 @@ defmodule Gitspace.Teardown do
         # A worktree directory may already be gone while its administrative
         # entry still claims the branch. Git then refuses `branch -D`. Prune
         # only stale entries; live worktrees are unaffected and still block.
-        _ = Worktree.prune(bare)
-
-        cond do
-          path = other_worktree(target) ->
+        case Worktree.prune(bare) do
+          {:error, result} ->
             {:error,
-             Error.new(:conflict, "branch #{branch} is checked out in #{path}",
-               hint: "remove that worktree before deleting the branch"
+             Error.new(:error, "cannot prune stale worktree entries in #{bare}",
+               hint: String.trim(result.stderr),
+               details: %{path: bare, branch: branch}
              )}
 
-          is_nil(branch_sha(bare, branch)) ->
-            {:ok, nil}
+          {:ok, _} ->
+            cond do
+              path = other_worktree(target) ->
+                {:error,
+                 Error.new(:conflict, "branch #{branch} is checked out in #{path}",
+                   hint: "remove that worktree before deleting the branch"
+                 )}
 
-          true ->
-            with {:ok, keep_ref} <- maybe_anchor(action, bare, target) do
-              case Gitspace.Git.run(["branch", "-D", branch], cd: bare) do
-                {:ok, _} ->
-                  {:ok,
-                   %{
-                     repo: target.repo.slug,
-                     name: branch,
-                     forced: action == :force_delete,
-                     keep_ref: keep_ref
-                   }}
+              is_nil(branch_sha(bare, branch)) ->
+                {:ok, nil}
 
-                {:error, result} ->
-                  {:error,
-                   Error.new(
-                     :error,
-                     "cannot delete branch #{target.repo.slug}:#{branch}; branch kept",
-                     hint:
-                       String.trim(result.stderr) <>
-                         "; workspace removal continues and the branch remains available",
-                     details: %{path: bare, branch: branch, branch_kept: true}
-                   )}
-              end
+              true ->
+                with {:ok, keep_ref} <- maybe_anchor(action, bare, target) do
+                  case Gitspace.Git.run(["branch", "-D", branch], cd: bare) do
+                    {:ok, _} ->
+                      {:ok,
+                       %{
+                         repo: target.repo.slug,
+                         name: branch,
+                         forced: action == :force_delete,
+                         keep_ref: keep_ref
+                       }}
+
+                    {:error, result} ->
+                      {:error,
+                       Error.new(
+                         :error,
+                         "cannot delete branch #{target.repo.slug}:#{branch}; branch kept",
+                         hint:
+                           String.trim(result.stderr) <>
+                             "; workspace removal continues and the branch remains available",
+                         details: %{path: bare, branch: branch, branch_kept: true}
+                       )}
+                  end
+                end
             end
         end
     end

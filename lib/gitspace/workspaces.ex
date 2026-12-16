@@ -16,7 +16,7 @@ defmodule Gitspace.Workspaces do
   alias Gitspace.{Checkouts, Config, Error, Marker, Projects, Repo}
   alias Gitspace.Index.{Checkout, Repository, Workspace, WorkspaceLabel, WorkspaceMember}
 
-  @spec reindex(Config.t()) :: {:ok, map()}
+  @spec reindex(Config.t()) :: {:ok, map()} | {:error, Error.t()}
   def reindex(%Config{} = config) do
     projects = Projects.list(config)
 

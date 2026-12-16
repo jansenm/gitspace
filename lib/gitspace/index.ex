@@ -7,7 +7,7 @@ defmodule Gitspace.Index do
   rebuilds it from git and the workspace markers.
   """
 
-  alias Gitspace.{Checkouts, Config, Lock, Projects, Repo, Repos, Workspaces}
+  alias Gitspace.{Checkouts, Config, Error, Lock, Projects, Repo, Repos, Workspaces}
   alias Gitspace.Index.{Checkout, Repository}
 
   @busy_retries 6
@@ -81,7 +81,7 @@ defmodule Gitspace.Index do
   end
 
   @doc "Rebuilds the cache from git and the workspace markers."
-  @spec reindex(Config.t(), keyword()) :: {:ok, map()}
+  @spec reindex(Config.t(), keyword()) :: {:ok, map()} | {:error, Error.t()}
   def reindex(%Config{} = config, opts \\ []) do
     ensure_started(config)
     discovered = Repos.discover(config)
@@ -128,38 +128,39 @@ defmodule Gitspace.Index do
         result
       end)
 
-    {:ok, workspace_result} = Workspaces.reindex(config)
-    missing = mark_missing_checkouts()
+    with {:ok, workspace_result} <- Workspaces.reindex(config) do
+      missing = mark_missing_checkouts()
 
-    imported =
-      repo_results
-      |> Enum.flat_map(fn
-        {:ok, summary} -> [summary]
-        _ -> []
-      end)
-      |> Enum.map(& &1.imported)
-      |> Enum.sum()
-
-    issues =
-      discovered.issues ++
-        Enum.flat_map(repo_results, fn
-          {:error, slug, error} -> [%{kind: :repository, repo: slug, reason: error.message}]
-          {:missing_mirror, slug} -> [%{kind: :missing_mirror, repo: slug}]
+      imported =
+        repo_results
+        |> Enum.flat_map(fn
+          {:ok, summary} -> [summary]
           _ -> []
         end)
+        |> Enum.map(& &1.imported)
+        |> Enum.sum()
 
-    {:ok,
-     %{
-       projects: length(Projects.list(config)),
-       repositories: length(repo_results),
-       discovered_repositories: discovered.discovered,
-       imported_checkouts: imported,
-       missing_checkouts: missing,
-       workspaces: workspace_result.workspaces,
-       workspace_members: workspace_result.members,
-       issues: issues ++ workspace_result.issues,
-       orphaned_workspaces: workspace_result.orphaned
-     }}
+      issues =
+        discovered.issues ++
+          Enum.flat_map(repo_results, fn
+            {:error, slug, error} -> [%{kind: :repository, repo: slug, reason: error.message}]
+            {:missing_mirror, slug} -> [%{kind: :missing_mirror, repo: slug}]
+            _ -> []
+          end)
+
+      {:ok,
+       %{
+         projects: length(Projects.list(config)),
+         repositories: length(repo_results),
+         discovered_repositories: discovered.discovered,
+         imported_checkouts: imported,
+         missing_checkouts: missing,
+         workspaces: workspace_result.workspaces,
+         workspace_members: workspace_result.members,
+         issues: issues ++ workspace_result.issues,
+         orphaned_workspaces: workspace_result.orphaned
+       }}
+    end
   end
 
   @spec migrations_path() :: Path.t()

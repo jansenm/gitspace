@@ -981,26 +981,50 @@ defmodule Gitspace.Repos do
                    {:ok, quarantine} <- quarantine_mirror(config, repo) do
                 case Repo.delete(repo) do
                   {:ok, _} ->
-                    Enum.each(projects, &Projects.delete(config, &1.name))
-                    if quarantine, do: _ = File.rm_rf(quarantine)
-                    _ = sync_index(config)
+                    project_warnings =
+                      Enum.flat_map(projects, fn project ->
+                        case Projects.delete(config, project.name) do
+                          :ok ->
+                            []
 
-                    {:ok,
-                     %{
-                       repository: repo.slug,
-                       removed_checkouts: count,
-                       mirror_removed: repo.bare_path,
-                       checkouts_kept: count,
-                       bundle: bundle
-                     }}
+                          {:error, error} ->
+                            ["cannot remove implicit project #{project.name}: #{error.message}"]
+                        end
+                      end)
+
+                    warnings =
+                      project_warnings ++
+                        quarantine_warnings(quarantine) ++ sync_warnings(sync_index(config))
+
+                    result = %{
+                      repository: repo.slug,
+                      removed_checkouts: count,
+                      mirror_removed: repo.bare_path,
+                      checkouts_kept: count,
+                      bundle: bundle
+                    }
+
+                    result =
+                      if warnings == [], do: result, else: Map.put(result, :warnings, warnings)
+
+                    {:ok, result}
 
                   {:error, reason} ->
-                    restore_mirror(quarantine, repo.bare_path)
+                    details = %{repo: repo.slug}
+
+                    details =
+                      case restore_mirror(quarantine, repo.bare_path) do
+                        :ok ->
+                          details
+
+                        {:error, restore_error} ->
+                          Map.put(details, :restore_error, restore_error)
+                      end
 
                     {:error,
                      Error.new(:error, "cannot remove repository #{repo.slug}",
                        hint: inspect(reason),
-                       details: %{repo: repo.slug}
+                       details: details
                      )}
                 end
               end
@@ -1066,11 +1090,35 @@ defmodule Gitspace.Repos do
 
   defp restore_mirror(quarantine, bare) do
     if File.dir?(quarantine) do
-      _ = File.rename(quarantine, bare)
-    end
+      case File.rename(quarantine, bare) do
+        :ok ->
+          :ok
 
-    :ok
+        {:error, reason} ->
+          {:error,
+           Error.new(:error, "cannot restore mirror #{bare} from #{quarantine}",
+             hint: :file.format_error(reason) |> to_string()
+           )}
+      end
+    else
+      :ok
+    end
   end
+
+  defp quarantine_warnings(nil), do: []
+
+  defp quarantine_warnings(quarantine) do
+    case File.rm_rf(quarantine) do
+      {:ok, _} ->
+        []
+
+      {:error, reason, path} ->
+        ["cannot remove quarantined mirror #{path}: #{:file.format_error(reason)}"]
+    end
+  end
+
+  defp sync_warnings(:ok), do: []
+  defp sync_warnings({:error, error}), do: [error.message]
 
   defp has_refs?(bare) do
     case Git.run(["for-each-ref", "--count=1"], cd: bare) do
@@ -1673,9 +1721,30 @@ defmodule Gitspace.Repos do
   end
 
   defp rollback_new_repo(repo, false, error) do
-    _ = Repo.delete(repo)
-    if repo.bare_path && File.dir?(repo.bare_path), do: File.rm_rf!(repo.bare_path)
-    {:error, error}
+    errors =
+      case Repo.delete(repo) do
+        {:ok, _} -> []
+        {:error, reason} -> ["cannot delete repository row #{repo.slug}: #{inspect(reason)}"]
+      end
+
+    errors =
+      if repo.bare_path && File.dir?(repo.bare_path) do
+        case File.rm_rf(repo.bare_path) do
+          {:ok, _} ->
+            errors
+
+          {:error, reason, path} ->
+            errors ++ ["cannot remove mirror #{path}: #{:file.format_error(reason)}"]
+        end
+      else
+        errors
+      end
+
+    if errors == [] do
+      {:error, error}
+    else
+      {:error, %{error | details: Map.merge(error.details, %{rollback_errors: errors})}}
+    end
   end
 
   defp rollback_new_repo(_repo, true, error), do: {:error, error}

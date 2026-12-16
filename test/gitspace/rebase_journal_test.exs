@@ -31,6 +31,21 @@ defmodule Gitspace.RebaseJournalTest do
     assert RebaseJournal.load(config) == nil
   end
 
+  test "load_result distinguishes missing from malformed journals", %{config: config} do
+    assert RebaseJournal.load_result(config) == :missing
+
+    File.write!(RebaseJournal.path(config), "{broken")
+    assert {:error, error} = RebaseJournal.load_result(config)
+    assert error.code == :invalid_config
+    assert error.message =~ "rebase journal"
+    assert RebaseJournal.load(config) == nil
+
+    assert {:error, %{code: :invalid_config}} =
+             RebaseJournal.record(config, "/tmp/wt", %{"status" => "rebased"})
+
+    assert File.read!(RebaseJournal.path(config)) == "{broken"
+  end
+
   test "returns errors when the journal cannot be written", %{config: config, dir: dir} do
     File.mkdir_p!(RebaseJournal.path(config))
     assert {:error, error} = RebaseJournal.save(config, %{"entries" => []})

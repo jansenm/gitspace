@@ -13,7 +13,7 @@ defmodule Gitspace.Bundle do
   overwritten.
   """
 
-  alias Gitspace.{Config, Env, Error, Layout, Projects, Repo, Repos}
+  alias Gitspace.{AtomicFile, Config, Env, Error, Layout, Projects, Repo, Repos}
   alias Gitspace.Index.Repository
 
   @schema_version 1
@@ -488,11 +488,20 @@ defmodule Gitspace.Bundle do
       Enum.reduce(created_projects, [], fn project, errors ->
         case Projects.delete(config, project.name) do
           :ok ->
-            if not project.existed? do
-              _ = File.rm_rf(project.path)
-            end
+            if project.existed? do
+              errors
+            else
+              case File.rm_rf(project.path) do
+                {:ok, _} ->
+                  errors
 
-            errors
+                {:error, reason, path} ->
+                  [
+                    "cannot roll back project directory #{path}: #{:file.format_error(reason)}"
+                    | errors
+                  ]
+              end
+            end
 
           {:error, error} ->
             ["cannot roll back project #{project.name}: #{error.message}" | errors]
@@ -606,13 +615,8 @@ defmodule Gitspace.Bundle do
         |> Enum.sort_by(fn {key, _} -> key end)
         |> Enum.map_join("", fn {key, value} -> "#{key}=#{dotenv_value(value)}\n" end)
 
-      File.mkdir_p!(Path.dirname(path))
-      File.write!(path, body)
-      if secret?, do: File.chmod!(path, 0o600)
-      :ok
+      write_file(path, body, if(secret?, do: 0o600))
     end
-  rescue
-    error -> {:error, Error.new(:error, "cannot write #{path}", hint: Exception.message(error))}
   end
 
   defp write_secret_example(_path, _project, []), do: :ok
@@ -626,12 +630,23 @@ defmodule Gitspace.Bundle do
           "# Copy this file to .env.secrets and fill the values.\n" <>
           Enum.map_join(secrets, "", fn key -> "#{key}=\n" end)
 
-      File.mkdir_p!(Path.dirname(path))
-      File.write!(path, body)
-      :ok
+      write_file(path, body, nil)
     end
-  rescue
-    error -> {:error, Error.new(:error, "cannot write #{path}", hint: Exception.message(error))}
+  end
+
+  defp write_file(path, body, mode) do
+    opts = if mode, do: [mode: mode], else: []
+
+    case AtomicFile.write(path, body, opts) do
+      :ok ->
+        :ok
+
+      {:error, reason} ->
+        {:error,
+         Error.new(:error, "cannot write #{path}",
+           hint: :file.format_error(reason) |> to_string()
+         )}
+    end
   end
 
   defp dotenv_value(value) do

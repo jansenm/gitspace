@@ -35,21 +35,25 @@ defmodule Gitspace.CLI.Doctor do
           :check -> nil
         end
 
-      fixes = if mode == :fix, do: fix(config, progress), else: []
-      reindex = if mode == :reindex, do: reindex(config, progress), else: nil
-      checks = checks(config)
-      summary = summarize(checks)
+      with {:ok, reindex} <- maybe_reindex(mode, config, progress) do
+        fixes = if mode == :fix, do: fix(config, progress), else: []
+        checks = checks(config)
+        summary = summarize(checks)
 
-      {:ok,
-       %{
-         checks: checks,
-         fixes: fixes,
-         reindex: reindex,
-         summary: summary,
-         ready: summary.fail == 0
-       }, &render/1}
+        {:ok,
+         %{
+           checks: checks,
+           fixes: fixes,
+           reindex: reindex,
+           summary: summary,
+           ready: summary.fail == 0
+         }, &render/1}
+      end
     end
   end
+
+  defp maybe_reindex(:reindex, config, progress), do: Index.reindex(config, on_progress: progress)
+  defp maybe_reindex(_mode, _config, _progress), do: {:ok, nil}
 
   def help do
     """
@@ -472,11 +476,6 @@ defmodule Gitspace.CLI.Doctor do
       {:ok, %{stdout: out}} -> String.trim(out) == ""
       {:error, _} -> false
     end
-  end
-
-  defp reindex(config, progress) do
-    {:ok, summary} = Index.reindex(config, on_progress: progress)
-    summary
   end
 
   defp journal_mode do

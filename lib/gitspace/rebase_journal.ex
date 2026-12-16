@@ -17,12 +17,52 @@ defmodule Gitspace.RebaseJournal do
 
   @spec load(Config.t()) :: map() | nil
   def load(%Config{} = config) do
-    with {:ok, body} <- File.read(path(config)),
-         {:ok, %{} = data} <- Jason.decode(body),
-         {:ok, normalized} <- normalize(data) do
-      normalized
-    else
+    case load_result(config) do
+      {:ok, journal} -> journal
       _ -> nil
+    end
+  end
+
+  @doc """
+  Loads the journal with an explicit result.
+
+  Distinguishes a missing journal from an unreadable or malformed one so
+  commands that write the journal never silently overwrite a corrupt file.
+  """
+  @spec load_result(Config.t()) :: {:ok, map()} | :missing | {:error, Error.t()}
+  def load_result(%Config{} = config) do
+    target = path(config)
+
+    case File.read(target) do
+      {:ok, body} ->
+        with {:ok, %{} = data} <- Jason.decode(body),
+             {:ok, normalized} <- normalize(data) do
+          {:ok, normalized}
+        else
+          {:error, reason} when is_atom(reason) ->
+            {:error,
+             Error.new(:invalid_config, "cannot read rebase journal #{target}",
+               hint: "delete the journal or run `gitspace rebase --abort` to clear it",
+               details: %{reason: inspect(reason)}
+             )}
+
+          {:error, error} ->
+            {:error,
+             Error.new(:invalid_config, "cannot read rebase journal #{target}",
+               hint: Exception.message(error),
+               details: %{path: target}
+             )}
+        end
+
+      {:error, :enoent} ->
+        :missing
+
+      {:error, reason} ->
+        {:error,
+         Error.new(:error, "cannot read rebase journal #{target}",
+           hint: :file.format_error(reason) |> to_string(),
+           details: %{path: target}
+         )}
     end
   end
 
@@ -60,19 +100,28 @@ defmodule Gitspace.RebaseJournal do
 
   @spec record(Config.t(), String.t(), map()) :: :ok | {:error, Error.t()}
   def record(%Config{} = config, path, attrs) do
-    journal = load(config) || %{"entries" => []}
-    entries = Map.get(journal, "entries", [])
-    existing = Enum.find(entries, &(&1["path"] == path))
-    merged = Map.merge(existing || %{"path" => path}, attrs)
+    with {:ok, journal} <- existing_journal(config) do
+      entries = Map.get(journal, "entries", [])
+      existing = Enum.find(entries, &(&1["path"] == path))
+      merged = Map.merge(existing || %{"path" => path}, attrs)
 
-    entries =
-      if existing do
-        Enum.map(entries, fn entry -> if entry["path"] == path, do: merged, else: entry end)
-      else
-        entries ++ [merged]
-      end
+      entries =
+        if existing do
+          Enum.map(entries, fn entry -> if entry["path"] == path, do: merged, else: entry end)
+        else
+          entries ++ [merged]
+        end
 
-    save(config, Map.put(journal, "entries", entries))
+      save(config, Map.put(journal, "entries", entries))
+    end
+  end
+
+  defp existing_journal(config) do
+    case load_result(config) do
+      {:ok, journal} -> {:ok, journal}
+      :missing -> {:ok, %{"entries" => []}}
+      {:error, error} -> {:error, error}
+    end
   end
 
   defp normalize(data) when is_map(data) do
