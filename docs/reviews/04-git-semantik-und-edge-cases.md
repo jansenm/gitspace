@@ -22,18 +22,6 @@ Die Git-Integration ist überwiegend sauber gekapselt: Argumente werden als List
 - Reihenfolge klären: Für Branches mit konfiguriertem Upstream sollte der Upstream (oder ein explizit aufgezeichneter Base) Vorrang vor dem Projektdefault haben; `origin/<default>` nur als letzter Fallback für Branches ohne Upstream.
 - Dokumentation/README und Tests für Release-Branches mit abweichendem Upstream ergänzen.
 
-### F-04-07 – Remote-Namen mit `/` und option-artige Remotes in Push/Fetch
-
-**Schwere:** Niedrig/Mittel  
-**Orte:** `lib/gitspace/git/publish.ex:68-131,133-157`, `lib/gitspace/git/mirror.ex:108-125`
-
-`Publish.select_remote/3` akzeptiert nur Remotes aus `git remote`, aber `upstream_remote/1` trennt den Upstream-String am **ersten** `/`. Ein Remote-Name mit `/` (Git erlaubt solche Namen) wird dadurch falsch abgeschnitten; die Funktion fällt dann möglicherweise auf `prefer_remote/1` zurück und pusht auf `origin` statt auf den konfigurierten Remote. Zudem wird der Remote-Name bei `git push` ohne `--` als Argument übergeben; bei ungewöhnlichen Remote-Namen (beginnend mit `-`) ist die Option-/Argumentgrenze nicht abgesichert.
-
-**Empfehlung:**
-- Upstream-Refs über `git config branch.<name>.remote` und `branch.<name>.merge` ermitteln, statt den String zu splitten.
-- Bei Git-Aufrufen mit Remote-/Ref-Namen `--` verwenden, wo Git es unterstützt, und Remote-Namen gegen erlaubte Zeichen validieren.
-- Test mit Remote-Namen mit `/` und mit explizitem `--remote`.
-
 ### F-04-08 – `Layout.valid_ref?/1` und `valid_topic?/1` sind nicht deckungsgleich mit Git-Regeln für Sonderzeichen
 
 **Schwere:** Niedrig  

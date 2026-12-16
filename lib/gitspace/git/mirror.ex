@@ -111,7 +111,7 @@ defmodule Gitspace.Git.Mirror do
         prune_args(opts) ++
         tag_args(opts) ++
         force_args(opts) ++
-        ["origin"]
+        ["--", "origin"]
 
     output =
       Git.run!(args,

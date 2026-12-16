@@ -78,7 +78,7 @@ defmodule Gitspace.Git.Publish do
          )}
 
       is_binary(override) ->
-        {:ok, override}
+        validate_remote(override)
 
       remotes == [] ->
         {:error,
@@ -89,11 +89,33 @@ defmodule Gitspace.Git.Publish do
          )}
 
       true ->
-        case upstream_remote(status.upstream) do
-          nil -> prefer_remote(remotes)
-          remote -> if remote in remotes, do: {:ok, remote}, else: prefer_remote(remotes)
+        case configured_remote(worktree, status) do
+          nil ->
+            prefer_remote(remotes)
+
+          remote ->
+            if remote in remotes, do: validate_remote(remote), else: prefer_remote(remotes)
         end
     end
+  end
+
+  defp validate_remote(remote) do
+    if valid_remote_name?(remote) do
+      {:ok, remote}
+    else
+      {:error,
+       failure(
+         :refused,
+         "unsafe remote name: #{inspect(remote)}",
+         "remote names must start with an alphanumeric character and may contain letters, digits, '.', '_', '-' and '/'"
+       )}
+    end
+  end
+
+  defp valid_remote_name?(remote) do
+    is_binary(remote) and
+      Regex.match?(~r/^[A-Za-z0-9][A-Za-z0-9._\/-]*$/, remote) and
+      not String.contains?(remote, "..")
   end
 
   defp prefer_remote(remotes) do
@@ -121,14 +143,21 @@ defmodule Gitspace.Git.Publish do
     end
   end
 
-  defp upstream_remote(nil), do: nil
+  defp configured_remote(worktree, %Status{branch: branch}) when is_binary(branch) do
+    case Git.run(["config", "--get", "branch.#{branch}.remote"], cd: worktree) do
+      {:ok, %{stdout: out}} ->
+        case String.trim(out) do
+          "" -> nil
+          "." -> nil
+          remote -> remote
+        end
 
-  defp upstream_remote(upstream) do
-    case String.split(upstream, "/", parts: 2) do
-      [remote, _branch] when remote != "" -> remote
-      _ -> nil
+      {:error, _} ->
+        nil
     end
   end
+
+  defp configured_remote(_worktree, _status), do: nil
 
   defp execute(worktree, status, remote, dry_run?, force) do
     branch = status.branch
@@ -138,7 +167,7 @@ defmodule Gitspace.Git.Publish do
     args =
       ["push", "--porcelain", "--set-upstream"] ++
         force_args(force) ++
-        if(dry_run?, do: ["--dry-run"], else: []) ++ [remote, refspec]
+        if(dry_run?, do: ["--dry-run"], else: []) ++ ["--", remote, refspec]
 
     commits = commits_not_on_remotes(worktree)
 

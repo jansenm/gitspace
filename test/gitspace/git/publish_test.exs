@@ -130,6 +130,39 @@ defmodule Gitspace.Git.PublishTest do
     assert ref!(bare, "refs/heads/main") == main
   end
 
+  test "uses the configured remote name with a slash instead of splitting upstream", %{
+    bare: bare,
+    path: path
+  } do
+    backup = remote_repo!()
+    Git.run!(["remote", "add", "team/backup", backup], cd: path)
+    Git.run!(["config", "branch.main.remote", "team/backup"], cd: path)
+    Git.run!(["config", "branch.main.merge", "refs/heads/main"], cd: path)
+    commit!(path, "first")
+
+    assert {:ok, result} = Publish.run(path)
+
+    assert result.remote == "team/backup"
+    assert result.status == :pushed
+    assert ref!(backup, "refs/heads/main") == head!(path)
+
+    assert {:error, _} =
+             Git.run(["rev-parse", "--verify", "--quiet", "refs/heads/main"], cd: bare)
+  end
+
+  test "rejects option-like remote names", %{path: path} do
+    evil = remote_repo!()
+    Git.run!(["remote", "add", "--", "-evil", evil], cd: path)
+    commit!(path, "first")
+
+    assert {:error, failure} = Publish.run(path, remote: "-evil")
+    assert failure.kind == :refused
+    assert failure.message =~ "unsafe remote name"
+
+    assert {:error, _} =
+             Git.run(["rev-parse", "--verify", "--quiet", "refs/heads/main"], cd: evil)
+  end
+
   test "refuses a detached HEAD", %{path: path} do
     commit!(path, "first")
     Git.run!(["checkout", "--detach"], cd: path)
