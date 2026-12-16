@@ -105,7 +105,6 @@ defmodule Gitspace.CLI.Completion do
       prev in ~w(--kind) -> {:static, ~w(worktree clone)}
       prev in ~w(--source) -> {:static, ~w(managed external)}
       prev in ~w(--shell) -> {:static, ~w(bash zsh fish)}
-      prev in ~w(--ide) -> {:static, ~w(code zed cursor)}
       prev in ~w(--project) -> {:data, [:projects]}
       prev in ~w(--workspace) -> {:data, [:workspace_names]}
       prev in ~w(--label) -> {:data, [:labels]}
