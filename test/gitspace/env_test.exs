@@ -160,6 +160,21 @@ defmodule Gitspace.EnvTest do
     assert values["ALLOWED"] == Env.process_env()["PATH"]
   end
 
+  test "env --values rejects interpolation of arbitrary process secrets", %{
+    project_path: project_path
+  } do
+    System.put_env("AWS_SECRET_ACCESS_KEY", "aws-secret-value")
+    on_exit(fn -> System.delete_env("AWS_SECRET_ACCESS_KEY") end)
+
+    File.write!(Path.join(project_path, ".env"), "LEAK=${AWS_SECRET_ACCESS_KEY}\n")
+
+    {output, 7} = cli(["env", "demo@dev:a", "--values", "--json"])
+    decoded = Jason.decode!(output)
+    assert decoded["error"]["code"] == "invalid_config"
+    assert decoded["error"]["message"] =~ "AWS_SECRET_ACCESS_KEY"
+    refute output =~ "aws-secret-value"
+  end
+
   test "workspace env ls resolves the workspace context", %{
     project_path: project_path,
     workspace_path: workspace_path

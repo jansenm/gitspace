@@ -151,6 +151,25 @@ defmodule Gitspace.CLI.TasksTest do
     assert hd(result.failed).reason =~ "changed after discovery"
   end
 
+  test "replacing a trusted task script with a symlink is refused before execution", %{
+    config: config,
+    workspace: workspace
+  } do
+    path = script(workspace, "a", "build", "#!/bin/sh\necho original\n")
+    {_, 0} = cli(["tasks", "allow", "vemags@dev", "--yes"])
+
+    {:ok, plan} = Tasks.plan(config, "vemags@dev", "build", [])
+    outside = Path.join(Fixtures.tmp_dir!("task-swap"), "evil")
+    File.write!(outside, "#!/bin/sh\necho evil\n")
+    File.chmod!(outside, 0o755)
+    File.rm!(path)
+    File.ln_s!(outside, path)
+
+    result = Tasks.run(config, plan, output: :capture, print: false)
+    assert length(result.failed) == 1
+    assert hd(result.failed).reason =~ "changed after discovery"
+  end
+
   test "exec runs the same command in every member", %{workspace: workspace} do
     a = member_path(workspace, "a")
     b = member_path(workspace, "b")

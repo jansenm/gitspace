@@ -233,6 +233,48 @@ defmodule Gitspace.BundleTest do
     assert {:error, _} = Projects.get(config, "dry-project")
   end
 
+  test "rejects unsafe remote URLs and missing URLs before planning", %{config: config} do
+    for url <- ["-oops", "ext::sh -c true", "helper::repo", "https://example.com/a\nb"] do
+      bundle = %{
+        "app" => "gitspace",
+        "schema_version" => 1,
+        "repos" => [
+          %{
+            "alias" => "evil",
+            "origin_kind" => "remote",
+            "remote_url" => url,
+            "remote_key" => "example.com/evil"
+          }
+        ],
+        "projects" => []
+      }
+
+      assert {:error, error} = Bundle.import_bundle(config, bundle, dry_run: true)
+      assert error.code == :invalid_config
+      assert error.message =~ "invalid remote_url"
+      assert is_binary(error.details.reason)
+      assert {:error, _} = Repos.get(config, "evil")
+    end
+
+    missing_url = %{
+      "app" => "gitspace",
+      "schema_version" => 1,
+      "repos" => [
+        %{
+          "alias" => "missing-url",
+          "origin_kind" => "remote",
+          "remote_url" => nil,
+          "remote_key" => "example.com/missing"
+        }
+      ],
+      "projects" => []
+    }
+
+    assert {:error, error} = Bundle.import_bundle(config, missing_url, dry_run: true)
+    assert error.code == :invalid_config
+    assert error.message =~ "no remote_url"
+  end
+
   test "rejects a foreign or future bundle", %{config: config} do
     assert {:error, error} =
              Bundle.import_bundle(config, %{"app" => "other", "schema_version" => 1})

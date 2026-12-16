@@ -222,6 +222,7 @@ defmodule Gitspace.Bundle do
 
     with {:ok, alias_name} <- valid_alias(alias_name),
          :ok <- unique_alias(acc, alias_name, url),
+         {:ok, url} <- valid_bundle_url(alias_name, url),
          {:ok, key} <- bundle_key(entry, url),
          {:ok, target} <- resolve_target(alias_name, key, url) do
       if target.conflict do
@@ -286,6 +287,27 @@ defmodule Gitspace.Bundle do
       {:ok, _other} ->
         {:error, Error.new(:conflict, "duplicate repository alias in bundle: #{alias_name}")}
     end
+  end
+
+  defp valid_bundle_url(alias_name, url) when is_binary(url) and url != "" do
+    case Repos.validate_url(url) do
+      :ok ->
+        {:ok, url}
+
+      {:error, error} ->
+        {:error,
+         Error.new(:invalid_config, "repository #{alias_name} has an invalid remote_url",
+           hint: error.hint,
+           details: %{repo: alias_name, reason: error.message}
+         )}
+    end
+  end
+
+  defp valid_bundle_url(alias_name, _url) do
+    {:error,
+     Error.new(:invalid_config, "repository #{alias_name} has no remote_url",
+       hint: "local repositories cannot be imported from a bundle"
+     )}
   end
 
   defp bundle_key(entry, url) do

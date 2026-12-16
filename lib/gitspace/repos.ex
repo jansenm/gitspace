@@ -1800,9 +1800,11 @@ defmodule Gitspace.Repos do
 
   defp validate_remote_key(_key), do: :ok
 
-  defp validate_url(""), do: {:error, Error.new(:usage, "repository URL is required")}
+  @doc false
+  @spec validate_url(String.t()) :: :ok | {:error, Error.t()}
+  def validate_url(""), do: {:error, Error.new(:usage, "repository URL is required")}
 
-  defp validate_url(url) when is_binary(url) do
+  def validate_url(url) when is_binary(url) do
     cond do
       String.starts_with?(url, "-") ->
         {:error,
@@ -1823,6 +1825,8 @@ defmodule Gitspace.Repos do
         :ok
     end
   end
+
+  def validate_url(_url), do: {:error, Error.new(:usage, "repository URL is required")}
 
   defp resolve_source(source, remote_name) do
     path = Path.expand(source)

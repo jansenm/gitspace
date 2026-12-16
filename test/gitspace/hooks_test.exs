@@ -175,6 +175,26 @@ defmodule Gitspace.HooksTest do
     refute Hooks.unchanged?(setup)
   end
 
+  test "a trusted hook replaced by a symlink is not trusted or run", %{
+    config: config,
+    dev_result: dev_result
+  } do
+    assert {:ok, _} = Hooks.allow(config, "demo@dev")
+    [member] = dev_result.members
+    hook = Path.join(member.path, ".gitspace/hooks/setup")
+    outside = Path.join(Fixtures.tmp_dir!("hook-swap"), "evil")
+    File.write!(outside, "#!/bin/sh\nexit 0\n")
+    File.chmod!(outside, 0o755)
+    File.rm!(hook)
+    File.ln_s!(outside, hook)
+
+    assert {:ok, %{hooks: hooks}} = Hooks.discover(config, "demo@dev")
+    refute Enum.any?(hooks, &(&1.kind == :setup))
+
+    assert {:ok, %{status: :none, ran: []}} =
+             Hooks.run(config, "demo@dev", :setup, mode: :explicit)
+  end
+
   test "a trusted hook runs automatically on a trusted ref", %{config: config} do
     assert {:ok, _} = Hooks.allow(config, "demo@dev")
 

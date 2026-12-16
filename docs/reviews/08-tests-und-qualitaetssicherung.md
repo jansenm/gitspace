@@ -41,23 +41,6 @@ Die README nennt selbst, dass eine vollständige automatisierte PTY-Suite fehlt.
 - PTY-Testhelfer (z. B. `script`, `expect` oder Python-`pty` über Port) für die wichtigsten Dialoge; mindestens Smoke-Tests für occupied-branch-Dialog, Ja/Nein-Bestätigung, Shell-Job-Control und `NO_PROMPT`.
 - Tests deterministisch mit Timeouts und ohne Abhängigkeit von Host-Terminalgrößen gestalten.
 
-### F-08-06 – Security-Randfälle sind nicht als Tests abgedeckt
-
-**Schwere:** Mittel/Hoch  
-**Orte:** `test/gitspace/hooks_test.exs`, `test/gitspace/cli/tasks_test.exs`, `test/gitspace/env_test.exs`, `test/gitspace/projects_test.exs` (bzw. `cli/project_test.exs`), `test/gitspace/safety_test.exs`
-
-Es fehlen gezielte Tests für die in Review 01/04 gefundenen Risiken:
-
-- Symlinks als Hooks/Task-Skript/Elternverzeichnis von `--at`,
-- untracked Dateinamen, die mit `-` beginnen, beim `tar`-Archivieren,
-- `.env`-Interpolation von Prozessvariablen (`${AWS_SECRET}`) und `env --values`,
-- Git-Env-Bereinigung (`GIT_CONFIG_PARAMETERS` etc.),
-- URL-Validierung (führendes `-`, `ext::`, `file://`) und Bundle-Import mit solchen URLs,
-- Trust-Hash-Änderung zwischen Prüfung und Ausführung (TOCTOU) sowie Änderung der Dateimodi/Symlinkziele.
-
-**Empfehlung:**
-- Jeden Sicherheitsbefund zuerst mit einem fehlschlagenden Test festhalten (Regressionstests), danach fixen; Tests mit klarer Dokumentation der erwarteten Ablehnung/Warnung.
-
 ### F-08-07 – Git-Edge-Cases nur teilweise abgedeckt
 
 **Schwere:** Mittel  

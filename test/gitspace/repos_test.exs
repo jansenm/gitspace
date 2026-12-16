@@ -25,6 +25,19 @@ defmodule Gitspace.ReposTest do
     end
   end
 
+  test "set_remote_url rejects option-like URLs and transport helpers", %{config: config} do
+    source = Fixtures.source_repo!()
+    {:ok, repo} = Repos.add(config, Fixtures.repo_url(source), name: "demo")
+
+    for url <- ["-oops", "ext::sh -c true"] do
+      assert {:error, error} = Repos.set_remote_url(config, repo, url)
+      assert error.code == :usage
+    end
+
+    assert {:ok, unchanged} = Repos.get(config, "demo")
+    assert unchanged.remote_url == repo.remote_url
+  end
+
   test "the same remote under another name is a conflict", %{config: config} do
     source = Fixtures.source_repo!()
     assert {:ok, _} = Repos.add(config, Fixtures.repo_url(source), name: "demo")

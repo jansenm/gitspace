@@ -53,6 +53,34 @@ defmodule Gitspace.GitTest do
     end
   end
 
+  test "scrubs git worktree, index and split config environment variables" do
+    dir = Fixtures.source_repo!()
+    evil_index = Path.join(Fixtures.tmp_dir!("git-index"), "index")
+
+    vars = %{
+      "GIT_WORK_TREE" => "/nonexistent",
+      "GIT_INDEX_FILE" => evil_index,
+      "GIT_OBJECT_DIRECTORY" => "/nonexistent/objects",
+      "GIT_ALTERNATE_OBJECT_DIRECTORIES" => "/nonexistent/alt",
+      "GIT_COMMON_DIR" => "/nonexistent/common",
+      "GIT_NAMESPACE" => "evil",
+      "GIT_CONFIG_COUNT" => "1",
+      "GIT_CONFIG_KEY_0" => "test.injected",
+      "GIT_CONFIG_VALUE_0" => "yes"
+    }
+
+    for {key, value} <- vars, do: System.put_env(key, value)
+
+    try do
+      assert Git.run!(["rev-parse", "--show-toplevel"], cd: dir)
+             |> String.trim() == Path.expand(dir)
+
+      assert {:error, _} = Git.run(["config", "--get", "test.injected"], cd: dir)
+    after
+      for {key, _} <- vars, do: System.delete_env(key)
+    end
+  end
+
   test "passes extra environment to the child" do
     dir = Fixtures.source_repo!()
     out = Git.run!(["var", "GIT_AUTHOR_IDENT"], cd: dir, env: [{"GIT_AUTHOR_NAME", "Agent"}])
