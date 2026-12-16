@@ -40,7 +40,7 @@ its `error.code` retains the underlying cause when there is a single one.
 | `shell` | rejected with usage error (exit 2); streams shell I/O |
 | `env --shell` | rejected with usage error (exit 2); prints shell export lines |
 | `config export` | rejected with usage error when `--json` is combined; without `--json` its stdout is the raw versioned bundle JSON |
-| `completion bsh\|zsh\|fish` | prints a shell completion script, not a JSON envelope |
+| `completion bash\|zsh\|fish` | prints a shell completion script, not a JSON envelope |
 | `help`, `version`, `__complete` | meta/plumbing output, not a JSON envelope |
 
 JSON output keeps stdout a single document; diagnostics, hook output and
