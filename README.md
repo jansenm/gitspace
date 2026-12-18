@@ -36,7 +36,7 @@ Further documentation:
 or redirect stdout). Those exceptions return a usage error (exit 2) when combined with
 `--json` and are listed by `gitspace help` and `gitspace help <command>`.
 
-562 checks (558 tests, 4 properties) in ~147 s.
+563 checks (559 tests, 4 properties) in ~145 s.
 
 ## Commands
 
@@ -187,7 +187,9 @@ member or repository alias:
 A scoped hook overrides the generic config hook of the same kind for that repository;
 other repositories still use the generic hook when present. Local
 `.gitspace/hooks/<kind>` or `.gitspace/tasks/<name>` definitions in a member checkout
-override both config-repo definitions. Secrets still belong in project/workspace env
+override both config-repo definitions. In workspace/member environments the absolute
+config-checkout path is available as `GITSPACE_CONFIG_REPO`, including
+`${GITSPACE_CONFIG_REPO}` in dotenv files. Secrets still belong in project/workspace env
 files and `.env.secrets`, never in the config repository.
 
 ### `co` and branch modes
@@ -446,13 +448,17 @@ through `script(1)` so job control works; `-c` runs directly and returns the
 command's exit status.
 
 `GITSPACE_*` values set for children: `PROJECT`, `TOPIC`, `WORKSPACE`, `MEMBER`,
-`REPO`, `BRANCH`, `PATH`, `PROJECT_PATH`, `WORKSPACE_PATH`, `IDENTITY`, `BASE`,
-`ID`.
+`REPO`, `BRANCH`, `PATH`, `PROJECT_PATH`, `WORKSPACE_PATH`, `CONFIG_REPO`,
+`IDENTITY`, `BASE`, `ID`.
 
 `GITSPACE_PROJECT_PATH` and `GITSPACE_WORKSPACE_PATH` are absolute paths. The
 workspace path is `<project.path>/<slug(topic)>`, so a topic `feature/x` lives
 in `<project.path>/feature-x`. `GITSPACE_PATH` is the path of the resolved
-target (a checkout, a workspace or a project).
+target (a checkout, a workspace or a project). `GITSPACE_CONFIG_REPO` is the
+absolute path of the workspace's dedicated config-repository checkout when the
+project has one; it is omitted for project targets and for workspaces without a
+config-repo member. It can be interpolated in dotenv files as
+`${GITSPACE_CONFIG_REPO}` and is available to hooks, tasks, `exec` and shells.
 
 `GITSPACE_BASE` is the ref the workspace was created from, not the feature
 branch name. `GITSPACE_ID` is a stable short workspace id. Both are generic

@@ -69,6 +69,7 @@ defmodule Gitspace.EnvTest do
     assert values["GITSPACE_PATH"] == data.path
     assert values["GITSPACE_PROJECT_PATH"] == Path.join(config.projects_root, "demo")
     assert values["GITSPACE_WORKSPACE_PATH"] == Path.join([config.projects_root, "demo", "dev"])
+    refute Map.has_key?(values, "GITSPACE_CONFIG_REPO")
     assert sources["GITSPACE_MEMBER"] == "gitspace"
 
     assert data.path == Path.join([config.projects_root, "demo", "dev", "a"])

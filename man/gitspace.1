@@ -1085,6 +1085,7 @@ commands also set
 .BR GITSPACE_PATH ,
 .BR GITSPACE_PROJECT_PATH ,
 .BR GITSPACE_WORKSPACE_PATH ,
+.BR GITSPACE_CONFIG_REPO ,
 .BR GITSPACE_IDENTITY ,
 .B GITSPACE_BASE
 and
@@ -1096,6 +1097,10 @@ so topic
 .I feature/x
 lives in
 .IR <project.path>/feature-x .
+.B GITSPACE_CONFIG_REPO
+is the absolute path of the workspace's dedicated config-repository checkout
+when the project has one; it is omitted for project targets and workspaces
+without a config-repo member, and can be interpolated in dotenv files.
 These names are reserved; dotenv files must not assign them.
 .SH SHELL INTEGRATION
 The path listings are designed to be composed with

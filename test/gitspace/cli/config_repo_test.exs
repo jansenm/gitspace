@@ -1,7 +1,18 @@
 defmodule Gitspace.CLI.ConfigRepoTest do
   use Gitspace.IndexCase, async: false
 
-  alias Gitspace.{Config, Create, Fixtures, Hooks, Marker, Projects, Repos, Tasks, Workspaces}
+  alias Gitspace.{
+    Config,
+    Create,
+    Env,
+    Fixtures,
+    Hooks,
+    Marker,
+    Projects,
+    Repos,
+    Tasks,
+    Workspaces
+  }
 
   setup %{config: config} do
     :ok = Config.save(config)
@@ -264,6 +275,42 @@ defmodule Gitspace.CLI.ConfigRepoTest do
     {workspace, 0} = cli(["workspace", "new", "second@topic", "--own", "app", "--json"])
     members = Jason.decode!(workspace)["data"]["members"]
     assert Enum.any?(members, &(&1["repo"] == "cfg2" and &1["role"] == "config"))
+  end
+
+  test "GITSPACE_CONFIG_REPO exposes the config checkout path to env files and hooks", %{
+    config: config
+  } do
+    {:ok, _} = Create.co(config, "demo", "main", topic: "envvar")
+    assert {:ok, workspace} = Workspaces.get(config, "demo@envvar")
+    {config_member, app_member} = split_members(workspace)
+    config_checkout = config_member.checkout.path
+
+    assert {:ok, project} = Projects.get(config, "demo")
+    File.write!(Path.join(project.path, ".env"), "CONFIG_ROOT=${GITSPACE_CONFIG_REPO}\n")
+
+    assert {:ok, data} = Env.resolve(config, "demo@envvar:app")
+    values = Map.new(data.entries, &{&1.key, &1.value})
+    assert data.context["GITSPACE_CONFIG_REPO"] == config_checkout
+    assert values["CONFIG_ROOT"] == config_checkout
+
+    assert Env.context_vars(config, "demo@envvar:app")["GITSPACE_CONFIG_REPO"] == config_checkout
+    assert Env.context_vars(config, "demo@envvar")["GITSPACE_CONFIG_REPO"] == config_checkout
+
+    assert {:ok, project_data} = Env.resolve(config, "project:demo")
+    project_values = Map.new(project_data.entries, &{&1.key, &1.value})
+    refute Map.has_key?(project_data.context, "GITSPACE_CONFIG_REPO")
+    assert project_values["CONFIG_ROOT"] == "${GITSPACE_CONFIG_REPO}"
+
+    write_executable(Path.join(config_checkout, ".gitspace/hooks/setup"), """
+    #!/bin/sh
+    printf '%s' "$GITSPACE_CONFIG_REPO" > config-repo-env.txt
+    """)
+
+    assert {:ok, _} = Hooks.allow(config, "demo@envvar")
+    assert {:ok, %{status: :ok}} = Hooks.run(config, "demo@envvar", :setup, mode: :explicit)
+
+    assert File.read!(Path.join(app_member.checkout.path, "config-repo-env.txt")) ==
+             config_checkout
   end
 
   test "attach a config repo to an existing project and workspace", %{config: config} do

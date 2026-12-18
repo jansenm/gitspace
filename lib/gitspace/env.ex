@@ -339,6 +339,25 @@ defmodule Gitspace.Env do
 
   defp workspace_dir(_workspace), do: nil
 
+  defp config_repo_path(%Workspace{members: members}) when is_list(members) do
+    case Enum.find(members, &(&1.role == "config")) do
+      %WorkspaceMember{checkout: %Checkout{path: path}} when is_binary(path) -> abs_path(path)
+      _ -> nil
+    end
+  end
+
+  defp config_repo_path(%Workspace{id: id}) when is_binary(id) do
+    from(m in WorkspaceMember,
+      join: c in assoc(m, :checkout),
+      where: m.workspace_id == ^id and m.role == "config",
+      select: c.path
+    )
+    |> Repo.one()
+    |> abs_path()
+  end
+
+  defp config_repo_path(_workspace), do: nil
+
   defp project_path(%Projects{path: path}) when is_binary(path), do: Path.expand(path)
 
   defp project_path(_project), do: nil
@@ -433,6 +452,7 @@ defmodule Gitspace.Env do
       "GITSPACE_PATH" => abs_path(ctx.path),
       "GITSPACE_PROJECT_PATH" => project_path(ctx.project),
       "GITSPACE_WORKSPACE_PATH" => workspace_dir(ctx.workspace),
+      "GITSPACE_CONFIG_REPO" => config_repo_path(ctx.workspace),
       "GITSPACE_IDENTITY" => repo && repo.remote_key,
       "GITSPACE_BASE" => workspace_base(ctx.workspace),
       "GITSPACE_ID" => workspace_id(ctx.workspace)
@@ -501,6 +521,7 @@ defmodule Gitspace.Env do
           "GITSPACE_PATH",
           "GITSPACE_PROJECT_PATH",
           "GITSPACE_WORKSPACE_PATH",
+          "GITSPACE_CONFIG_REPO",
           "GITSPACE_IDENTITY",
           "GITSPACE_BASE",
           "GITSPACE_ID"
