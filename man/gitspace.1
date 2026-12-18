@@ -485,8 +485,11 @@ and
 .B \-\-default-ref
 set the derivation defaults.
 .TP
-.B gitspace project ls [\-\-refresh] [\-\-json]
+.B gitspace project ls [\-\-verbose] [\-\-refresh] [\-\-json]
 List projects. With
+.BR \-\-verbose ,
+also show comma-separated member repositories, the config repository, branch
+template, default ref, description and source. With
 .BR \-\-refresh ,
 recompute cached checkout status before showing the counters.
 .TP

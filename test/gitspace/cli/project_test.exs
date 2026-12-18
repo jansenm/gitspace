@@ -67,6 +67,50 @@ defmodule Gitspace.CLI.ProjectTest do
     assert length(Jason.decode!(shown)["data"]["members"]) == 2
   end
 
+  test "project ls --verbose shows repositories and project configuration" do
+    {_created, 0} =
+      cli([
+        "project",
+        "new",
+        "verbose-project",
+        "--repo",
+        "a",
+        "--repo",
+        "b",
+        "--config-repo",
+        "c",
+        "--description",
+        "VEMAGS services",
+        "--branch-template",
+        "feature/{topic}",
+        "--default-ref",
+        "origin/main",
+        "--json"
+      ])
+
+    {listed, 0} = cli(["project", "ls", "--verbose"])
+    assert listed =~ "REPOS"
+    assert listed =~ "CONFIG"
+    assert listed =~ "TEMPLATE"
+    assert listed =~ "DEFAULT"
+    assert listed =~ "DESCRIPTION"
+    assert listed =~ "SOURCE"
+    assert listed =~ "a, b"
+    assert listed =~ "feature/{topic}"
+    assert listed =~ "origin/main"
+    assert listed =~ "VEMAGS services"
+    assert listed =~ "explicit"
+
+    {json, 0} = cli(["project", "ls", "--verbose", "--json"])
+    data = Jason.decode!(json)["data"]
+    assert data["verbose"] == true
+    project = Enum.find(data["projects"], &(&1["name"] == "verbose-project"))
+    assert Enum.map(project["repos"], & &1["slug"]) == ["a", "b"]
+    assert project["config_repo"]["slug"] == "c"
+    assert project["branch_template"] == "feature/{topic}"
+    assert project["default_ref"] == "origin/main"
+  end
+
   test "co checks out a project topic and --only narrows it", %{config: config} do
     {_project, 0} =
       cli(["project", "new", "vemags", "--repo", "a", "--repo", "b", "--json"])

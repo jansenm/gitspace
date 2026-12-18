@@ -36,7 +36,7 @@ Further documentation:
 or redirect stdout). Those exceptions return a usage error (exit 2) when combined with
 `--json` and are listed by `gitspace help` and `gitspace help <command>`.
 
-563 checks (559 tests, 4 properties) in ~145 s.
+564 checks (560 tests, 4 properties) in ~167 s.
 
 ## Commands
 
@@ -137,6 +137,7 @@ gitspace project new vemags --repo api --repo web --description "VEMAGS services
 gitspace project add vemags legacy
 gitspace show project:vemags
 gitspace project ls
+gitspace project ls --verbose    # repos, config repo, template, default, description, source
 gitspace project remove vemags legacy
 ```
 

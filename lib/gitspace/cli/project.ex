@@ -82,6 +82,8 @@ defmodule Gitspace.CLI.Project do
           end
         end)
 
+      repos = Repo.all(Gitspace.Index.Repository) |> Map.new(&{&1.remote_key, &1})
+
       projects =
         config
         |> Projects.list()
@@ -106,19 +108,24 @@ defmodule Gitspace.CLI.Project do
               members: length(project.members),
               workspaces: length(project_workspaces),
               source: project.source,
-              description: project.description
+              description: project.description,
+              repos: Enum.map(project.members, &project_ref(repos, &1)),
+              config_repo: project_ref(repos, project.config_repo),
+              branch_template: project.branch_template,
+              default_ref: project.default_ref
             },
             counts
           )
         end)
 
+      verbose = !!Map.get(global, :verbose, false) or !!opts[:verbose]
       color = !Map.get(global, :no_color, false) and Output.stdout_tty?()
 
-      {:ok, %{projects: projects}, &render_list(&1, color)}
+      {:ok, %{projects: projects, verbose: verbose}, &render_list(&1, color)}
     end
   end
 
-  defp list_strict, do: [refresh: :boolean] ++ Helpers.global_strict()
+  defp list_strict, do: [refresh: :boolean, verbose: :boolean] ++ Helpers.global_strict()
 
   defp show(global, args) do
     with {:ok, opts, rest} <- Helpers.parse(args, [refresh: :boolean] ++ Helpers.global_strict()),
@@ -479,8 +486,10 @@ defmodule Gitspace.CLI.Project do
   defp project_arg(_rest, _config, usage),
     do: {:error, Error.new(:usage, "usage: #{usage}")}
 
-  defp render_list(%{projects: projects}, color) do
-    Output.table(
+  defp render_list(%{projects: projects} = data, color) do
+    verbose = Map.get(data, :verbose, false)
+
+    headers =
       [
         "NAME",
         "MEMBERS",
@@ -489,11 +498,17 @@ defmodule Gitspace.CLI.Project do
         "AHEAD",
         "BEHIND",
         "UNPUSHED",
-        "UNMERGED",
-        "PATH"
-      ],
+        "UNMERGED"
+      ] ++
+        if(verbose,
+          do: ["REPOS", "CONFIG", "TEMPLATE", "DEFAULT", "DESCRIPTION", "SOURCE"],
+          else: []
+        ) ++
+        ["PATH"]
+
+    rows =
       Enum.map(projects, fn project ->
-        [
+        base = [
           project.name,
           project.members,
           project.workspaces,
@@ -501,12 +516,39 @@ defmodule Gitspace.CLI.Project do
           project_cell(project, :ahead, color),
           project_cell(project, :behind, color),
           project_cell(project, :unpushed, color),
-          project_cell(project, :branch_commits, color),
-          project.path
+          project_cell(project, :branch_commits, color)
         ]
+
+        verbose_cells =
+          if verbose do
+            [
+              repos_label(project.repos),
+              config_repo_label(project.config_repo),
+              project.branch_template,
+              project.default_ref,
+              project.description,
+              project.source
+            ]
+          else
+            []
+          end
+
+        base ++ verbose_cells ++ [project.path]
       end)
-    )
+
+    Output.table(headers, rows)
   end
+
+  defp repos_label([]), do: "-"
+
+  defp repos_label(repos), do: Enum.map_join(repos, ", ", &repo_label/1)
+
+  defp repo_label(%{missing: true, remote_key: key}), do: "#{key} (missing)"
+  defp repo_label(%{slug: slug}) when is_binary(slug), do: slug
+  defp repo_label(%{remote_key: key}), do: key
+
+  defp config_repo_label(nil), do: "-"
+  defp config_repo_label(ref), do: repo_label(ref)
 
   defp project_cell(project, field, color) do
     tone =
@@ -605,7 +647,7 @@ defmodule Gitspace.CLI.Project do
                                 [--default-ref REF] [--config-repo <repo>] [--json]
       gitspace project config-repo [<project>] [--clear]
       gitspace project config-repo <project> <repo>
-      gitspace project ls [--refresh] [--json]
+      gitspace project ls [--verbose] [--refresh] [--json]
       gitspace project show [<name>] [--refresh] [--json]
       gitspace project edit [<name>] [--description D] [--clear-description] [--json]
       gitspace project add <name> <repo>...
@@ -631,6 +673,9 @@ defmodule Gitspace.CLI.Project do
     MEMBERSHIP
       A project is a named set of registered repositories. `add` and `remove`
       change future checkouts only; existing workspaces are never moved.
+      `project ls --verbose` adds comma-separated member repositories, the
+      config repository, branch template, default ref, description and source
+      to the table.
 
     CONFIG REPO
       A project can reference one dedicated repository as its versioned

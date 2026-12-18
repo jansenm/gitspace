@@ -646,8 +646,8 @@ defmodule Gitspace.CLI.Spec do
           name: "ls",
           aliases: [],
           summary: "list projects",
-          usage: ["gitspace project ls [--refresh] [--json]"],
-          flags: [refresh: :boolean],
+          usage: ["gitspace project ls [--verbose] [--refresh] [--json]"],
+          flags: [refresh: :boolean, verbose: :boolean],
           subcommands: [],
           hidden: false
         },
