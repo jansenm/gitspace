@@ -1,4 +1,4 @@
-.TH GITSPACE 1 "2026-11-28" "gitspace 0.11.0-dev" "User Commands"
+.TH GITSPACE 1 "2026-12-18" "gitspace 0.11.0-dev" "User Commands"
 .SH NAME
 gitspace \- workspaces for git checkouts
 .SH SYNOPSIS
@@ -11,6 +11,14 @@ manages a set of bare mirrors, project definitions and on-disk workspaces.
 A project is a named set of repositories. A topic is the piece of work. Their
 combination is a workspace named
 .IR project@topic .
+A project may also reference a dedicated config repository, which is checked
+out as an owned member with role
+.BR config ;
+its
+.I .gitspace/hooks
+and
+.I .gitspace/tasks
+apply to the project's other workspace members.
 Every owned member of a workspace is a git worktree of the repository mirror;
 borrowed members are symlinks to existing checkouts.
 .PP
@@ -29,9 +37,16 @@ git argv may still appear on stderr.
 .SH GLOSSARY
 .TP
 .B project
-A named set of registered repositories, a branch template and a default ref.
-Projects live in
+A named set of registered repositories, a branch template, a default ref and
+optionally a dedicated config repository. Projects live in
 .IR <data>/projects.toml .
+.TP
+.B config repository
+A dedicated versioned repository referenced by a project. Each workspace
+checks it out as an owned member with role
+.BR config
+on the topic branch; its hooks and tasks apply to the other members and local
+member definitions override them.
 .TP
 .B repo
 A registered repository identity and its bare mirror under
@@ -47,7 +62,9 @@ An instance of a project at one topic, stored under
 .IR <projects.root>/<project>/<topic> .
 .TP
 .B member
-A repository's role in a workspace. A member is owned or borrowed.
+A repository's role in a workspace. A member is owned or borrowed; the project
+config repository is an owned member with role
+.BR config .
 .SH TARGETS
 Most commands accept one of the following targets. Ambiguous or missing
 targets are errors, never guesses.
@@ -950,7 +967,10 @@ as executable scripts and in
 .I .gitspace/tasks.toml
 as
 .BR "[tasks.<name>] run = ..." .
-A script wins over a TOML command. Task names may contain dots and colons
+Tasks in a project's config repository apply workspace-wide to non-config
+members and execute in the target member checkout; local member tasks override
+config-repo tasks with the same name. A script wins over a TOML command. Task
+names may contain dots and colons
 (for example
 .IR test:unit );
 a dependency splits at the first colon. Dependencies live in the dependent task
@@ -966,7 +986,9 @@ or
 .IR $GITSPACE_CONFIG .
 .TP
 .I <data>/projects.toml
-Project definitions.
+Project definitions, including each project's optional
+.B config_repo
+remote key.
 .TP
 .I <data>/index.sqlite3
 The SQLite index.
@@ -1005,6 +1027,12 @@ Optional executable setup hook.
 .TP
 .I <checkout.path>/.gitspace/hooks/destroy
 Optional executable destroy hook.
+.TP
+.I <config-checkout>/.gitspace/hooks/<repo>/setup
+Optional config-repository hook scoped to one target repository; the destroy
+hook and generic
+.I .gitspace/hooks/<kind>
+fallback follow the same layout.
 .TP
 .I <data>/trash/
 Archived worktrees, untracked files and local-repository bundles.
