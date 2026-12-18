@@ -852,9 +852,9 @@ defmodule Gitspace.CLI.Workspace do
 
       The DIRTY/AHEAD/BEHIND/UNPUSHED/UNMERGED columns count affected
       checkouts per workspace, not their total changes. Zero counts render
-      as a dash; stale or missing status renders as `?`. `project ls` and
-      `repo ls` report the same counts. They use the cached status; add
-      `--refresh` (or run `gitspace ls --refresh`) to update it before printing.
+      as a dash; stale or missing status renders as `?`. `repo ls` reports
+      the same counts. They use the cached status; add `--refresh` (or run
+      `gitspace ls --refresh`) to update it before printing.
 
     MEMBER DIRECTORIES
       Top-level by default. Use --as repo=name to choose a member directory.

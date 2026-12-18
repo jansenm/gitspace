@@ -445,13 +445,11 @@ fetching.
 The DIRTY, AHEAD, BEHIND, UNPUSHED and UNMERGED columns count the affected
 checkouts of each workspace, not their total changes, render zero as a
 dash, and render stale or missing status as a question mark.
-.B "project ls"
-reports the checkouts in that project's active workspaces, and
 .B "repo ls"
 counts every checkout of the repository.
-They use the cached status; pass
+Both use the cached status; pass
 .B \-\-refresh
-to any of them (or run
+(or run
 .BR "gitspace ls \-\-refresh" )
 to update it before printing.
 .TP
@@ -485,13 +483,11 @@ and
 .B \-\-default-ref
 set the derivation defaults.
 .TP
-.B gitspace project ls [\-\-verbose] [\-\-refresh] [\-\-json]
-List projects. With
+.B gitspace project ls [\-\-verbose] [\-\-json]
+List project definitions. With
 .BR \-\-verbose ,
 also show comma-separated member repositories, the config repository, branch
-template, default ref, description and source. With
-.BR \-\-refresh ,
-recompute cached checkout status before showing the counters.
+template, default ref, description and source.
 .TP
 .B gitspace project config-repo [PROJECT] [\-\-clear]
 .B gitspace project config-repo PROJECT REPO

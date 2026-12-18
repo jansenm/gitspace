@@ -89,6 +89,8 @@ defmodule Gitspace.CLI.ProjectTest do
       ])
 
     {listed, 0} = cli(["project", "ls", "--verbose"])
+    refute listed =~ "DIRTY"
+    refute listed =~ "UNMERGED"
     assert listed =~ "REPOS"
     assert listed =~ "CONFIG"
     assert listed =~ "TEMPLATE"
@@ -109,6 +111,8 @@ defmodule Gitspace.CLI.ProjectTest do
     assert project["config_repo"]["slug"] == "c"
     assert project["branch_template"] == "feature/{topic}"
     assert project["default_ref"] == "origin/main"
+    refute Map.has_key?(project, "dirty")
+    refute Map.has_key?(project, "stale")
   end
 
   test "co checks out a project topic and --only narrows it", %{config: config} do

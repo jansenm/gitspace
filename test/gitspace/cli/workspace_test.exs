@@ -786,8 +786,8 @@ defmodule Gitspace.CLI.WorkspaceTest do
     project_data = Jason.decode!(projects)["data"]
     refute Map.has_key?(project_data, "color")
     project = Enum.find(project_data["projects"], &(&1["name"] == "a"))
-    assert project["dirty"] == 1
-    assert project["branch_commits"] == 1
+    refute Map.has_key?(project, "dirty")
+    refute Map.has_key?(project, "branch_commits")
 
     {repos, 0} = cli(["repo", "ls", "--json"])
     repo_data = Jason.decode!(repos)["data"]
@@ -797,7 +797,7 @@ defmodule Gitspace.CLI.WorkspaceTest do
     assert repo["branch_commits"] == 1
   end
 
-  test "workspace, project and repo ls mark stale and missing counts as unknown", %{
+  test "workspace and repo ls mark stale and missing counts as unknown", %{
     config: config
   } do
     {_, 0} = cli(["workspace", "new", "checked", "--own", "a", "--json"])
@@ -809,10 +809,6 @@ defmodule Gitspace.CLI.WorkspaceTest do
     {workspaces, 0} = cli(["workspace", "ls", "--json"])
     assert [workspace] = Jason.decode!(workspaces)["data"]["workspaces"]
     assert workspace["stale"] == true
-
-    {projects, 0} = cli(["project", "ls", "--json"])
-    project = Enum.find(Jason.decode!(projects)["data"]["projects"], &(&1["name"] == "a"))
-    assert project["stale"] == true
 
     {repos, 0} = cli(["repo", "ls", "--json"])
     repo = Enum.find(Jason.decode!(repos)["data"]["repositories"], &(&1["slug"] == "a"))
@@ -837,14 +833,11 @@ defmodule Gitspace.CLI.WorkspaceTest do
     assert row =~ "?"
   end
 
-  test "project ls counts only checkouts in its own workspaces" do
+  test "project ls counts workspaces belonging to each project" do
     {_, 0} = cli(["project", "new", "alpha", "--repo", "a"])
     {_, 0} = cli(["project", "new", "beta", "--repo", "a"])
     {_, 0} = cli(["workspace", "new", "alpha@one", "--own", "a", "--json"])
-    {created, 0} = cli(["workspace", "new", "beta@two", "--own", "a", "--json"])
-    [member] = Jason.decode!(created)["data"]["members"]
-    Fixtures.write(member["path"], "README.md", "changed\n")
-    {_, 0} = cli(["ls", "--workspace", "beta@two", "--refresh"])
+    {_, 0} = cli(["workspace", "new", "beta@two", "--own", "a", "--json"])
 
     {projects, 0} = cli(["project", "ls", "--json"])
     projects = Jason.decode!(projects)["data"]["projects"]
@@ -853,12 +846,12 @@ defmodule Gitspace.CLI.WorkspaceTest do
     beta = Enum.find(projects, &(&1["name"] == "beta"))
 
     assert alpha["workspaces"] == 1
-    assert alpha["dirty"] == 0
+    refute Map.has_key?(alpha, "dirty")
     assert beta["workspaces"] == 1
-    assert beta["dirty"] == 1
+    refute Map.has_key?(beta, "dirty")
   end
 
-  test "workspace, project and repo ls refresh cached counts with --refresh" do
+  test "workspace and repo ls refresh cached counts with --refresh" do
     {created, 0} =
       cli(["workspace", "new", "refreshed", "--own", "a", "--json"])
 
@@ -891,18 +884,6 @@ defmodule Gitspace.CLI.WorkspaceTest do
 
     refute workspace["stale"]
     assert workspace["dirty"] == 1
-
-    reset.()
-
-    {projects, 0} = cli(["project", "ls", "--json"])
-    project = Enum.find(Jason.decode!(projects)["data"]["projects"], &(&1["name"] == "a"))
-    assert project["stale"] == true
-    assert project["dirty"] == 0
-
-    {projects, 0} = cli(["project", "ls", "--refresh", "--json"])
-    project = Enum.find(Jason.decode!(projects)["data"]["projects"], &(&1["name"] == "a"))
-    refute project["stale"]
-    assert project["dirty"] == 1
 
     reset.()
 

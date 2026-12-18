@@ -58,22 +58,6 @@ defmodule Gitspace.CLI.Project do
          :ok <- Helpers.start_index(config) do
       workspaces = Workspaces.list(config)
 
-      refreshed =
-        if opts[:refresh] do
-          checkouts =
-            Enum.flat_map(workspaces, fn workspace ->
-              workspace.members
-              |> Enum.map(& &1.checkout)
-              |> Enum.reject(&is_nil/1)
-            end)
-
-          Inventory.refresh_checkouts(config, checkouts,
-            progress: Progress.callback(global, "refreshing")
-          )
-        else
-          %{}
-        end
-
       workspaces_by_project =
         Enum.group_by(workspaces, fn workspace ->
           case Workspaces.parts(workspace) do
@@ -90,42 +74,27 @@ defmodule Gitspace.CLI.Project do
         |> Enum.map(fn project ->
           project_workspaces = Map.get(workspaces_by_project, project.name, [])
 
-          counts =
-            project_workspaces
-            |> Enum.flat_map(fn workspace ->
-              workspace.members
-              |> Enum.map(fn member ->
-                Map.get(refreshed, member.checkout_id, member.checkout)
-              end)
-              |> Enum.reject(&is_nil/1)
-            end)
-            |> Inventory.affected_counts(max_age: config.status_max_age)
-
-          Map.merge(
-            %{
-              name: project.name,
-              path: project.path,
-              members: length(project.members),
-              workspaces: length(project_workspaces),
-              source: project.source,
-              description: project.description,
-              repos: Enum.map(project.members, &project_ref(repos, &1)),
-              config_repo: project_ref(repos, project.config_repo),
-              branch_template: project.branch_template,
-              default_ref: project.default_ref
-            },
-            counts
-          )
+          %{
+            name: project.name,
+            path: project.path,
+            members: length(project.members),
+            workspaces: length(project_workspaces),
+            source: project.source,
+            description: project.description,
+            repos: Enum.map(project.members, &project_ref(repos, &1)),
+            config_repo: project_ref(repos, project.config_repo),
+            branch_template: project.branch_template,
+            default_ref: project.default_ref
+          }
         end)
 
       verbose = !!Map.get(global, :verbose, false) or !!opts[:verbose]
-      color = !Map.get(global, :no_color, false) and Output.stdout_tty?()
 
-      {:ok, %{projects: projects, verbose: verbose}, &render_list(&1, color)}
+      {:ok, %{projects: projects, verbose: verbose}, &render_list/1}
     end
   end
 
-  defp list_strict, do: [refresh: :boolean, verbose: :boolean] ++ Helpers.global_strict()
+  defp list_strict, do: [verbose: :boolean] ++ Helpers.global_strict()
 
   defp show(global, args) do
     with {:ok, opts, rest} <- Helpers.parse(args, [refresh: :boolean] ++ Helpers.global_strict()),
@@ -486,20 +455,11 @@ defmodule Gitspace.CLI.Project do
   defp project_arg(_rest, _config, usage),
     do: {:error, Error.new(:usage, "usage: #{usage}")}
 
-  defp render_list(%{projects: projects} = data, color) do
+  defp render_list(%{projects: projects} = data) do
     verbose = Map.get(data, :verbose, false)
 
     headers =
-      [
-        "NAME",
-        "MEMBERS",
-        "WORKSPACES",
-        "DIRTY",
-        "AHEAD",
-        "BEHIND",
-        "UNPUSHED",
-        "UNMERGED"
-      ] ++
+      ["NAME", "MEMBERS", "WORKSPACES"] ++
         if(verbose,
           do: ["REPOS", "CONFIG", "TEMPLATE", "DEFAULT", "DESCRIPTION", "SOURCE"],
           else: []
@@ -508,16 +468,7 @@ defmodule Gitspace.CLI.Project do
 
     rows =
       Enum.map(projects, fn project ->
-        base = [
-          project.name,
-          project.members,
-          project.workspaces,
-          project_cell(project, :dirty, color),
-          project_cell(project, :ahead, color),
-          project_cell(project, :behind, color),
-          project_cell(project, :unpushed, color),
-          project_cell(project, :branch_commits, color)
-        ]
+        base = [project.name, project.members, project.workspaces]
 
         verbose_cells =
           if verbose do
@@ -549,15 +500,6 @@ defmodule Gitspace.CLI.Project do
 
   defp config_repo_label(nil), do: "-"
   defp config_repo_label(ref), do: repo_label(ref)
-
-  defp project_cell(project, field, color) do
-    tone =
-      if field in [:dirty, :unpushed, :branch_commits],
-        do: :danger,
-        else: :warning
-
-    Output.stat_cell(Map.get(project, field), tone, color, Map.get(project, :stale, false))
-  end
 
   defp render_show(project) do
     IO.puts("#{project.name}")
@@ -647,7 +589,7 @@ defmodule Gitspace.CLI.Project do
                                 [--default-ref REF] [--config-repo <repo>] [--json]
       gitspace project config-repo [<project>] [--clear]
       gitspace project config-repo <project> <repo>
-      gitspace project ls [--verbose] [--refresh] [--json]
+      gitspace project ls [--verbose] [--json]
       gitspace project show [<name>] [--refresh] [--json]
       gitspace project edit [<name>] [--description D] [--clear-description] [--json]
       gitspace project add <name> <repo>...
@@ -675,7 +617,8 @@ defmodule Gitspace.CLI.Project do
       change future checkouts only; existing workspaces are never moved.
       `project ls --verbose` adds comma-separated member repositories, the
       config repository, branch template, default ref, description and source
-      to the table.
+      to the table. `project ls` describes definitions only; live checkout
+      status lives in `gitspace ls`, `workspace ls` and `status`.
 
     CONFIG REPO
       A project can reference one dedicated repository as its versioned

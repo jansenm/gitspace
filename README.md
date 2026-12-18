@@ -36,7 +36,7 @@ Further documentation:
 or redirect stdout). Those exceptions return a usage error (exit 2) when combined with
 `--json` and are listed by `gitspace help` and `gitspace help <command>`.
 
-564 checks (560 tests, 4 properties) in ~167 s.
+564 checks (560 tests, 4 properties) in ~171 s.
 
 ## Commands
 
@@ -754,7 +754,7 @@ gitspace workspace ls --snoozed
 
 Cached git statistics are hidden for a snoozed workspace while they are stale,
 so an old “3 unpushed” cannot look current. A refresh (`gitspace --refresh`,
-`status --refresh`, `ls --refresh`, or `--refresh` on `workspace ls`/`project ls`/`repo ls`)
+`status --refresh`, `ls --refresh`, or `--refresh` on `workspace ls`/`repo ls`)
 makes the numbers visible again. Snooze
 metadata lives in the workspace marker and survives a reindex.
 
@@ -844,14 +844,15 @@ workspace come last. This keeps every member of a workspace together in text, JS
 `workspace ls` follows the same rule: actively snoozed workspaces are hidden by default,
 `--all` includes them and `--snoozed` lists only them.
 
-`workspace ls`, `project ls` and `repo ls` show the same counters as counts of affected
-checkouts: `DIRTY 2` means two dirty checkouts, not two dirty files. Zero counts render as `-`;
-stale or missing status renders as `?`. `project ls` counts checkouts in that project's active
-workspaces, while `repo ls` counts every checkout of the repository. The counters use the cached
-status; add `--refresh` to any of these commands (or run `gitspace ls --refresh`) to update it
-before printing. `show` accepts `--refresh` too for its cached branch/head fields. The first
-view refreshes up to `status.initial_refresh_limit` (default 20) checkouts without a status; if
-more are unknown, the inbox shows how many were refreshed and how many remain pending.
+`workspace ls` and `repo ls` show the same counters as counts of affected checkouts:
+`DIRTY 2` means two dirty checkouts, not two dirty files. Zero counts render as `-`; stale or
+missing status renders as `?`. `repo ls` counts every checkout of the repository. The counters
+use the cached status; add `--refresh` to either command (or run `gitspace ls --refresh`) to
+update it before printing. `show` accepts `--refresh` too for its cached branch/head fields.
+`project ls` lists project definitions and workspace counts only; live checkout state belongs
+to `gitspace ls`, `workspace ls` and `status`. The first view refreshes up to
+`status.initial_refresh_limit` (default 20) checkouts without a status; if more are unknown,
+the inbox shows how many were refreshed and how many remain pending.
 
 A `?` in a count means the cached status is missing or older than
 `status.max_age_seconds` (default 3600). `gitspace ls --refresh` recomputes the listed
@@ -884,7 +885,7 @@ gitspace repo fetch --all --force        # force-update rewritten refs
 
 Long local operations report progress inline only when stdout is a terminal:
 `gitspace --refresh`, `gitspace ls --refresh`, `gitspace status <target> --refresh`,
-`gitspace workspace ls --refresh`, `gitspace project ls --refresh`, `gitspace repo ls --refresh`,
+`gitspace workspace ls --refresh`, `gitspace repo ls --refresh`,
 `gitspace show <target> --refresh`, `gitspace fetch`, `gitspace repo fetch --all`,
 `gitspace rebase`, and `gitspace doctor fix`/`doctor reindex`. With `--json` or redirected
 stdout (file or pipe), stdout stays free of progress lines and remains a single document in
