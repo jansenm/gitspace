@@ -797,6 +797,83 @@ defmodule Gitspace.CLI.WorkspaceTest do
     assert repo["branch_commits"] == 1
   end
 
+  test "ls --summary has compact, -v and -vv views with affected-checkout counts" do
+    {created, 0} =
+      cli(["workspace", "new", "summary", "--own", "a", "--own", "b", "--json"])
+
+    members = Jason.decode!(created)["data"]["members"]
+    member_a = Enum.find(members, &(&1["repo"] == "a"))
+    member_b = Enum.find(members, &(&1["repo"] == "b"))
+
+    Fixtures.configure_user(member_a["path"])
+    Fixtures.write(member_a["path"], "one.txt", "one\n")
+    Fixtures.commit!(member_a["path"], "one")
+    Fixtures.write(member_a["path"], "two.txt", "two\n")
+    Fixtures.commit!(member_a["path"], "two")
+    Fixtures.write(member_a["path"], "untracked-a.txt", "new\n")
+
+    Fixtures.write(member_b["path"], "README.md", "changed\n")
+    Fixtures.write(member_b["path"], "untracked-b.txt", "new\n")
+
+    {plain, 0} = cli(["ls", "--summary", "--refresh"])
+    assert plain =~ "WORKSPACE"
+    assert plain =~ "MEMBERS"
+    assert plain =~ "DIRTY"
+    assert plain =~ "BEHIND"
+    assert plain =~ "UNPUSHED"
+    assert plain =~ "UNMERGED"
+    refute plain =~ "AHEAD"
+    refute plain =~ "SNOOZED"
+    assert plain =~ ~r/a@summary\s+2\s+2\s+/
+
+    {overview, 0} = cli(["ls", "--summary", "-v", "--refresh"])
+    assert overview =~ "a@summary\n"
+    assert overview =~ ~r/  members:\s+2 \(2 owned, 0 borrowed\)/
+    assert overview =~ ~r/  changes:\s+dirty 2/
+    assert overview =~ "unmerged 1"
+    refute overview =~ "path:"
+    refute overview =~ "description:"
+    refute overview =~ "labels:"
+    refute overview =~ "snoozed:"
+
+    {complete, 0} = cli(["ls", "--summary", "-vv", "--refresh"])
+    assert complete =~ "workspace:"
+    assert complete =~ "project:"
+    assert complete =~ "topic:"
+    assert complete =~ "members:"
+    assert complete =~ "owned:"
+    assert complete =~ "borrowed:"
+    assert complete =~ "stale:"
+    assert complete =~ "stats hidden:"
+    assert complete =~ "dirty:"
+    assert complete =~ "untracked:"
+    assert complete =~ "ahead:"
+    assert complete =~ "behind:"
+    assert complete =~ "unpushed:"
+    assert complete =~ "unmerged:"
+    assert complete =~ "snoozed:"
+    refute complete =~ "path:"
+    refute complete =~ "description:"
+    refute complete =~ "labels:"
+    refute complete =~ "labels"
+    refute complete =~ "hash:"
+
+    {json, 0} = cli(["ls", "--summary", "--refresh", "--json"])
+    data = Jason.decode!(json)["data"]
+    refute Map.has_key?(data, "verbose")
+    refute Map.has_key?(data, "verbose_level")
+    [summary] = data["workspaces"]
+    assert summary["workspace"] == "a@summary"
+    assert summary["members"] == 2
+    assert summary["owned"] == 2
+    assert summary["borrowed"] == 0
+    assert summary["dirty"] == 2
+    assert summary["untracked"] == 2
+    assert summary["branch_commits"] == 1
+    refute summary["stale"]
+    refute summary["stats_hidden"]
+  end
+
   test "trace and trace-git enable git tracing for list views" do
     {_, 0} = cli(["workspace", "new", "traced", "--own", "a", "--json"])
 

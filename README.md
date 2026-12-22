@@ -36,7 +36,7 @@ Further documentation:
 or redirect stdout). Those exceptions return a usage error (exit 2) when combined with
 `--json` and are listed by `gitspace help` and `gitspace help <command>`.
 
-571 checks (567 tests, 4 properties) in ~176 s.
+572 checks (568 tests, 4 properties) in ~195 s.
 
 ## Commands
 
@@ -859,7 +859,7 @@ gitspace ls --refresh      # recompute git status, no fetch
 gitspace ls --json         # full rows, including path and mirror metadata
 gitspace ls --all          # include checkouts in snoozed workspaces
 gitspace ls --snoozed      # only checkouts in snoozed workspaces
-gitspace ls --summary      # one cumulative row per workspace
+gitspace ls --summary      # one affected-checkout row per workspace
 ```
 
 `-v`/`--verbose` prints one block per checkout with `path`, `branch`, non-zero `changes`
@@ -869,7 +869,13 @@ project/workspace/member/ownership metadata, all counters, hash, mirror and remo
 `UNMERGED` is the number of commits since the branch base, matching
 `gitspace log <target> --branch`. Zero counts render as `-` instead of `0` so the interesting
 numbers stand out; on a terminal non-zero counts are also coloured (disable with `--no-color`).
-`--summary` aggregates dirty/ahead/behind/unpushed/unmerged across the members of each workspace.
+`--summary` groups the selected checkouts by workspace and prints one row per workspace:
+`WORKSPACE`, `MEMBERS`, `DIRTY`, `BEHIND`, `UNPUSHED` and `UNMERGED`. Every counter counts
+affected selected checkouts, not files or commits (`DIRTY` combines tracked and untracked
+changes). `-v`/`--verbose` prints one block per workspace with the member breakdown, non-zero
+changes and optional snooze/stale details; `-vv` prints the complete summary record including
+all counters, ownership counts and stale/stats-hidden flags. Workspace path, labels and
+description are not part of the summary.
 
 Rows are sorted by workspace (project, then topic) and member name; checkouts without a
 workspace come last. This keeps every member of a workspace together in text, JSON and

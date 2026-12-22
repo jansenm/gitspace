@@ -501,7 +501,13 @@ defmodule Gitspace.CLI do
 
         --all includes checkouts in snoozed workspaces; --snoozed shows only
         those. The default hides snoozed workspaces. --summary prints one
-        cumulative row per workspace instead of one row per checkout.
+        aggregate row per workspace instead of one row per checkout:
+        WORKSPACE, MEMBERS, DIRTY, BEHIND, UNPUSHED and UNMERGED. Counters
+        count affected selected checkouts (not files or commits), and DIRTY
+        combines tracked and untracked changes. With --summary, -v/-vv print
+        one block per workspace with members, changes and optional snooze/stale
+        details, or the complete summary record; path/labels/description are
+        not part of the summary.
         The default table shows project, topic, member, DIRTY
         (modified + untracked), BEHIND, UNPUSHED, UNMERGED and age; the
         branch/ref is in the -v/-vv blocks.

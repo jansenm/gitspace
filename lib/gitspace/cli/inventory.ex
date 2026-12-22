@@ -61,8 +61,8 @@ defmodule Gitspace.CLI.Inventory do
       color = !global.no_color and Output.stdout_tty?()
 
       if opts[:summary] do
-        {:ok, %{workspaces: summarize_workspaces(rows)},
-         &Render.Inventory.render_ls_summary(&1, color)}
+        {:ok, %{workspaces: summarize_workspaces(config, rows)},
+         &Render.Inventory.render_ls_summary(&1, color, level)}
       else
         {:ok, %{checkouts: rows, paths: !!opts[:paths]},
          &Render.Inventory.render_ls(&1, color, level)}
@@ -346,33 +346,39 @@ defmodule Gitspace.CLI.Inventory do
     end
   end
 
-  defp summarize_workspaces(rows) do
+  defp summarize_workspaces(config, rows) do
     rows
     |> Enum.filter(& &1.workspace)
     |> Enum.group_by(& &1.workspace)
     |> Enum.map(fn {workspace, members} ->
       first = hd(members)
 
+      counts =
+        members
+        |> Inventory.affected_counts(max_age: config.status_max_age)
+        |> Map.put(
+          :dirty,
+          Enum.count(members, fn row ->
+            (row.dirty || 0) > 0 or (row.untracked || 0) > 0
+          end)
+        )
+
       %{
         workspace: workspace,
         project: first.project,
         topic: first.topic,
         members: length(members),
-        dirty: sum_field(members, :dirty),
-        ahead: sum_field(members, :ahead),
-        behind: sum_field(members, :behind),
-        unpushed: sum_field(members, :unpushed),
-        untracked: sum_field(members, :untracked),
-        branch_commits: sum_field(members, :branch_commits),
+        owned: Enum.count(members, &(&1.ownership == "owned")),
+        borrowed: Enum.count(members, &(&1.ownership == "borrowed")),
         snoozed: Enum.any?(members, & &1.snoozed),
-        stats_hidden: Enum.any?(members, & &1.stats_hidden),
-        stale: Enum.any?(members, & &1.stale)
+        snoozed_until: Enum.find_value(members, & &1.snoozed_until),
+        snooze_reason: Enum.find_value(members, & &1.snooze_reason),
+        stats_hidden: Enum.any?(members, & &1.stats_hidden)
       }
+      |> Map.merge(counts)
     end)
     |> Enum.sort_by(&{&1.project || "", &1.topic || "", &1.workspace})
   end
-
-  defp sum_field(rows, field), do: rows |> Enum.map(&(Map.get(&1, field) || 0)) |> Enum.sum()
 
   defp static_checkout(row) do
     Map.drop(row, [

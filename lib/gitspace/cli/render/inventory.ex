@@ -268,22 +268,98 @@ defmodule Gitspace.CLI.Render.Inventory do
   defp format_datetime(%NaiveDateTime{} = value), do: NaiveDateTime.to_iso8601(value)
   defp format_datetime(_value), do: "-"
 
-  def render_ls_summary(%{workspaces: rows}, color) do
-    Output.table(
-      ["WORKSPACE", "MEMBERS", "DIRTY", "AHEAD", "BEHIND", "UNPUSHED", "UNMERGED", "SNOOZED"],
-      Enum.map(rows, fn row ->
-        [
-          row.workspace,
-          row.members,
-          brief_stat(row, :dirty, color),
-          brief_stat(row, :ahead, color),
-          brief_stat(row, :behind, color),
-          brief_stat(row, :unpushed, color),
-          brief_stat(row, :branch_commits, color),
-          if(row.snoozed, do: "yes", else: "-")
-        ]
-      end)
-    )
+  def render_ls_summary(%{workspaces: rows}, color, level \\ 0) do
+    case level do
+      2 ->
+        rows
+        |> Enum.map(&summary_block(&1, 2))
+        |> print_blocks()
+
+      1 ->
+        rows
+        |> Enum.map(&summary_block(&1, 1))
+        |> print_blocks()
+
+      _ ->
+        Output.table(
+          ["WORKSPACE", "MEMBERS", "DIRTY", "BEHIND", "UNPUSHED", "UNMERGED"],
+          Enum.map(rows, fn row ->
+            [
+              row.workspace,
+              row.members,
+              brief_stat(row, :dirty, color),
+              brief_stat(row, :behind, color),
+              brief_stat(row, :unpushed, color),
+              brief_stat(row, :branch_commits, color)
+            ]
+          end)
+        )
+    end
+  end
+
+  defp summary_block(row, 1) do
+    fields =
+      [{"members", members_line(row)}] ++
+        optional_field("changes", summary_changes_line(row)) ++
+        optional_field("snoozed", summary_snooze_line(row)) ++
+        optional_field("stale", if(Map.get(row, :stale), do: "yes"))
+
+    render_block(row.workspace, fields)
+  end
+
+  defp summary_block(row, 2) do
+    fields = [
+      {"workspace", row.workspace || "-"},
+      {"project", row.project || "-"},
+      {"topic", row.topic || "-"},
+      {"members", counter(row.members)},
+      {"owned", counter(row.owned)},
+      {"borrowed", counter(row.borrowed)},
+      {"stale", if(Map.get(row, :stale), do: "yes", else: "no")},
+      {"stats hidden", if(Map.get(row, :stats_hidden), do: "yes", else: "no")},
+      {"dirty", counter(row.dirty)},
+      {"untracked", counter(row.untracked)},
+      {"ahead", counter(row.ahead)},
+      {"behind", counter(row.behind)},
+      {"unpushed", counter(row.unpushed)},
+      {"unmerged", counter(row.branch_commits)},
+      {"snoozed", summary_snooze_line(row) || "-"}
+    ]
+
+    render_block(row.workspace, fields)
+  end
+
+  defp members_line(row) do
+    "#{row.members} (#{row.owned} owned, #{row.borrowed} borrowed)"
+  end
+
+  defp summary_changes_line(row) do
+    if Map.get(row, :stale) do
+      nil
+    else
+      fields = [
+        {"dirty", :dirty},
+        {"behind", :behind},
+        {"unpushed", :unpushed},
+        {"unmerged", :branch_commits}
+      ]
+
+      parts =
+        for {label, field} <- fields,
+            value = Map.get(row, field),
+            is_integer(value) and value > 0,
+            do: "#{label} #{value}"
+
+      if parts == [], do: nil, else: Enum.join(parts, " · ")
+    end
+  end
+
+  defp summary_snooze_line(row) do
+    if Map.get(row, :snoozed) do
+      until = format_datetime(Map.get(row, :snoozed_until))
+      reason = if Map.get(row, :snooze_reason), do: " (#{row.snooze_reason})", else: ""
+      "until #{until}#{reason}"
+    end
   end
 
   def short_hash(nil), do: "-"

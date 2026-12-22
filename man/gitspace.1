@@ -117,7 +117,16 @@ includes checkouts in snoozed workspaces.
 .B \-\-snoozed
 shows only checkouts in snoozed workspaces. The default hides them.
 .B \-\-summary
-prints one cumulative row per workspace instead of one row per checkout.
+prints one aggregate row per workspace instead of one row per checkout. The
+summary table shows WORKSPACE, MEMBERS, DIRTY, BEHIND, UNPUSHED and UNMERGED.
+Every counter counts affected selected checkouts, not files or commits; DIRTY
+combines tracked and untracked changes. With
+.B \-v
+or
+.BR \-vv ,
+the summary prints one block per workspace with member breakdown, non-zero
+changes and optional snooze/stale details, or the complete summary record.
+Path, labels and description are not part of the summary.
 .PP
 The default table shows PROJECT, TOPIC, MEMBER, DIRTY (tracked and untracked
 changes), BEHIND, UNPUSHED, UNMERGED and AGE; branch/ref appears in the block
