@@ -132,8 +132,8 @@ defmodule Gitspace.CLI.Keep do
       {"kind", entry.kind || "-"},
       {"sha", entry.sha || "-"},
       {"age", if(is_integer(entry.age_days), do: age(entry.age_days), else: "-")},
-      {"created", format_datetime(entry.created_at)},
-      {"redundant", yes_no(entry.redundant)}
+      {"created", Output.format_value(entry.created_at)},
+      {"redundant", Output.format_value(entry.redundant)}
     ]
 
     Output.block(entry.ref || "-", fields)
@@ -141,13 +141,6 @@ defmodule Gitspace.CLI.Keep do
 
   defp state(%{redundant: true}), do: "redundant"
   defp state(_entry), do: "kept"
-
-  defp yes_no(true), do: "yes"
-  defp yes_no(_value), do: "no"
-
-  defp format_datetime(%DateTime{} = value), do: DateTime.to_iso8601(value)
-  defp format_datetime(%NaiveDateTime{} = value), do: NaiveDateTime.to_iso8601(value)
-  defp format_datetime(_value), do: "-"
 
   defp render_prune(%{dry_run: true} = result) do
     IO.puts("would prune #{length(result.pruned)} keep ref(s)")

@@ -125,6 +125,20 @@ defmodule Gitspace.CLI.Output do
     colorize(to_string(value), tone, color)
   end
 
+  @doc "Semantic tone for a checkout, workspace or repository counter."
+  @spec stat_tone(atom()) :: :warning | :danger
+  def stat_tone(field) do
+    if field in [:dirty, :untracked, :unpushed, :branch_commits],
+      do: :danger,
+      else: :warning
+  end
+
+  @doc "Formats a counter field from a row using its semantic tone."
+  @spec stat_cell_for(map() | struct(), atom(), boolean()) :: String.t()
+  def stat_cell_for(row, field, color) do
+    stat_cell(Map.get(row, field), stat_tone(field), color, Map.get(row, :stale, false))
+  end
+
   @doc "Terminal width for wrapping human output."
   @spec columns(pos_integer()) :: pos_integer()
   def columns(default \\ 80) do

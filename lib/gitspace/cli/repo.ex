@@ -3,6 +3,7 @@ defmodule Gitspace.CLI.Repo do
 
   alias Gitspace.{Branches, Checkouts, Create, Error, Inventory, Projects, Repos}
   alias Gitspace.CLI.{Fetch, Helpers, Output, Progress}
+  alias Gitspace.CLI.Render.Common
 
   defp add_strict,
     do:
@@ -390,10 +391,10 @@ defmodule Gitspace.CLI.Repo do
           repo.state,
           repo.default_branch,
           repo.checkouts,
-          repo_cell(repo, :dirty, color),
-          repo_cell(repo, :behind, color),
-          repo_cell(repo, :unpushed, color),
-          repo_cell(repo, :branch_commits, color)
+          Output.stat_cell_for(repo, :dirty, color),
+          Output.stat_cell_for(repo, :behind, color),
+          Output.stat_cell_for(repo, :unpushed, color),
+          Output.stat_cell_for(repo, :branch_commits, color)
         ]
       end)
 
@@ -405,13 +406,16 @@ defmodule Gitspace.CLI.Repo do
       [
         {"remote", remote_label(repo)},
         {"state", Map.get(repo, :state)},
-        {"checkouts", counter(Map.get(repo, :checkouts))}
+        {"checkouts", Output.format_value(Map.get(repo, :checkouts))}
       ] ++
         Output.optional_field("projects", optional_projects(repo[:projects])) ++
         Output.optional_field("default branch", Map.get(repo, :default_branch)) ++
-        Output.optional_field("changes", changes_line(repo)) ++
+        Output.optional_field("changes", Common.changes_line(repo)) ++
         Output.optional_field("stale", if(Map.get(repo, :stale), do: "yes")) ++
-        Output.optional_field("last fetched", format_datetime(Map.get(repo, :last_fetched_at))) ++
+        Output.optional_field(
+          "last fetched",
+          Output.format_value(Map.get(repo, :last_fetched_at))
+        ) ++
         Output.optional_field("last fetch error", Map.get(repo, :last_fetch_error))
 
     Output.block(repo.slug, fields)
@@ -429,20 +433,20 @@ defmodule Gitspace.CLI.Repo do
       {"alias source", Map.get(repo, :alias_source) || "-"},
       {"state", Map.get(repo, :state) || "-"},
       {"default branch", Map.get(repo, :default_branch) || "-"},
-      {"checkouts", counter(Map.get(repo, :checkouts))},
+      {"checkouts", Output.format_value(Map.get(repo, :checkouts))},
       {"stale", if(Map.get(repo, :stale), do: "yes", else: "no")},
-      {"dirty", counter(Map.get(repo, :dirty))},
-      {"untracked", counter(Map.get(repo, :untracked))},
-      {"ahead", counter(Map.get(repo, :ahead))},
-      {"behind", counter(Map.get(repo, :behind))},
-      {"unpushed", counter(Map.get(repo, :unpushed))},
-      {"unmerged", counter(Map.get(repo, :branch_commits))},
+      {"dirty", Output.format_value(Map.get(repo, :dirty))},
+      {"untracked", Output.format_value(Map.get(repo, :untracked))},
+      {"ahead", Output.format_value(Map.get(repo, :ahead))},
+      {"behind", Output.format_value(Map.get(repo, :behind))},
+      {"unpushed", Output.format_value(Map.get(repo, :unpushed))},
+      {"unmerged", Output.format_value(Map.get(repo, :branch_commits))},
       {"hash", Map.get(repo, :hash) || "-"},
       {"mirror", Map.get(repo, :bare_path) || "-"},
-      {"last fetched", format_datetime(Map.get(repo, :last_fetched_at))},
+      {"last fetched", Output.format_value(Map.get(repo, :last_fetched_at))},
       {"last fetch error", Map.get(repo, :last_fetch_error) || "-"},
-      {"created", format_datetime(Map.get(repo, :inserted_at))},
-      {"updated", format_datetime(Map.get(repo, :updated_at))}
+      {"created", Output.format_value(Map.get(repo, :inserted_at))},
+      {"updated", Output.format_value(Map.get(repo, :updated_at))}
     ]
 
     Output.block(repo.slug, fields)
@@ -456,43 +460,6 @@ defmodule Gitspace.CLI.Repo do
 
   defp optional_string(value) when is_binary(value) and value != "", do: value
   defp optional_string(_value), do: "-"
-
-  defp changes_line(repo) do
-    if Map.get(repo, :stale) do
-      nil
-    else
-      fields = [
-        {"dirty", :dirty},
-        {"behind", :behind},
-        {"unpushed", :unpushed},
-        {"unmerged", :branch_commits}
-      ]
-
-      parts =
-        for {label, field} <- fields,
-            value = Map.get(repo, field),
-            is_integer(value) and value > 0,
-            do: "#{label} #{value}"
-
-      if parts == [], do: nil, else: Enum.join(parts, " · ")
-    end
-  end
-
-  defp counter(value) when is_integer(value), do: Integer.to_string(value)
-  defp counter(_value), do: "-"
-
-  defp format_datetime(%DateTime{} = value), do: DateTime.to_iso8601(value)
-  defp format_datetime(%NaiveDateTime{} = value), do: NaiveDateTime.to_iso8601(value)
-  defp format_datetime(_value), do: "-"
-
-  defp repo_cell(repo, field, color) do
-    tone =
-      if field in [:dirty, :unpushed, :branch_commits],
-        do: :danger,
-        else: :warning
-
-    Output.stat_cell(Map.get(repo, field), tone, color, Map.get(repo, :stale, false))
-  end
 
   defp project_label([]), do: "-"
   defp project_label(names) when is_list(names), do: Enum.join(names, ",")

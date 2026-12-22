@@ -3,6 +3,7 @@ defmodule Gitspace.CLI.Label do
 
   alias Gitspace.{Error, Workspaces}
   alias Gitspace.CLI.{Helpers, Output}
+  alias Gitspace.CLI.Render.Common
 
   def run(global, args) do
     case args do
@@ -87,12 +88,12 @@ defmodule Gitspace.CLI.Label do
       table: fn [data] ->
         Output.table(
           ["WORKSPACE", "LABELS"],
-          [[data.workspace, labels_label(data.labels)]]
+          [[data.workspace, Common.labels_label(data.labels)]]
         )
       end,
       overview: fn data ->
         fields =
-          [{"labels", labels_label(data.labels)}] ++
+          [{"labels", Common.labels_label(data.labels)}] ++
             Output.optional_field("description", data.description)
 
         Output.block(data.workspace, fields)
@@ -100,16 +101,13 @@ defmodule Gitspace.CLI.Label do
       complete: fn data ->
         Output.block(data.workspace, [
           {"workspace", data.workspace},
-          {"labels", labels_label(data.labels)},
+          {"labels", Common.labels_label(data.labels)},
           {"description", data.description || "-"},
           {"marker", data.marker_path || "-"}
         ])
       end
     )
   end
-
-  defp labels_label([]), do: "-"
-  defp labels_label(labels), do: Enum.join(labels, ", ")
 
   defp render_help(%{help: help}), do: IO.puts(help)
 

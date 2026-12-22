@@ -2,9 +2,10 @@ defmodule Gitspace.CLI.Render.Workspace do
   @moduledoc "Text renderers for workspace listing, lifecycle and removal."
 
   alias Gitspace.CLI.{HookOutput, Output}
+  alias Gitspace.CLI.Render.Common
 
   def render_snooze(result) do
-    suffix = if result.snooze_reason, do: " (#{result.snooze_reason})", else: ""
+    suffix = Common.snooze_reason_suffix(result)
 
     IO.puts(
       "snoozed #{result.workspace} until #{DateTime.to_iso8601(result.snoozed_until)}#{suffix}"
@@ -34,9 +35,7 @@ defmodule Gitspace.CLI.Render.Workspace do
 
     HookOutput.render(result.workspace, result.setup, result.setup_error)
 
-    IO.puts(
-      "  labels:   #{if result.labels == [], do: "-", else: Enum.join(result.labels, ", ")}"
-    )
+    IO.puts("  labels:   #{Common.labels_label(result.labels)}")
 
     if result.base do
       IO.puts("  base:     #{result.base}")
@@ -101,34 +100,25 @@ defmodule Gitspace.CLI.Render.Workspace do
         [
           workspace.name,
           workspace.members,
-          workspace_cell(workspace, :dirty, color),
-          workspace_cell(workspace, :behind, color),
-          workspace_cell(workspace, :unpushed, color),
-          workspace_cell(workspace, :branch_commits, color),
-          labels_label(workspace.labels)
+          Output.stat_cell_for(workspace, :dirty, color),
+          Output.stat_cell_for(workspace, :behind, color),
+          Output.stat_cell_for(workspace, :unpushed, color),
+          Output.stat_cell_for(workspace, :branch_commits, color),
+          Common.labels_label(workspace.labels)
         ]
       end)
 
     Output.table(headers, rows)
   end
 
-  defp workspace_cell(workspace, field, color) do
-    tone =
-      if field in [:dirty, :unpushed, :branch_commits],
-        do: :danger,
-        else: :warning
-
-    Output.stat_cell(Map.get(workspace, field), tone, color, Map.get(workspace, :stale, false))
-  end
-
   defp workspace_block(workspace, 1) do
     fields =
       [{"path", workspace.path || "-"}] ++
         Output.optional_field("description", workspace.description) ++
-        [{"members", members_line(workspace)}] ++
-        Output.optional_field("labels", optional_labels(workspace.labels)) ++
-        Output.optional_field("changes", changes_line(workspace)) ++
-        Output.optional_field("snoozed", snooze_line(workspace)) ++
+        [{"members", Common.members_line(workspace)}] ++
+        Output.optional_field("labels", Common.optional_labels(workspace.labels)) ++
+        Output.optional_field("changes", Common.changes_line(workspace)) ++
+        Output.optional_field("snoozed", Common.snooze_line(workspace)) ++
         Output.optional_field("stale", if(Map.get(workspace, :stale), do: "yes"))
 
     Output.block(workspace.name, fields)
@@ -143,63 +133,21 @@ defmodule Gitspace.CLI.Render.Workspace do
       {"path", workspace.path || "-"},
       {"marker", Map.get(workspace, :marker_path) || "-"},
       {"description", workspace.description || "-"},
-      {"labels", labels_label(workspace.labels)},
-      {"member count", members_line(workspace)},
+      {"labels", Common.labels_label(workspace.labels)},
+      {"member count", Common.members_line(workspace)},
       {"stale", if(Map.get(workspace, :stale), do: "yes", else: "no")},
-      {"dirty", counter(Map.get(workspace, :dirty))},
-      {"untracked", counter(Map.get(workspace, :untracked))},
-      {"ahead", counter(Map.get(workspace, :ahead))},
-      {"behind", counter(Map.get(workspace, :behind))},
-      {"unpushed", counter(Map.get(workspace, :unpushed))},
-      {"unmerged", counter(Map.get(workspace, :branch_commits))},
-      {"snoozed", snooze_line(workspace) || "-"},
-      {"created", format_datetime(Map.get(workspace, :inserted_at))},
+      {"dirty", Output.format_value(Map.get(workspace, :dirty))},
+      {"untracked", Output.format_value(Map.get(workspace, :untracked))},
+      {"ahead", Output.format_value(Map.get(workspace, :ahead))},
+      {"behind", Output.format_value(Map.get(workspace, :behind))},
+      {"unpushed", Output.format_value(Map.get(workspace, :unpushed))},
+      {"unmerged", Output.format_value(Map.get(workspace, :branch_commits))},
+      {"snoozed", Common.snooze_line(workspace) || "-"},
+      {"created", Output.format_value(Map.get(workspace, :inserted_at))},
       {"members", members_section(Map.get(workspace, :member_details, []))}
     ]
 
     Output.block(workspace.name, fields)
-  end
-
-  defp labels_label([]), do: "-"
-  defp labels_label(labels), do: Enum.join(labels, ", ")
-
-  defp optional_labels([]), do: nil
-  defp optional_labels(labels), do: Enum.join(labels, ", ")
-
-  defp members_line(workspace) do
-    "#{workspace.members} (#{workspace.owned} owned, #{workspace.borrowed} borrowed)"
-  end
-
-  defp changes_line(workspace) do
-    if Map.get(workspace, :stale) do
-      nil
-    else
-      fields = [
-        {"dirty", :dirty},
-        {"behind", :behind},
-        {"unpushed", :unpushed},
-        {"unmerged", :branch_commits}
-      ]
-
-      parts =
-        for {label, field} <- fields,
-            value = Map.get(workspace, field),
-            is_integer(value) and value > 0,
-            do: "#{label} #{value}"
-
-      if parts == [], do: nil, else: Enum.join(parts, " · ")
-    end
-  end
-
-  defp snooze_line(workspace) do
-    if Map.get(workspace, :snoozed) do
-      until = format_datetime(Map.get(workspace, :snoozed_until))
-
-      reason =
-        if Map.get(workspace, :snooze_reason), do: " (#{workspace.snooze_reason})", else: ""
-
-      "until #{until}#{reason}"
-    end
   end
 
   defp members_section([]), do: "-"
@@ -243,13 +191,6 @@ defmodule Gitspace.CLI.Render.Workspace do
     do: "(detached #{String.slice(sha, 0, 7)})"
 
   defp member_ref(_member), do: "(detached)"
-
-  defp counter(value) when is_integer(value), do: Integer.to_string(value)
-  defp counter(_value), do: "-"
-
-  defp format_datetime(%DateTime{} = value), do: DateTime.to_iso8601(value)
-  defp format_datetime(%NaiveDateTime{} = value), do: NaiveDateTime.to_iso8601(value)
-  defp format_datetime(_value), do: "-"
 
   def render_rm(result) do
     action = if result.dry_run, do: "would remove", else: "removed"

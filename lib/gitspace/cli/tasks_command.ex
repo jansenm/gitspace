@@ -4,6 +4,7 @@ defmodule Gitspace.CLI.TasksCommand do
   alias Gitspace.{Error, Targets, Tasks, Trust}
   alias Gitspace.Tasks.Detect
   alias Gitspace.CLI.{Helpers, Output}
+  alias Gitspace.CLI.Render.Common
 
   def run(global, args) do
     case args do
@@ -137,12 +138,12 @@ defmodule Gitspace.CLI.TasksCommand do
         state =
           cond do
             is_nil(task.hash) -> " (unreadable or symlinked)"
-            previous -> " (changed from #{String.slice(previous, 0, 12)})"
+            previous -> " (changed from #{Common.short_hash(previous)})"
             task.trusted -> " (already trusted)"
             true -> " (untrusted)"
           end
 
-        hash = if is_binary(task.hash), do: "sha256:#{task.hash}", else: "-"
+        hash = Common.hash_label(task.hash)
 
         "  #{task.member}:#{task.name} #{task.source} #{task.path} #{hash}#{state}"
       end)
@@ -209,7 +210,7 @@ defmodule Gitspace.CLI.TasksCommand do
     Output.table(
       ["MEMBER", "TASK", "SOURCE", "ORIGIN", "TRUST"],
       Enum.map(tasks, fn task ->
-        [task.member, task.name, task.source, task.origin, trust_label(task)]
+        [task.member, task.name, task.source, task.origin, Common.trust_label(task)]
       end)
     )
   end
@@ -219,7 +220,7 @@ defmodule Gitspace.CLI.TasksCommand do
       [
         {"source", task.source},
         {"path", task.path || "-"},
-        {"trust", trust_label(task)}
+        {"trust", Common.trust_label(task)}
       ] ++
         Output.optional_field("origin", if(task.origin == "config", do: task.origin)) ++
         Output.optional_field("command", if(task.source == "toml", do: task.command)) ++
@@ -247,25 +248,18 @@ defmodule Gitspace.CLI.TasksCommand do
       {"wants", complete_list(task.wants)},
       {"needs", complete_list(task.needs)},
       {"hash", task.hash || "-"},
-      {"trusted", yes_no(task.trusted)},
-      {"executable", yes_no(task.executable)}
+      {"trusted", Output.format_value(task.trusted)},
+      {"executable", Output.format_value(task.executable)}
     ]
 
     Output.block("#{task.member}:#{task.name}", fields)
   end
-
-  defp trust_label(%{executable: false}), do: "not executable"
-  defp trust_label(%{trusted: true}), do: "trusted"
-  defp trust_label(_task), do: "untrusted"
 
   defp deps_label([]), do: nil
   defp deps_label(deps), do: Enum.join(deps, ", ")
 
   defp complete_list([]), do: "-"
   defp complete_list(values), do: Enum.join(values, ", ")
-
-  defp yes_no(true), do: "yes"
-  defp yes_no(_value), do: "no"
 
   defp render_init(data) do
     action = if data.dry_run, do: "would write", else: "wrote"

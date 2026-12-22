@@ -3,6 +3,7 @@ defmodule Gitspace.CLI.HooksCommand do
 
   alias Gitspace.{Error, Hooks, Trust}
   alias Gitspace.CLI.{Helpers, Output}
+  alias Gitspace.CLI.Render.Common
 
   def run(global, args) do
     case args do
@@ -87,21 +88,18 @@ defmodule Gitspace.CLI.HooksCommand do
         state =
           cond do
             is_nil(hook.hash) -> " (unreadable or symlinked)"
-            previous -> " (changed from #{short_hash(previous)})"
+            previous -> " (changed from #{Common.short_hash(previous)})"
             hook.trusted -> " (already trusted)"
             true -> " (untrusted)"
           end
 
-        "  #{hook.repo} #{hook.kind} #{hook.path} #{hash_label(hook.hash)}#{state}"
+        "  #{hook.repo} #{hook.kind} #{hook.path} #{Common.hash_label(hook.hash)}#{state}"
       end)
 
     "trust #{length(hooks)} hook(s) from #{Enum.join(repos, ", ")}? " <>
       "they execute repository code with your user environment and all workspace secrets.\n" <>
       details
   end
-
-  defp hash_label(hash) when is_binary(hash), do: "sha256:#{hash}"
-  defp hash_label(_hash), do: "-"
 
   defp revoke(args) do
     with {:ok, _opts, rest} <- Helpers.parse(args, Helpers.global_strict()),
@@ -138,7 +136,7 @@ defmodule Gitspace.CLI.HooksCommand do
     Output.table(
       ["MEMBER", "KIND", "ORIGIN", "TRUST", "POLICY"],
       Enum.map(hooks, fn hook ->
-        [hook.member, hook.kind, hook.origin, trust_label(hook), policy_label(hook)]
+        [hook.member, hook.kind, hook.origin, Common.trust_label(hook), policy_label(hook)]
       end)
     )
   end
@@ -148,7 +146,7 @@ defmodule Gitspace.CLI.HooksCommand do
       Output.optional_field("origin", if(hook.origin == "config", do: hook.origin)) ++
         [
           {"path", hook.path || "-"},
-          {"trust", trust_label(hook)}
+          {"trust", Common.trust_label(hook)}
         ] ++
         Output.optional_field("policy", blocked_policy(hook))
 
@@ -167,18 +165,14 @@ defmodule Gitspace.CLI.HooksCommand do
       {"path", hook.path || "-"},
       {"dir", hook.dir || "-"},
       {"hash", hook.hash || "-"},
-      {"trusted", yes_no(hook.trusted)},
-      {"executable", yes_no(hook.executable)},
+      {"trusted", Output.format_value(hook.trusted)},
+      {"executable", Output.format_value(hook.executable)},
       {"policy", policy_label(hook)},
       {"policy reason", hook.policy_reason || "-"}
     ]
 
     Output.block("#{hook.member} #{hook.kind}", fields)
   end
-
-  defp trust_label(%{executable: false}), do: "not executable"
-  defp trust_label(%{trusted: true}), do: "trusted"
-  defp trust_label(_hook), do: "untrusted"
 
   defp policy_label(%{policy: true}), do: "allowed"
   defp policy_label(_hook), do: "blocked"
@@ -192,9 +186,6 @@ defmodule Gitspace.CLI.HooksCommand do
 
   defp blocked_policy(_hook), do: "blocked"
 
-  defp yes_no(true), do: "yes"
-  defp yes_no(_value), do: "no"
-
   defp render_allow(%{hooks: []}) do
     IO.puts("no hooks to trust")
   end
@@ -203,7 +194,7 @@ defmodule Gitspace.CLI.HooksCommand do
     hooks
     |> Enum.uniq_by(&{&1.identity, &1.dir})
     |> Enum.each(fn hook ->
-      IO.puts("trusted #{hook.repo} #{hook.dir} #{short_hash(hook.hash)}")
+      IO.puts("trusted #{hook.repo} #{hook.dir} #{Common.short_hash(hook.hash)}")
     end)
   end
 
@@ -218,9 +209,6 @@ defmodule Gitspace.CLI.HooksCommand do
     |> Enum.sort()
     |> Enum.each(fn repo -> IO.puts("revoked #{repo}") end)
   end
-
-  defp short_hash(nil), do: "-"
-  defp short_hash(hash), do: String.slice(hash, 0, 12)
 
   defp help do
     """

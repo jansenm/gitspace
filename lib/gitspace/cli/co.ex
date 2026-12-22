@@ -3,6 +3,7 @@ defmodule Gitspace.CLI.Co do
 
   alias Gitspace.{Create, Error}
   alias Gitspace.CLI.{Helpers, HookOutput, Output, Prompt}
+  alias Gitspace.CLI.Render.Common
 
   def run(global, args) do
     with {:ok, opts, rest} <- Helpers.parse(args, strict()),
@@ -167,7 +168,7 @@ defmodule Gitspace.CLI.Co do
     IO.puts("  topic:    #{data.topic}")
     IO.puts("  ref:      #{data.ref || "(each repository default)"}")
 
-    IO.puts("  labels:   #{if data.labels == [], do: "-", else: Enum.join(data.labels, ", ")}")
+    IO.puts("  labels:   #{Common.labels_label(data.labels)}")
 
     if data.base do
       IO.puts("  base:     #{data.base}")
