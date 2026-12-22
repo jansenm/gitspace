@@ -117,6 +117,99 @@ defmodule Gitspace.CLITest do
     refute Map.has_key?(checkout, "stats_hidden")
   end
 
+  test "show has compact, -v and -vv views for workspaces and repos", %{
+    path: path
+  } do
+    {plain, 0} = cli(["show", "demo@JENKINS-123"])
+    assert plain =~ ~r/^demo@JENKINS-123$/m
+    assert plain =~ ~r/^  project:\s+demo$/m
+    assert plain =~ ~r/^  topic:\s+JENKINS-123$/m
+    assert plain =~ ~r/^  path:\s+#{Regex.escape(Path.dirname(path))}$/m
+    assert plain =~ ~r/^  description:\s+move the deploy job$/m
+    assert plain =~ ~r/^  labels:\s+jira-123$/m
+    refute plain =~ "MEMBER"
+    refute plain =~ "marker:"
+
+    {verbose, 0} = cli(["show", "demo@JENKINS-123", "-v"])
+    assert verbose =~ ~r/^  project:\s+demo$/m
+    assert verbose =~ "MEMBER"
+    assert verbose =~ "OWN"
+    assert verbose =~ "REPO"
+    assert verbose =~ "BRANCH"
+    assert verbose =~ "PATH"
+    assert verbose =~ path
+    refute verbose =~ "marker:"
+    refute verbose =~ "hash:"
+
+    {complete, 0} = cli(["show", "demo@JENKINS-123", "-vv"])
+    assert complete =~ ~r/^  marker:\s+/m
+    assert complete =~ ~r/^  created:\s+/m
+    assert complete =~ ~r/^  updated:\s+/m
+    assert complete =~ ~r/^  id:\s+/m
+    assert complete =~ ~r/^  hash:\s+/m
+    assert complete =~ ~r/^  mirror:\s+/m
+    assert complete =~ ~r/^  remote:\s+/m
+
+    {repo_plain, 0} = cli(["show", "repo:demo"])
+    assert repo_plain =~ ~r/^demo · /m
+    assert repo_plain =~ ~r/^  remote:\s+/m
+    assert repo_plain =~ ~r/^  state:\s+managed$/m
+    assert repo_plain =~ ~r/^  default branch:\s+main$/m
+    refute repo_plain =~ "PATH"
+    refute repo_plain =~ "remote key:"
+
+    {repo_verbose, 0} = cli(["show", "repo:demo", "-v"])
+    assert repo_verbose =~ "PATH"
+    assert repo_verbose =~ "BRANCH"
+    assert repo_verbose =~ "WORKSPACE"
+    assert repo_verbose =~ "OWN"
+    refute repo_verbose =~ "remote key:"
+
+    {repo_complete, 0} = cli(["show", "repo:demo", "-vv"])
+    assert repo_complete =~ ~r/^  id:\s+/m
+    assert repo_complete =~ ~r/^  remote key:\s+/m
+    assert repo_complete =~ ~r/^  alias source:\s+/m
+    assert repo_complete =~ ~r/^  mirror:\s+/m
+    assert repo_complete =~ ~r/^  hash:\s+/m
+    assert repo_complete =~ ~r/^  branch:\s+feature_JENKINS-123$/m
+    assert repo_complete =~ ~r/^  head:\s+[0-9a-f]{40}$/m
+  end
+
+  test "show checkout renders detached refs and has compact, -v and -vv views", %{
+    path: path
+  } do
+    Git.run!(["checkout", "--detach"], cd: path)
+    head = Git.run!(["rev-parse", "HEAD"], cd: path) |> String.trim()
+    short = String.slice(head, 0, 7)
+
+    {plain, 0} = File.cd!(path, fn -> cli(["show", ".", "--refresh"]) end)
+    assert plain =~ ~r/^  project:\s+demo$/m
+    assert plain =~ ~r/^  workspace:\s+demo@JENKINS-123$/m
+    assert plain =~ ~r/^  repo:\s+demo$/m
+    assert plain =~ ~r/^  branch:\s+\(detached #{short}\)$/m
+    assert plain =~ ~r/^  head:\s+#{short}$/m
+    refute plain =~ "source:"
+    refute plain =~ "id:"
+
+    {verbose, 0} = File.cd!(path, fn -> cli(["show", ".", "-v", "--refresh"]) end)
+    assert verbose =~ ~r/^  ownership:\s+owned$/m
+    assert verbose =~ ~r/^  source:\s+managed \(worktree\)$/m
+    assert verbose =~ ~r/^  workspaces:\s+demo@JENKINS-123 \(owned\)$/m
+    refute verbose =~ "created by:"
+    refute verbose =~ "id:"
+
+    {complete, 0} = File.cd!(path, fn -> cli(["show", ".", "-vv", "--refresh"]) end)
+    assert complete =~ ~r/^  id:\s+/m
+    assert complete =~ ~r/^  path:\s+#{Regex.escape(path)}$/m
+    assert complete =~ ~r/^  head:\s+#{head}$/m
+    assert complete =~ ~r/^  mirror:\s+/m
+    assert complete =~ ~r/^  remote:\s+/m
+    assert complete =~ ~r/^  created by:\s+-$/m
+    assert complete =~ ~r/^  created:\s+/m
+    assert complete =~ ~r/^  updated:\s+/m
+    assert complete =~ ~r/^  workspaces:\s+demo@JENKINS-123 \(owned\)$/m
+  end
+
   test "status resolves project/topic/member from the index when the topic directory is slugged",
        %{
          config: config

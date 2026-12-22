@@ -8,8 +8,7 @@ defmodule Gitspace.CLI.Inventory do
   `CoreInventory` to distinguish it from the domain module.
   """
 
-  alias Gitspace.{Error, Inventory, Repo, Targets, Workspaces}
-  alias Gitspace.Index.Repository
+  alias Gitspace.{Error, Inventory, Targets}
   alias Gitspace.CLI.{Helpers, Output, Progress, Render}
   alias Gitspace.CLI.Render.Common
   alias Gitspace.Git.Changes
@@ -102,13 +101,15 @@ defmodule Gitspace.CLI.Inventory do
   end
 
   def show(global, args) do
-    with {:ok, opts, rest} <- Helpers.parse(args, [refresh: :boolean] ++ Helpers.global_strict()),
+    with {:ok, opts, rest} <-
+           Helpers.parse(args, [refresh: :boolean, verbose: :boolean] ++ Helpers.global_strict()),
          {:ok, target} <- one_arg(rest, "gitspace show <target>"),
          {:ok, config} <- Helpers.load_config(),
          :ok <- Helpers.start_index(config),
          {:ok, resolved} <- Targets.resolve(config, target) do
       refresh = opts[:refresh]
       progress = if refresh, do: Progress.callback(global, "refreshing"), else: nil
+      level = Helpers.verbosity_level(global, opts)
 
       case resolved do
         {:workspace, workspace} ->
@@ -118,7 +119,7 @@ defmodule Gitspace.CLI.Inventory do
                ) do
             {:ok, row} ->
               {:ok, %{workspace: static_workspace(row)},
-               &Render.Inventory.render_show_workspace/1}
+               &Render.Inventory.render_show_workspace(&1, level)}
 
             {:error, error} ->
               {:error, error}
@@ -130,7 +131,7 @@ defmodule Gitspace.CLI.Inventory do
             |> Inventory.show_checkout(member.checkout, refresh: refresh)
             |> static_checkout()
 
-          {:ok, %{checkout: checkout}, &Render.Inventory.render_show_checkout/1}
+          {:ok, %{checkout: checkout}, &Render.Inventory.render_show_checkout(&1, level)}
 
         {:checkout, checkout} ->
           checkout =
@@ -138,36 +139,11 @@ defmodule Gitspace.CLI.Inventory do
             |> Inventory.show_checkout(checkout, refresh: refresh)
             |> static_checkout()
 
-          {:ok, %{checkout: checkout}, &Render.Inventory.render_show_checkout/1}
+          {:ok, %{checkout: checkout}, &Render.Inventory.render_show_checkout(&1, level)}
 
         {:project, project} ->
-          members =
-            Enum.map(project.members, fn key ->
-              case Repo.get_by(Repository, remote_key: key) do
-                %Repository{slug: slug} -> slug
-                nil -> key
-              end
-            end)
-
-          workspaces = project_workspaces(config, project)
-
-          if refresh do
-            checkouts =
-              Enum.flat_map(workspaces, fn workspace ->
-                workspace.members
-                |> Enum.map(& &1.checkout)
-                |> Enum.reject(&is_nil/1)
-              end)
-
-            Inventory.refresh_checkouts(config, checkouts, progress: progress)
-          end
-
-          {:ok,
-           %{
-             project: project,
-             members: members,
-             workspaces: workspaces
-           }, &Render.Inventory.render_show_project/1}
+          {:ok, Inventory.show_project(config, project, refresh: refresh, progress: progress),
+           &Render.Inventory.render_show_project(&1, level)}
 
         {:repo, repo} ->
           checkouts =
@@ -178,7 +154,7 @@ defmodule Gitspace.CLI.Inventory do
            %{
              repo: Common.repo_view(repo),
              checkouts: checkouts
-           }, &Render.Inventory.render_show_repo/1}
+           }, &Render.Inventory.render_show_repo(&1, level)}
       end
     end
   end
@@ -402,12 +378,5 @@ defmodule Gitspace.CLI.Inventory do
       :last_activity
     ])
     |> Map.update(:members, [], fn members -> Enum.map(members, &static_checkout/1) end)
-  end
-
-  defp project_workspaces(config, project) do
-    Workspaces.list(config)
-    |> Enum.filter(fn workspace ->
-      workspace.name == project.name or String.starts_with?(workspace.name, project.name <> "@")
-    end)
   end
 end

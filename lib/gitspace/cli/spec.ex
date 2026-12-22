@@ -112,8 +112,11 @@ defmodule Gitspace.CLI.Spec do
       aliases: [],
       group: :inspect,
       summary: "identity and definition",
-      usage: ["gitspace show <workspace|workspace:member|checkout|repo|project> [--refresh]"],
-      flags: [refresh: :boolean],
+      usage: [
+        "gitspace show <workspace|workspace:member|checkout|repo|project>",
+        "            [--refresh] [--verbose|-v|-vv]"
+      ],
+      flags: [refresh: :boolean, verbose: :boolean],
       subcommands: [],
       hidden: false
     },
@@ -790,8 +793,10 @@ defmodule Gitspace.CLI.Spec do
           name: "show",
           aliases: [],
           summary: "hidden alias for show project:<name>",
-          usage: ["gitspace project show [<name>] [--refresh] [--json]"],
-          flags: [refresh: :boolean],
+          usage: [
+            "gitspace project show [<name>] [--refresh] [--verbose|-v|-vv] [--json]"
+          ],
+          flags: [refresh: :boolean, verbose: :boolean],
           subcommands: [],
           hidden: true
         }

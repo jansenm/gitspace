@@ -70,6 +70,22 @@ defmodule Gitspace.CLI.Render.Common do
   def hash_label(hash) when is_binary(hash), do: "sha256:#{hash}"
   def hash_label(_hash), do: "-"
 
+  @doc "Display name for a project member repository."
+  def repo_name(%{slug: slug}) when is_binary(slug), do: slug
+  def repo_name(%{remote_key: key}) when is_binary(key), do: key
+  def repo_name(_repo), do: "-"
+
+  @doc "Human location for a project member repository."
+  def repo_location(%{missing: true}), do: "(missing)"
+  def repo_location(%{remote_url: url}) when is_binary(url) and url != "", do: url
+  def repo_location(%{remote_url: ""}), do: "(local)"
+  def repo_location(_repo), do: "(no remote)"
+
+  @doc "Short repository label, marking missing members."
+  def repo_label(%{missing: true, remote_key: key}), do: "#{key} (missing)"
+  def repo_label(%{slug: slug}) when is_binary(slug), do: slug
+  def repo_label(%{remote_key: key}), do: key
+
   @doc "Presentation map for a repository record."
   def repo_view(repo) do
     %{

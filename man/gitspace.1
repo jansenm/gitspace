@@ -150,11 +150,20 @@ metadata, all counters, hash, mirror and remote URL.
 prints one checkout path per line, for
 .BR fzf .
 .TP
-.B gitspace show TARGET [\-\-refresh]
+.B gitspace show TARGET [\-\-refresh] [\-\-verbose|\-v|\-vv]
 Print the identity and definition of a workspace, checkout, project or
 repository. No live git statistics are included; use
 .B status
-for that.
+for that. The default is a compact block with the target's core identity and
+definition. With
+.B \-v
+or
+.BR \-\-verbose ,
+print membership tables, URLs and other human details; with
+.B \-vv
+print the complete record including implementation fields and unset values as
+.RB ` - ` .
+JSON always contains the complete record.
 .B \-\-refresh
 recomputes the target's cached git status and branch information before
 printing; it never fetches.

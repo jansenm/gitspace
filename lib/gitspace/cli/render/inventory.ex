@@ -436,82 +436,78 @@ defmodule Gitspace.CLI.Render.Inventory do
     render_checkout_details(rows)
   end
 
-  def render_show_workspace(%{workspace: workspace}) do
-    labels = Common.labels_label(workspace.labels)
-    IO.puts("#{workspace.name}")
-    IO.puts("  project:   #{workspace.project || "-"}")
-    IO.puts("  topic:     #{workspace.topic || "-"}")
-    IO.puts("  path:      #{workspace.marker_path |> Path.dirname()}")
-    IO.puts("  labels:    #{labels}")
-    IO.puts("  describe:  #{workspace.description || "-"}")
+  def render_show_workspace(%{workspace: workspace}, level \\ 0) do
+    case level do
+      2 ->
+        IO.puts(Output.block(workspace.name, workspace_complete_fields(workspace)))
+        IO.puts("")
 
-    if workspace.snoozed do
-      reason = Common.snooze_reason_suffix(workspace)
-      IO.puts("  snoozed:   until #{DateTime.to_iso8601(workspace.snoozed_until)}#{reason}")
-    end
+        workspace
+        |> Map.get(:members, [])
+        |> Enum.map(&show_member_block/1)
+        |> Output.print_blocks()
 
-    IO.puts("  marker:    #{workspace.marker_path}")
-    IO.puts("")
+      1 ->
+        IO.puts(Output.block(workspace.name, workspace_overview_fields(workspace, true)))
+        IO.puts("")
 
-    Output.table(
-      ["MEMBER", "OWN", "REPO", "BRANCH", "PATH"],
-      Enum.map(workspace.members, fn member ->
-        [member.name, member.ownership, member.repo, ref_label(member), member.path]
-      end)
-    )
-  end
+        Output.table(
+          ["MEMBER", "OWN", "REPO", "BRANCH", "PATH"],
+          Enum.map(Map.get(workspace, :members, []), fn member ->
+            [
+              show_member_name(member),
+              Map.get(member, :ownership) || "-",
+              Map.get(member, :repo) || "-",
+              ref_label(member),
+              Map.get(member, :path) || "-"
+            ]
+          end)
+        )
 
-  def render_show_checkout(%{checkout: checkout}) do
-    IO.puts("#{checkout.repo} · #{checkout.path}")
-    IO.puts("  project:   #{checkout.project || "-"}")
-    IO.puts("  workspace: #{checkout.workspace || "-"}")
-    IO.puts("  repo:      #{checkout.repo}")
-    IO.puts("  branch:    #{checkout.branch || "(detached)"}")
-    IO.puts("  head:      #{short_sha(checkout.head)}")
-    IO.puts("  source:    #{checkout.source} (#{checkout.kind_name})")
-
-    if checkout.snoozed do
-      reason = Common.snooze_reason_suffix(checkout)
-      IO.puts("  snoozed:   until #{DateTime.to_iso8601(checkout.snoozed_until)}#{reason}")
-    end
-
-    if checkout.created_by do
-      IO.puts("  created:   #{checkout.created_by}")
-    end
-
-    if checkout.workspaces != [] do
-      IO.puts(
-        "  workspaces: " <>
-          Enum.map_join(checkout.workspaces, ", ", fn m -> "#{m.workspace} (#{m.ownership})" end)
-      )
+      _ ->
+        IO.puts(Output.block(workspace.name, workspace_overview_fields(workspace, false)))
     end
   end
 
-  def render_show_project(%{project: project, members: members, workspaces: workspaces}) do
-    IO.puts("#{project.name}")
-    IO.puts("  path:     #{project.path}")
-    IO.puts("  source:   #{project.source}")
-    IO.puts("  members:  #{Enum.join(members, ", ")}")
+  def render_show_checkout(%{checkout: checkout}, level \\ 0) do
+    title = "#{Map.get(checkout, :repo) || "-"} · #{Map.get(checkout, :path) || "-"}"
 
-    if project.branch_template do
-      IO.puts("  branch:   #{project.branch_template}")
-    end
+    fields =
+      case level do
+        2 -> checkout_complete_fields(checkout)
+        1 -> checkout_overview_fields(checkout, true)
+        _ -> checkout_overview_fields(checkout, false)
+      end
 
-    if project.default_ref do
-      IO.puts("  default:  #{project.default_ref}")
-    end
+    IO.puts(Output.block(title, fields))
+  end
 
-    if project.description do
-      IO.puts("  describe: #{project.description}")
-    end
+  def render_show_project(project, level \\ 0) do
+    name = Map.get(project, :name) || "-"
 
-    if workspaces != [] do
-      IO.puts("")
-      IO.puts("workspaces:")
+    case level do
+      2 ->
+        IO.puts(Output.block(name, project_complete_fields(project)))
+        IO.puts("")
+        render_project_members_complete(project)
+        IO.puts("")
+        render_project_workspaces_complete(project)
 
-      Enum.each(workspaces, fn workspace ->
-        IO.puts("  #{workspace.name}  #{workspace.marker_path}")
-      end)
+      1 ->
+        IO.puts(Output.block(name, project_overview_fields(project)))
+        IO.puts("")
+        render_project_members(project)
+
+        workspaces = Map.get(project, :workspaces, [])
+
+        if workspaces != [] do
+          IO.puts("")
+          IO.puts("workspaces:")
+          Enum.each(workspaces, fn workspace -> IO.puts("  #{workspace.name}") end)
+        end
+
+      _ ->
+        IO.puts(Output.block(name, project_overview_fields(project)))
     end
   end
 
@@ -523,21 +519,283 @@ defmodule Gitspace.CLI.Render.Inventory do
     render_checkout_details(rows)
   end
 
-  def render_show_repo(%{repo: repo, checkouts: rows}) do
-    remote = if repo.origin_kind == "local", do: "LOCAL (no upstream)", else: repo.remote_url
-    IO.puts("#{repo.slug} · #{remote}")
-    IO.puts("  identity:  #{repo.remote_key || "-"}")
-    IO.puts("  alias:     #{repo.slug} (#{repo.alias_source})")
-    IO.puts("  mirror:    #{repo.bare_path || "(external)"}")
-    IO.puts("  default:   #{repo.default_branch || "?"}")
-    IO.puts("")
+  def render_show_repo(%{repo: repo, checkouts: rows}, level \\ 0) do
+    remote = show_repo_remote(repo)
+    title = "#{repo.slug} · #{remote}"
 
+    case level do
+      2 ->
+        IO.puts(Output.block(title, repo_complete_fields(repo)))
+        IO.puts("")
+
+        rows
+        |> Enum.map(&Output.block(show_checkout_title(&1), checkout_complete_fields(&1)))
+        |> Output.print_blocks()
+
+      1 ->
+        IO.puts(Output.block(title, repo_overview_fields(repo, remote)))
+        IO.puts("")
+        render_show_repo_checkouts(rows)
+
+      _ ->
+        IO.puts(Output.block(title, repo_overview_fields(repo, remote)))
+    end
+  end
+
+  defp workspace_path(workspace) do
+    Map.get(workspace, :path) ||
+      case Map.get(workspace, :marker_path) do
+        marker when is_binary(marker) -> Path.dirname(marker)
+        _ -> nil
+      end
+  end
+
+  defp workspace_overview_fields(workspace, include_snooze?) do
+    fields =
+      [
+        {"project", Map.get(workspace, :project) || "-"},
+        {"topic", Map.get(workspace, :topic) || "-"},
+        {"path", workspace_path(workspace) || "-"}
+      ] ++
+        Output.optional_field("description", Map.get(workspace, :description)) ++
+        Output.optional_field(
+          "labels",
+          Common.optional_labels(Map.get(workspace, :labels) || [])
+        )
+
+    if include_snooze? do
+      fields ++ Output.optional_field("snoozed", Common.snooze_line(workspace))
+    else
+      fields
+    end
+  end
+
+  defp workspace_complete_fields(workspace) do
+    [
+      {"name", Map.get(workspace, :name) || "-"},
+      {"project", Map.get(workspace, :project) || "-"},
+      {"topic", Map.get(workspace, :topic) || "-"},
+      {"path", workspace_path(workspace) || "-"},
+      {"marker", Map.get(workspace, :marker_path) || "-"},
+      {"description", Map.get(workspace, :description) || "-"},
+      {"labels", Common.labels_label(Map.get(workspace, :labels) || [])},
+      {"snoozed", if(Map.get(workspace, :snoozed), do: "yes", else: "no")},
+      {"snoozed until", Output.format_value(Map.get(workspace, :snoozed_until))},
+      {"snooze reason", Map.get(workspace, :snooze_reason) || "-"},
+      {"owned", Output.format_value(Map.get(workspace, :owned))},
+      {"borrowed", Output.format_value(Map.get(workspace, :borrowed))},
+      {"created", Output.format_value(Map.get(workspace, :inserted_at))},
+      {"updated", Output.format_value(Map.get(workspace, :updated_at))}
+    ]
+  end
+
+  defp show_member_name(member) do
+    Map.get(member, :name) || Map.get(member, :member) || Map.get(member, :repo) || "-"
+  end
+
+  defp show_member_block(member) do
+    fields = [
+      {"id", Map.get(member, :id) || "-"},
+      {"project", Map.get(member, :project) || "-"},
+      {"topic", Map.get(member, :topic) || "-"},
+      {"workspace", Map.get(member, :workspace) || "-"},
+      {"member", Map.get(member, :member) || Map.get(member, :name) || "-"},
+      {"repo", Map.get(member, :repo) || "-"},
+      {"ownership", Map.get(member, :ownership) || "-"},
+      {"path", Map.get(member, :path) || "-"},
+      {"branch", ref_label(member)},
+      {"head", Map.get(member, :head_sha) || "-"},
+      {"detached", if(Map.get(member, :detached), do: "yes", else: "no")},
+      {"source", Map.get(member, :source) || "-"},
+      {"kind", Map.get(member, :kind_name) || "-"},
+      {"hash", Map.get(member, :hash) || "-"},
+      {"mirror", Map.get(member, :mirror) || "-"},
+      {"remote", remote_line(member)},
+      {"snoozed", Common.snooze_line(member) || "-"}
+    ]
+
+    Output.block(checkout_label(member), fields)
+  end
+
+  defp checkout_overview_fields(checkout, include_details?) do
+    fields = [
+      {"project", Map.get(checkout, :project) || "-"},
+      {"workspace", Map.get(checkout, :workspace) || "-"},
+      {"repo", Map.get(checkout, :repo) || "-"},
+      {"branch", ref_label(checkout)},
+      {"head", short_sha(Map.get(checkout, :head_sha) || Map.get(checkout, :head))}
+    ]
+
+    if include_details? do
+      fields ++
+        Output.optional_field("ownership", Map.get(checkout, :ownership)) ++
+        Output.optional_field("source", source_label(checkout)) ++
+        Output.optional_field("snoozed", Common.snooze_line(checkout)) ++
+        Output.optional_field("created by", Map.get(checkout, :created_by)) ++
+        Output.optional_field("workspaces", memberships_label(checkout))
+    else
+      fields
+    end
+  end
+
+  defp checkout_complete_fields(checkout) do
+    [
+      {"id", Map.get(checkout, :id) || "-"},
+      {"project", Map.get(checkout, :project) || "-"},
+      {"topic", Map.get(checkout, :topic) || "-"},
+      {"workspace", Map.get(checkout, :workspace) || "-"},
+      {"member", Map.get(checkout, :member) || Map.get(checkout, :name) || "-"},
+      {"repo", Map.get(checkout, :repo) || "-"},
+      {"ownership", Map.get(checkout, :ownership) || "-"},
+      {"path", Map.get(checkout, :path) || "-"},
+      {"branch", ref_label(checkout)},
+      {"head", Map.get(checkout, :head_sha) || Map.get(checkout, :head) || "-"},
+      {"detached", if(Map.get(checkout, :detached), do: "yes", else: "no")},
+      {"source", source_label(checkout) || "-"},
+      {"kind", Map.get(checkout, :kind_name) || "-"},
+      {"hash", Map.get(checkout, :hash) || "-"},
+      {"mirror", Map.get(checkout, :mirror) || "-"},
+      {"remote", remote_line(checkout)},
+      {"snoozed", Common.snooze_line(checkout) || "-"},
+      {"created by", Map.get(checkout, :created_by) || "-"},
+      {"created", Output.format_value(Map.get(checkout, :inserted_at))},
+      {"updated", Output.format_value(Map.get(checkout, :updated_at))},
+      {"workspaces", memberships_label(checkout) || "-"}
+    ]
+  end
+
+  defp source_label(%{source: source, kind_name: kind})
+       when is_binary(source) and is_binary(kind),
+       do: "#{source} (#{kind})"
+
+  defp source_label(%{source: source}) when is_binary(source), do: source
+  defp source_label(_checkout), do: nil
+
+  defp memberships_label(%{workspaces: workspaces})
+       when is_list(workspaces) and workspaces != [] do
+    Enum.map_join(workspaces, ", ", fn membership ->
+      "#{Map.get(membership, :workspace)} (#{Map.get(membership, :ownership)})"
+    end)
+  end
+
+  defp memberships_label(_checkout), do: nil
+
+  defp project_overview_fields(project) do
+    [
+      {"path", Map.get(project, :path) || "-"}
+    ] ++
+      Output.optional_field("description", Map.get(project, :description)) ++
+      Output.optional_field("config repo", project_config_repo_label(project)) ++
+      Output.optional_field("branch template", Map.get(project, :branch_template)) ++
+      Output.optional_field("default ref", Map.get(project, :default_ref))
+  end
+
+  defp project_config_repo_label(project) do
+    case Map.get(project, :config_repo) do
+      nil -> nil
+      config_repo -> Common.repo_label(config_repo)
+    end
+  end
+
+  defp project_complete_fields(project) do
+    config_repo = Map.get(project, :config_repo)
+
+    [
+      {"name", Map.get(project, :name) || "-"},
+      {"path", Map.get(project, :path) || "-"},
+      {"description", Map.get(project, :description) || "-"},
+      {"source", Map.get(project, :source) || "-"},
+      {"branch template", Map.get(project, :branch_template) || "-"},
+      {"default ref", Map.get(project, :default_ref) || "-"},
+      {"config repo", if(config_repo, do: Common.repo_label(config_repo), else: "-")},
+      {"config repo URL", if(config_repo, do: repo_url(config_repo), else: "-")}
+    ]
+  end
+
+  defp render_project_members(project) do
+    rows =
+      Enum.map(Map.get(project, :members, []), fn member ->
+        [
+          Common.repo_name(member),
+          repo_url(member),
+          if(Map.get(member, :missing), do: "missing", else: "ok")
+        ]
+      end)
+
+    Output.table(["MEMBER", "URL", "STATE"], rows)
+  end
+
+  defp render_project_members_complete(project) do
+    rows =
+      Enum.map(Map.get(project, :members, []), fn member ->
+        [
+          Common.repo_name(member),
+          Map.get(member, :remote_key) || "-",
+          repo_url(member),
+          if(Map.get(member, :missing), do: "missing", else: "ok")
+        ]
+      end)
+
+    Output.table(["MEMBER", "REMOTE KEY", "URL", "STATE"], rows)
+  end
+
+  defp render_project_workspaces_complete(project) do
+    rows =
+      Enum.map(Map.get(project, :workspaces, []), fn workspace ->
+        [Map.get(workspace, :name) || "-", Map.get(workspace, :marker_path) || "-"]
+      end)
+
+    Output.table(["WORKSPACE", "MARKER"], rows)
+  end
+
+  defp show_repo_remote(%{origin_kind: "local"}), do: "LOCAL (no upstream)"
+  defp show_repo_remote(repo), do: Map.get(repo, :remote_url) || "-"
+
+  defp repo_url(%{missing: true}), do: "-"
+  defp repo_url(%{remote_url: url}) when is_binary(url) and url != "", do: url
+  defp repo_url(%{remote_url: ""}), do: "(local)"
+  defp repo_url(%{remote_url: nil}), do: "(local)"
+  defp repo_url(_repo), do: "-"
+
+  defp repo_overview_fields(repo, remote) do
+    [
+      {"remote", remote},
+      {"state", Map.get(repo, :state) || "-"},
+      {"default branch", Map.get(repo, :default_branch) || "-"}
+    ]
+  end
+
+  defp repo_complete_fields(repo) do
+    [
+      {"id", Map.get(repo, :id) || "-"},
+      {"slug", Map.get(repo, :slug) || "-"},
+      {"remote", show_repo_remote(repo)},
+      {"remote key", Map.get(repo, :remote_key) || "-"},
+      {"remote URL", Map.get(repo, :remote_url) || "-"},
+      {"origin", Map.get(repo, :origin_kind) || "-"},
+      {"alias source", Map.get(repo, :alias_source) || "-"},
+      {"state", Map.get(repo, :state) || "-"},
+      {"default branch", Map.get(repo, :default_branch) || "-"},
+      {"hash", Map.get(repo, :hash) || "-"},
+      {"mirror", Map.get(repo, :bare_path) || "-"},
+      {"last fetched", Output.format_value(Map.get(repo, :last_fetched_at))},
+      {"last fetch error", Map.get(repo, :last_fetch_error) || "-"},
+      {"created", Output.format_value(Map.get(repo, :inserted_at))},
+      {"updated", Output.format_value(Map.get(repo, :updated_at))}
+    ]
+  end
+
+  defp render_show_repo_checkouts(rows) do
     Output.table(
       ["PATH", "BRANCH", "WORKSPACE", "OWN"],
       Enum.map(rows, fn row ->
         [row.path, ref_label(row), row.workspace || "-", row.ownership || "-"]
       end)
     )
+  end
+
+  defp show_checkout_title(checkout) do
+    "#{Map.get(checkout, :repo) || "-"} · #{Map.get(checkout, :path) || "-"}"
   end
 
   def render_path(data) do

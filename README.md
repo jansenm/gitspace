@@ -36,7 +36,7 @@ Further documentation:
 or redirect stdout). Those exceptions return a usage error (exit 2) when combined with
 `--json` and are listed by `gitspace help` and `gitspace help <command>`.
 
-573 checks (569 tests, 4 properties) in ~173 s.
+576 checks (572 tests, 4 properties) in ~152 s.
 
 ## Commands
 
@@ -955,7 +955,10 @@ falls back to git and the compiled beam time.
 ### show vs status
 
 - `gitspace show <target>` is the identity and definition: project, workspace, repo, branch,
-  head, path, membership, and for projects/repos their members and workspaces.
+  head, path, membership, and for projects/repos their members and workspaces. The default is
+  a compact identity/definition block; `-v`/`--verbose` adds membership tables, URLs and human
+  details, and `-vv` prints the complete record including internal fields. JSON is always
+  complete, and `project show` renders the same project view as `show project:<name>`.
 - `gitspace status <target>` is the live state: dirty and untracked files, ahead/behind,
   unpushed commits, an operation in progress, risk, age, and with `--long`/`--diff` the files
   and patch.

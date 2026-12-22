@@ -3,7 +3,7 @@ defmodule Gitspace.Inventory do
 
   import Ecto.Query
 
-  alias Gitspace.{Checkouts, Config, Error, Repo, Workspaces}
+  alias Gitspace.{Checkouts, Config, Error, Projects, Repo, Workspaces}
   alias Gitspace.Git.Operation
   alias Gitspace.Index.{Checkout, WorkspaceMember}
 
@@ -392,6 +392,61 @@ defmodule Gitspace.Inventory do
          updated_at: workspace.updated_at
        })}
     end
+  end
+
+  @doc "Identity and definition view of a project, including members and workspaces."
+  @spec show_project(Config.t(), Projects.t(), keyword()) :: map()
+  def show_project(%Config{} = config, %Projects{} = project, opts \\ []) do
+    workspaces = project_workspaces(config, project)
+
+    if opts[:refresh] do
+      checkouts =
+        Enum.flat_map(workspaces, fn workspace ->
+          workspace.members
+          |> Enum.map(& &1.checkout)
+          |> Enum.reject(&is_nil/1)
+        end)
+
+      refresh_checkouts(config, checkouts, progress: opts[:progress])
+    end
+
+    repos = Repo.all(Gitspace.Index.Repository) |> Map.new(&{&1.remote_key, &1})
+
+    %{
+      name: project.name,
+      path: project.path,
+      description: project.description,
+      branch_template: project.branch_template,
+      default_ref: project.default_ref,
+      source: project.source,
+      members: Enum.map(project.members, &project_ref(repos, &1)),
+      config_repo: project_ref(repos, project.config_repo),
+      workspaces:
+        Enum.map(workspaces, fn workspace ->
+          %{name: workspace.name, marker_path: workspace.marker_path}
+        end)
+    }
+  end
+
+  @doc "Resolved presentation entry for a project member repository key."
+  @spec project_ref(map(), String.t() | nil) :: map() | nil
+  def project_ref(_repos, nil), do: nil
+
+  def project_ref(repos, key) do
+    case Map.get(repos, key) do
+      nil ->
+        %{remote_key: key, slug: nil, remote_url: nil, missing: true}
+
+      repo ->
+        %{remote_key: key, slug: repo.slug, remote_url: repo.remote_url, missing: false}
+    end
+  end
+
+  defp project_workspaces(config, project) do
+    Workspaces.list(config)
+    |> Enum.filter(fn workspace ->
+      workspace.name == project.name or String.starts_with?(workspace.name, project.name <> "@")
+    end)
   end
 
   @spec human_age(DateTime.t() | nil) :: String.t()

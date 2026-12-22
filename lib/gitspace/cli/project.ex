@@ -3,6 +3,8 @@ defmodule Gitspace.CLI.Project do
 
   alias Gitspace.{Env, Error, Inventory, Projects, Repo, Workspaces}
   alias Gitspace.CLI.{EnvFile, Helpers, Output, Progress}
+  alias Gitspace.CLI.Render.Common
+  alias Gitspace.CLI.Render.Inventory, as: RenderInventory
 
   def run(global, args) do
     case args do
@@ -36,7 +38,7 @@ defmodule Gitspace.CLI.Project do
              default_ref: opts[:default_ref],
              config_repo: opts[:config_repo]
            ) do
-      {:ok, project_map(config, project), &render_show/1}
+      {:ok, Inventory.show_project(config, project), &RenderInventory.render_show_project(&1, 0)}
     end
   end
 
@@ -81,8 +83,8 @@ defmodule Gitspace.CLI.Project do
             workspace_names: project_workspaces |> Enum.map(& &1.name) |> Enum.sort(),
             source: project.source,
             description: project.description,
-            repos: Enum.map(project.members, &project_ref(repos, &1)),
-            config_repo: project_ref(repos, project.config_repo),
+            repos: Enum.map(project.members, &Inventory.project_ref(repos, &1)),
+            config_repo: Inventory.project_ref(repos, project.config_repo),
             branch_template: project.branch_template,
             default_ref: project.default_ref
           }
@@ -97,15 +99,18 @@ defmodule Gitspace.CLI.Project do
   defp list_strict, do: [verbose: :boolean] ++ Helpers.global_strict()
 
   defp show(global, args) do
-    with {:ok, opts, rest} <- Helpers.parse(args, [refresh: :boolean] ++ Helpers.global_strict()),
+    with {:ok, opts, rest} <-
+           Helpers.parse(args, [refresh: :boolean, verbose: :boolean] ++ Helpers.global_strict()),
          {:ok, config} <- Helpers.load_config(),
          :ok <- Helpers.start_index(config),
          {:ok, project} <- project_arg(rest, config, "gitspace project show [<name>]") do
       progress =
         if opts[:refresh], do: Progress.callback(global, "refreshing"), else: nil
 
-      {:ok, project_map(config, project, refresh: opts[:refresh], progress: progress),
-       &render_show/1}
+      level = Helpers.verbosity_level(global, opts)
+
+      {:ok, Inventory.show_project(config, project, refresh: opts[:refresh], progress: progress),
+       &RenderInventory.render_show_project(&1, level)}
     end
   end
 
@@ -172,20 +177,8 @@ defmodule Gitspace.CLI.Project do
     {:ok,
      %{
        project: project.name,
-       config_repo: project_ref(repos, project.config_repo)
+       config_repo: Inventory.project_ref(repos, project.config_repo)
      }, &render_config_repo/1}
-  end
-
-  defp project_ref(_repos, nil), do: nil
-
-  defp project_ref(repos, key) do
-    case Map.get(repos, key) do
-      nil ->
-        %{remote_key: key, slug: nil, remote_url: nil, missing: true}
-
-      repo ->
-        %{remote_key: key, slug: repo.slug, remote_url: repo.remote_url, missing: false}
-    end
   end
 
   defp env(global, args) do
@@ -325,7 +318,7 @@ defmodule Gitspace.CLI.Project do
          {:ok, config} <- Helpers.load_config(),
          :ok <- Helpers.start_index(config),
          {:ok, project} <- Projects.add_members(config, name, repos) do
-      {:ok, project_map(config, project), &render_changed/1}
+      {:ok, Inventory.show_project(config, project), &render_changed/1}
     end
   end
 
@@ -335,7 +328,7 @@ defmodule Gitspace.CLI.Project do
          {:ok, config} <- Helpers.load_config(),
          :ok <- Helpers.start_index(config),
          {:ok, project} <- Projects.remove_members(config, name, repos) do
-      {:ok, project_map(config, project), &render_changed/1}
+      {:ok, Inventory.show_project(config, project), &render_changed/1}
     end
   end
 
@@ -394,49 +387,6 @@ defmodule Gitspace.CLI.Project do
     end
   end
 
-  defp project_map(config, project, opts \\ []) do
-    workspaces = Enum.filter(Workspaces.list(config), &workspace_in_project?(&1, project))
-
-    if opts[:refresh] do
-      checkouts =
-        Enum.flat_map(workspaces, fn workspace ->
-          workspace.members
-          |> Enum.map(& &1.checkout)
-          |> Enum.reject(&is_nil/1)
-        end)
-
-      Inventory.refresh_checkouts(config, checkouts, progress: opts[:progress])
-    end
-
-    repos = Repo.all(Gitspace.Index.Repository) |> Map.new(&{&1.remote_key, &1})
-
-    members =
-      Enum.map(project.members, fn key ->
-        case Map.get(repos, key) do
-          nil ->
-            %{remote_key: key, slug: nil, missing: true}
-
-          repo ->
-            %{remote_key: key, slug: repo.slug, remote_url: repo.remote_url, missing: false}
-        end
-      end)
-
-    %{
-      name: project.name,
-      path: project.path,
-      description: project.description,
-      branch_template: project.branch_template,
-      default_ref: project.default_ref,
-      source: project.source,
-      members: members,
-      config_repo: project_ref(repos, project.config_repo),
-      workspaces:
-        Enum.map(workspaces, fn workspace ->
-          %{name: workspace.name, marker_path: workspace.marker_path}
-        end)
-    }
-  end
-
   defp workspace_in_project?(workspace, project) do
     workspace.name == project.name or String.starts_with?(workspace.name, project.name <> "@")
   end
@@ -476,7 +426,7 @@ defmodule Gitspace.CLI.Project do
         [{"repos", {:wrap, repo_tokens(project.repos)}}] ++
         Output.optional_field(
           "config repo",
-          project.config_repo && repo_label(project.config_repo)
+          project.config_repo && Common.repo_label(project.config_repo)
         ) ++
         Output.optional_field("branch template", project.branch_template) ++
         Output.optional_field("default ref", project.default_ref) ++
@@ -515,30 +465,17 @@ defmodule Gitspace.CLI.Project do
   defp repo_detail_lines(repos) do
     width =
       repos
-      |> Enum.map(&repo_name/1)
+      |> Enum.map(&Common.repo_name/1)
       |> Enum.map(&String.length/1)
       |> Enum.max(fn -> 0 end)
 
     Enum.map(repos, fn repo ->
-      String.pad_trailing(repo_name(repo), width) <> "  " <> repo_location(repo)
+      String.pad_trailing(Common.repo_name(repo), width) <> "  " <> Common.repo_location(repo)
     end)
   end
 
   defp complete_workspaces_section([]), do: "-"
   defp complete_workspaces_section(names), do: {:nested, names}
-
-  defp repo_name(%{slug: slug}) when is_binary(slug), do: slug
-  defp repo_name(%{remote_key: key}) when is_binary(key), do: key
-  defp repo_name(_repo), do: "-"
-
-  defp repo_location(%{missing: true}), do: "(missing)"
-  defp repo_location(%{remote_url: url}) when is_binary(url) and url != "", do: url
-  defp repo_location(%{remote_url: ""}), do: "(local)"
-  defp repo_location(_repo), do: "(no remote)"
-
-  defp repo_label(%{missing: true, remote_key: key}), do: "#{key} (missing)"
-  defp repo_label(%{slug: slug}) when is_binary(slug), do: slug
-  defp repo_label(%{remote_key: key}), do: key
 
   defp repo_tokens([]), do: ["-"]
 
@@ -548,56 +485,8 @@ defmodule Gitspace.CLI.Project do
     repos
     |> Enum.with_index()
     |> Enum.map(fn {repo, index} ->
-      if index < last, do: repo_label(repo) <> ",", else: repo_label(repo)
+      if index < last, do: Common.repo_label(repo) <> ",", else: Common.repo_label(repo)
     end)
-  end
-
-  defp render_show(project) do
-    IO.puts("#{project.name}")
-    IO.puts("  path:       #{project.path}")
-    IO.puts("  source:     #{project.source}")
-
-    if project.description do
-      IO.puts("  description: #{project.description}")
-    end
-
-    if project.branch_template do
-      IO.puts("  branch:     #{project.branch_template}")
-    end
-
-    if project.default_ref do
-      IO.puts("  default:    #{project.default_ref}")
-    end
-
-    if project.config_repo do
-      ref = project.config_repo
-
-      IO.puts(
-        "  config repo: #{ref.slug || ref.remote_key}#{if ref.missing, do: " (missing)", else: ""}"
-      )
-    end
-
-    IO.puts("")
-
-    Output.table(
-      ["MEMBER", "REMOTE", "STATE"],
-      Enum.map(project.members, fn member ->
-        [
-          member.slug || "-",
-          member.remote_key,
-          if(member.missing, do: "missing", else: "ok")
-        ]
-      end)
-    )
-
-    if project.workspaces != [] do
-      IO.puts("")
-      IO.puts("workspaces:")
-
-      Enum.each(project.workspaces, fn workspace ->
-        IO.puts("  #{workspace.name}")
-      end)
-    end
   end
 
   defp render_config_repo(%{project: project, config_repo: nil}) do
@@ -641,7 +530,7 @@ defmodule Gitspace.CLI.Project do
       gitspace project config-repo [<project>] [--clear]
       gitspace project config-repo <project> <repo>
       gitspace project ls [-v|-vv|--verbose] [--json]
-      gitspace project show [<name>] [--refresh] [--json]
+      gitspace project show [<name>] [--refresh] [--verbose|-v|-vv] [--json]
       gitspace project edit [<name>] [--description D] [--clear-description] [--json]
       gitspace project add <name> <repo>...
       gitspace project remove <name> <repo>...

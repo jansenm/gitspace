@@ -69,6 +69,62 @@ defmodule Gitspace.CLI.ProjectTest do
     assert length(Jason.decode!(shown)["data"]["members"]) == 2
   end
 
+  test "show project and project show share data and verbosity views", %{config: config} do
+    {_created, 0} =
+      cli([
+        "project",
+        "new",
+        "shown-project",
+        "--repo",
+        "a",
+        "--repo",
+        "b",
+        "--description",
+        "shown description",
+        "--config-repo",
+        "c",
+        "--json"
+      ])
+
+    {_workspace, 0} =
+      cli(["workspace", "new", "shown-project@dev", "--own", "a", "--json"])
+
+    {show_text, 0} = cli(["show", "project:shown-project"])
+    {alias_text, 0} = cli(["project", "show", "shown-project"])
+    assert show_text == alias_text
+    assert show_text =~ ~r/^shown-project$/m
+    assert show_text =~ ~r/^  path:\s+/m
+    assert show_text =~ ~r/^  description:\s+shown description$/m
+    assert show_text =~ ~r/^  config repo:\s+c$/m
+    refute show_text =~ "MEMBER"
+    refute show_text =~ "workspaces:"
+
+    {verbose, 0} = cli(["show", "project:shown-project", "-v"])
+    assert verbose =~ "MEMBER"
+    assert verbose =~ "URL"
+    assert verbose =~ "STATE"
+    assert verbose =~ "workspaces:"
+    assert verbose =~ "shown-project@dev"
+    assert {alias_verbose, 0} = cli(["project", "show", "shown-project", "-v"])
+    assert alias_verbose == verbose
+
+    {complete, 0} = cli(["show", "project:shown-project", "-vv"])
+    assert complete =~ ~r/^  source:\s+explicit$/m
+    assert complete =~ "REMOTE KEY"
+    assert complete =~ "MARKER"
+    assert complete =~ "shown-project@dev"
+    assert complete =~ config.projects_root
+
+    {show_json, 0} = cli(["show", "project:shown-project", "--json"])
+    {alias_json, 0} = cli(["project", "show", "shown-project", "--json"])
+    {verbose_json, 0} = cli(["show", "project:shown-project", "-vv", "--json"])
+    data = Jason.decode!(show_json)["data"]
+    assert data["name"] == "shown-project"
+    assert data == Jason.decode!(alias_json)["data"]
+    assert data == Jason.decode!(verbose_json)["data"]
+    assert Jason.decode!(alias_json)["data"]["members"] |> Enum.map(& &1["slug"]) == ["a", "b"]
+  end
+
   test "project ls prints a table and -v a compact wrapped overview", %{config: config} do
     {_created, 0} =
       cli([

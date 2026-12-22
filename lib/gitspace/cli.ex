@@ -361,7 +361,7 @@ defmodule Gitspace.CLI do
   # output (for example while --refresh computes status).
   defp view_verbose_command?(args) do
     case command_name(args) do
-      "ls" ->
+      command when command in ~w(ls show) ->
         true
 
       command when command in ~w(project workspace repo hooks tasks) ->
@@ -371,7 +371,8 @@ defmodule Gitspace.CLI do
               match?([parent, "ls" | _] when parent in ["env", "label"], command_tokens(args))
 
             "project" ->
-              match?([parent, "ls" | _] when parent in ["env", "secret"], command_tokens(args))
+              subcommand(args) == "show" or
+                match?([parent, "ls" | _] when parent in ["env", "secret"], command_tokens(args))
 
             _ ->
               false
@@ -842,11 +843,16 @@ defmodule Gitspace.CLI do
       "show" ->
         """
         USAGE
-          gitspace show <workspace|workspace:member|checkout|repo|project> [--refresh]
+          gitspace show <workspace|workspace:member|checkout|repo|project>
+                       [--refresh] [--verbose|-v|-vv]
 
-        Prints identity and definition without live git statistics. --refresh
-        recomputes the target's cached git status and branch information first.
-        It never fetches.
+        Prints identity and definition without live git statistics. The default
+        is a compact block with the target's core identity and definition.
+        -v/--verbose adds membership tables, URLs and other human details; -vv
+        prints the complete record including implementation fields and unset
+        values as `-`. JSON always contains the complete record.
+        --refresh recomputes the target's cached git status and branch
+        information first. It never fetches.
         """
 
       "path" ->
