@@ -8,7 +8,11 @@ defmodule Gitspace.CLI.ShellCommand do
   def run(global, args) do
     with :ok <- reject_json(global),
          {:ok, opts, rest} <- Helpers.parse(args, strict(), c: :command),
-         {:ok, target} <- target(rest),
+         {:ok, target} <-
+           Helpers.single_target(
+             rest,
+             "gitspace shell [target] [-c COMMAND] [--shell PATH] [--no-env]"
+           ),
          {:ok, config} <- Helpers.load_config(),
          :ok <- Helpers.start_index(config),
          {:ok, resolved} <- Env.resolve(config, target, no_env: !!opts[:no_env]) do
@@ -64,14 +68,6 @@ defmodule Gitspace.CLI.ShellCommand do
 
   defp strict do
     [command: :string, shell: :string, no_env: :boolean] ++ Helpers.global_strict()
-  end
-
-  defp target([]), do: {:ok, "."}
-  defp target([target]), do: {:ok, target}
-
-  defp target(_rest) do
-    {:error,
-     Error.new(:usage, "usage: gitspace shell [target] [-c COMMAND] [--shell PATH] [--no-env]")}
   end
 
   defp child_env(config, entries) do

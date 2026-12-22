@@ -9,7 +9,7 @@ defmodule Gitspace.CLI.Exec do
          {:ok, opts, rest} <- Helpers.parse(before, strict()),
          opts = filter_opts(opts),
          {:ok, jobs} <- jobs(opts[:jobs]),
-         {:ok, target} <- target(rest),
+         {:ok, target} <- Helpers.single_target(rest, "gitspace exec [target] -- <command>"),
          {:ok, command_line, argv} <- command(command),
          {:ok, config} <- Helpers.load_config(),
          :ok <- Helpers.start_index(config),
@@ -223,13 +223,6 @@ defmodule Gitspace.CLI.Exec do
   defp command([]), do: {:error, Error.new(:usage, "usage: gitspace exec [target] -- <command>")}
 
   defp command(parts), do: {:ok, Enum.join(parts, " "), parts}
-
-  defp target([]), do: {:ok, "."}
-  defp target([target]), do: {:ok, target}
-
-  defp target(_rest) do
-    {:error, Error.new(:usage, "usage: gitspace exec [target] -- <command>")}
-  end
 
   defp jobs(nil), do: {:ok, 1}
   defp jobs(value) when is_integer(value) and value > 0, do: {:ok, value}

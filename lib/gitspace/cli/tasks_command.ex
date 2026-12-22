@@ -20,7 +20,7 @@ defmodule Gitspace.CLI.TasksCommand do
 
   defp list(global, args) do
     with {:ok, opts, rest} <- Helpers.parse(args, Helpers.global_strict()),
-         {:ok, target} <- target(rest),
+         {:ok, target} <- Helpers.single_target(rest, "gitspace tasks ls|allow|revoke [target]"),
          {:ok, config} <- Helpers.load_config(),
          :ok <- Helpers.start_index(config),
          {:ok, %{workspace: workspace, tasks: tasks}} <- Tasks.discover(config, target) do
@@ -33,7 +33,7 @@ defmodule Gitspace.CLI.TasksCommand do
 
   defp init(args) do
     with {:ok, opts, rest} <- Helpers.parse(args, init_strict()),
-         {:ok, target} <- target(rest),
+         {:ok, target} <- Helpers.single_target(rest, "gitspace tasks ls|allow|revoke [target]"),
          {:ok, config} <- Helpers.load_config(),
          :ok <- Helpers.start_index(config),
          {:ok, {workspace, member}} <- Targets.workspace_context(config, target),
@@ -109,7 +109,7 @@ defmodule Gitspace.CLI.TasksCommand do
 
   defp allow(global, args) do
     with {:ok, opts, rest} <- Helpers.parse(args, Helpers.global_strict()),
-         {:ok, target} <- target(rest),
+         {:ok, target} <- Helpers.single_target(rest, "gitspace tasks ls|allow|revoke [target]"),
          {:ok, config} <- Helpers.load_config(),
          :ok <- Helpers.start_index(config),
          {:ok, %{workspace: workspace, tasks: tasks}} <- Tasks.discover(config, target) do
@@ -155,19 +155,12 @@ defmodule Gitspace.CLI.TasksCommand do
 
   defp revoke(args) do
     with {:ok, _opts, rest} <- Helpers.parse(args, Helpers.global_strict()),
-         {:ok, target} <- target(rest),
+         {:ok, target} <- Helpers.single_target(rest, "gitspace tasks ls|allow|revoke [target]"),
          {:ok, config} <- Helpers.load_config(),
          :ok <- Helpers.start_index(config),
          {:ok, tasks} <- Tasks.revoke(config, target) do
       {:ok, %{tasks: Enum.map(tasks, &task_map/1)}, &render_revoke/1}
     end
-  end
-
-  defp target([]), do: {:ok, "."}
-  defp target([target]), do: {:ok, target}
-
-  defp target(_rest) do
-    {:error, Error.new(:usage, "usage: gitspace tasks ls|allow|revoke [target]")}
   end
 
   defp task_map(task) do

@@ -9,7 +9,7 @@ defmodule Gitspace.CLI.EnvCommand do
   def run(global, args) do
     with {:ok, opts, rest} <- Helpers.parse(args, strict()),
          :ok <- validate(opts, global),
-         {:ok, target} <- target(rest),
+         {:ok, target} <- Helpers.single_target(rest, "gitspace env [target]"),
          {:ok, config} <- Helpers.load_config(),
          :ok <- Helpers.start_index(config),
          {:ok, resolved} <- Env.resolve(config, target) do
@@ -49,10 +49,6 @@ defmodule Gitspace.CLI.EnvCommand do
         :ok
     end
   end
-
-  defp target([]), do: {:ok, "."}
-  defp target([target]), do: {:ok, target}
-  defp target(_rest), do: {:error, Error.new(:usage, "usage: gitspace env [target]")}
 
   defp mode(opts) do
     cond do

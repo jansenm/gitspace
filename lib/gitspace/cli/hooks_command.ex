@@ -18,7 +18,7 @@ defmodule Gitspace.CLI.HooksCommand do
 
   defp list(global, args) do
     with {:ok, opts, rest} <- Helpers.parse(args, Helpers.global_strict()),
-         {:ok, target} <- target(rest),
+         {:ok, target} <- Helpers.single_target(rest, "gitspace hooks ls|allow|revoke [target]"),
          {:ok, config} <- Helpers.load_config(),
          :ok <- Helpers.start_index(config),
          {:ok, %{workspace: workspace, member: target_member, hooks: hooks}} <-
@@ -60,7 +60,7 @@ defmodule Gitspace.CLI.HooksCommand do
 
   defp allow(global, args) do
     with {:ok, opts, rest} <- Helpers.parse(args, Helpers.global_strict()),
-         {:ok, target} <- target(rest),
+         {:ok, target} <- Helpers.single_target(rest, "gitspace hooks ls|allow|revoke [target]"),
          {:ok, config} <- Helpers.load_config(),
          :ok <- Helpers.start_index(config),
          {:ok, %{hooks: hooks}} <- Hooks.discover(config, target) do
@@ -103,19 +103,12 @@ defmodule Gitspace.CLI.HooksCommand do
 
   defp revoke(args) do
     with {:ok, _opts, rest} <- Helpers.parse(args, Helpers.global_strict()),
-         {:ok, target} <- target(rest),
+         {:ok, target} <- Helpers.single_target(rest, "gitspace hooks ls|allow|revoke [target]"),
          {:ok, config} <- Helpers.load_config(),
          :ok <- Helpers.start_index(config),
          {:ok, hooks} <- Hooks.revoke(config, target) do
       {:ok, %{hooks: hooks}, &render_revoke/1}
     end
-  end
-
-  defp target([]), do: {:ok, "."}
-  defp target([target]), do: {:ok, target}
-
-  defp target(_rest) do
-    {:error, Error.new(:usage, "usage: gitspace hooks ls|allow|revoke [target]")}
   end
 
   defp render_list(%{hooks: []}, _level) do

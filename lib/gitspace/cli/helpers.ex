@@ -91,6 +91,15 @@ defmodule Gitspace.CLI.Helpers do
     end
   end
 
+  @doc "Parses an optional single target, defaulting to the current directory."
+  @spec single_target([String.t()], String.t()) :: {:ok, String.t()} | {:error, Error.t()}
+  def single_target([], _usage), do: {:ok, "."}
+  def single_target([target], _usage), do: {:ok, target}
+
+  def single_target(_rest, usage) do
+    {:error, Error.new(:usage, "usage: #{usage}")}
+  end
+
   @spec no_extra_args([String.t()]) :: :ok | {:error, Error.t()}
   def no_extra_args([]), do: :ok
 

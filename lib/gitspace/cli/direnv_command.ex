@@ -7,7 +7,8 @@ defmodule Gitspace.CLI.DirenvCommand do
   def run(_global, args) do
     with {:ok, opts, rest} <- Helpers.parse(args, strict()),
          :ok <- validate(opts, rest),
-         {:ok, target} <- target(rest, opts),
+         {:ok, target} <-
+           Helpers.single_target(rest, "gitspace direnv [target] [--write] [--members|--all]"),
          {:ok, config} <- Helpers.load_config(),
          :ok <- Helpers.start_index(config),
          {:ok, plans} <- Direnv.plans(config, target, opts) do
@@ -40,13 +41,6 @@ defmodule Gitspace.CLI.DirenvCommand do
       true ->
         :ok
     end
-  end
-
-  defp target([], _opts), do: {:ok, "."}
-  defp target([target], _opts), do: {:ok, target}
-
-  defp target(_rest, _opts) do
-    {:error, Error.new(:usage, "usage: gitspace direnv [target] [--write] [--members|--all]")}
   end
 
   defp write(plans, opts) do
