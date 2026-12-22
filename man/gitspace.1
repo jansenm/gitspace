@@ -785,10 +785,23 @@ Print the gitspace version, source branch, commit, build timestamp and runtime
 versions. Releases embed this metadata at build time; a source checkout falls
 back to git and the compiled beam time.
 .TP
-.B gitspace doctor keep ls
+.B gitspace doctor keep ls [TARGET...] [\-\-verbose|\-v|\-vv]
 List
 .IR refs/gitspace/keep/
-anchors.
+anchors. The default table shows REPO, KIND, AGE and STATE (redundant or kept).
+Targets filter repositories using the usual selectors: workspace, workspace:member,
+checkout path, repository alias,
+.BR repo:<name>
+and
+.BR project:<name> ;
+multiple targets are combined and deduplicated. With
+.B \-v
+or
+.BR \-\-verbose ,
+print one block per anchor with its ref name, repo, kind, age and state. With
+.BR \-vv ,
+print the complete record including mirror path, full commit hash, created
+timestamp and raw redundant flag.
 .TP
 .B gitspace doctor keep prune [\-\-older-than DAYS] [\-\-dry-run] [\-\-gc] [\-\-yes]
 Prune redundant anchors; with

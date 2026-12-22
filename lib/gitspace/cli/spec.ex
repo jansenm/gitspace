@@ -949,7 +949,7 @@ defmodule Gitspace.CLI.Spec do
           aliases: [],
           summary: "inspect or prune keep refs",
           usage: [
-            "gitspace doctor keep ls [--verbose]",
+            "gitspace doctor keep ls [target...] [--verbose|-v|-vv]",
             "gitspace doctor keep prune [--older-than DAYS] [--dry-run] [--gc] [--yes]"
           ],
           flags: [],
@@ -958,7 +958,7 @@ defmodule Gitspace.CLI.Spec do
               name: "ls",
               aliases: [],
               summary: "list keep refs",
-              usage: [],
+              usage: ["gitspace doctor keep ls [target...] [--verbose|-v|-vv]"],
               flags: [verbose: :boolean],
               subcommands: [],
               hidden: false

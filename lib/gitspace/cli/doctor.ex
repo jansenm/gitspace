@@ -63,7 +63,7 @@ defmodule Gitspace.CLI.Doctor do
       gitspace doctor fix             repair mirrors, paths and keep refs
       gitspace doctor reindex         rebuild the index from git and markers
       gitspace doctor debug           version, branch, commit and build time
-      gitspace doctor keep ls         list keep refs
+      gitspace doctor keep ls [target...] list keep refs
       gitspace doctor keep prune      prune keep refs
     """
   end

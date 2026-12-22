@@ -36,7 +36,7 @@ Further documentation:
 or redirect stdout). Those exceptions return a usage error (exit 2) when combined with
 `--json` and are listed by `gitspace help` and `gitspace help <command>`.
 
-569 checks (565 tests, 4 properties) in ~143 s.
+570 checks (566 tests, 4 properties) in ~152 s.
 
 ## Commands
 
@@ -1103,11 +1103,21 @@ worktree or pruning stale metadata. They are real backups, not garbage, so gitsp
 deletes them silently:
 
 ```sh
-gitspace doctor keep ls --verbose                 # repo, kind, age, redundant/kept, commit
+gitspace doctor keep ls                           # repo, kind, age, redundant/kept
+gitspace doctor keep ls -v                        # add the full ref name per anchor
+gitspace doctor keep ls demo@main -vv             # filter by target, complete record
+gitspace doctor keep ls project:web repo:shared   # combine target filters
 gitspace doctor keep prune                        # delete redundant anchors only
 gitspace doctor keep prune --older-than 30 --yes  # also orphaned anchors older than 30 days
 gitspace doctor keep prune --dry-run              # preview only
 ```
+
+`keep ls` filters repositories with the usual target selectors: a workspace (`demo@main`),
+`workspace:member` (`demo@main:api`), checkout path, repository alias, `repo:<name>` or
+`project:<name>`. Multiple targets are combined and deduplicated. The default table shows
+`REPO`, `KIND`, `AGE` and `STATE`; `-v`/`--verbose` prints one block per anchor with its ref
+name, repo, kind, age and state; `-vv` prints the complete record including mirror path, full
+commit hash, created timestamp and raw redundant flag.
 
 A redundant anchor points at a commit that is still reachable from a branch, remote or tag;
 deleting it loses nothing. An orphaned anchor is the only remaining reference to removed

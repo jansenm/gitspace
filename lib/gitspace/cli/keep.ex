@@ -1,8 +1,9 @@
 defmodule Gitspace.CLI.Keep do
   @moduledoc false
 
-  alias Gitspace.{Error, Keep}
+  alias Gitspace.{Error, Keep, Projects, Targets}
   alias Gitspace.CLI.{Helpers, Output}
+  alias Gitspace.Index.Repository
 
   def run(global, args) do
     case args do
@@ -16,13 +17,85 @@ defmodule Gitspace.CLI.Keep do
 
   defp list(global, args) do
     with {:ok, opts, rest} <- Helpers.parse(args, Helpers.global_strict()),
-         :ok <- Helpers.no_extra_args(rest),
          {:ok, config} <- Helpers.load_config(),
-         :ok <- Helpers.start_index(config) do
-      entries = Keep.list(config)
-      verbose = Helpers.verbosity_level(global, opts) > 0
-      {:ok, %{entries: entries, verbose: verbose}, &render_list/1}
+         :ok <- Helpers.start_index(config),
+         {:ok, repo_filter} <- selected_repos(config, rest) do
+      entries =
+        config
+        |> Keep.list()
+        |> filter_entries(repo_filter)
+
+      level = Helpers.verbosity_level(global, opts)
+
+      {:ok, %{entries: entries}, &render_list(&1, level)}
     end
+  end
+
+  defp filter_entries(entries, nil), do: entries
+
+  defp filter_entries(entries, slugs),
+    do: Enum.filter(entries, &MapSet.member?(slugs, &1.repo))
+
+  defp selected_repos(_config, []), do: {:ok, nil}
+
+  defp selected_repos(config, targets) do
+    targets
+    |> Enum.reduce_while({:ok, []}, fn target, {:ok, acc} ->
+      with {:ok, resolved} <- Targets.resolve(config, target),
+           {:ok, repos} <- repositories_for(config, resolved) do
+        {:cont, {:ok, acc ++ repos}}
+      else
+        {:error, error} -> {:halt, {:error, error}}
+      end
+    end)
+    |> case do
+      {:ok, repos} ->
+        slugs = repos |> Enum.reject(&is_nil/1) |> Enum.map(& &1.slug) |> MapSet.new()
+        {:ok, slugs}
+
+      error ->
+        error
+    end
+  end
+
+  defp repositories_for(_config, {:workspace, workspace}) do
+    workspace.members
+    |> Enum.map(&Targets.repository(&1.checkout))
+    |> collect_repositories()
+  end
+
+  defp repositories_for(_config, {:member, _workspace, member}) do
+    [Targets.repository(member.checkout)]
+    |> collect_repositories()
+  end
+
+  defp repositories_for(_config, {:checkout, checkout}) do
+    [Targets.repository(checkout)]
+    |> collect_repositories()
+  end
+
+  defp repositories_for(_config, {:repo, repo}), do: {:ok, [repo]}
+
+  defp repositories_for(config, {:project, project}) do
+    with {:ok, repos} <- Projects.resolve_members(config, project) do
+      config_repo =
+        case project.config_repo do
+          nil ->
+            []
+
+          key ->
+            case Gitspace.Repo.get_by(Repository, remote_key: key) do
+              nil -> []
+              repo -> [repo]
+            end
+        end
+
+      {:ok, repos ++ config_repo}
+    end
+  end
+
+  defp collect_repositories(repos) do
+    {:ok, Enum.reject(repos, &is_nil/1)}
   end
 
   defp prune(global, args) do
@@ -77,25 +150,92 @@ defmodule Gitspace.CLI.Keep do
     end
   end
 
-  defp render_list(%{entries: entries} = data) do
-    headers =
-      ["REPO", "KIND", "AGE", "STATE", "COMMIT"] ++ if(data.verbose, do: ["REF"], else: [])
+  defp render_list(%{entries: entries}, level) do
+    case level do
+      2 ->
+        entries
+        |> Enum.map(&entry_block(&1, 2))
+        |> print_blocks()
 
-    rows =
+      1 ->
+        entries
+        |> Enum.map(&entry_block(&1, 1))
+        |> print_blocks()
+
+      _ ->
+        render_list_table(entries)
+    end
+  end
+
+  defp render_list_table(entries) do
+    Output.table(
+      ["REPO", "KIND", "AGE", "STATE"],
       Enum.map(entries, fn entry ->
-        base = [
-          entry.repo,
-          entry.kind,
-          age(entry.age_days),
-          if(entry.redundant, do: "redundant", else: "kept"),
-          String.slice(entry.sha, 0, 12)
-        ]
+        [entry.repo, entry.kind, age(entry.age_days), state(entry)]
+      end)
+    )
+  end
 
-        if data.verbose, do: base ++ [entry.ref], else: base
+  defp entry_block(entry, 1) do
+    fields =
+      [
+        {"repo", entry.repo},
+        {"kind", entry.kind}
+      ] ++
+        optional_field("age", if(is_integer(entry.age_days), do: age(entry.age_days))) ++
+        [{"state", state(entry)}]
+
+    render_block(entry.ref || "-", fields)
+  end
+
+  defp entry_block(entry, 2) do
+    fields = [
+      {"repo", entry.repo || "-"},
+      {"mirror", entry.mirror || "-"},
+      {"ref", entry.ref || "-"},
+      {"kind", entry.kind || "-"},
+      {"sha", entry.sha || "-"},
+      {"age", if(is_integer(entry.age_days), do: age(entry.age_days), else: "-")},
+      {"created", format_datetime(entry.created_at)},
+      {"redundant", yes_no(entry.redundant)}
+    ]
+
+    render_block(entry.ref || "-", fields)
+  end
+
+  defp state(%{redundant: true}), do: "redundant"
+  defp state(_entry), do: "kept"
+
+  defp yes_no(true), do: "yes"
+  defp yes_no(_value), do: "no"
+
+  defp format_datetime(%DateTime{} = value), do: DateTime.to_iso8601(value)
+  defp format_datetime(%NaiveDateTime{} = value), do: NaiveDateTime.to_iso8601(value)
+  defp format_datetime(_value), do: "-"
+
+  defp render_block(title, fields) do
+    label_width = fields |> Enum.map(fn {label, _value} -> String.length(label) end) |> Enum.max()
+
+    rendered =
+      Enum.flat_map(fields, fn {label, value} ->
+        render_field(label, label_width, String.split(to_string(value), "\n"))
       end)
 
-    Output.table(headers, rows)
+    Enum.join([title | rendered], "\n")
   end
+
+  defp render_field(label, label_width, [first | rest]) do
+    prefix = "  " <> String.pad_trailing(label <> ":", label_width + 1) <> " "
+    continuation = String.duplicate(" ", label_width + 4)
+    [prefix <> first | Enum.map(rest, &(continuation <> &1))]
+  end
+
+  defp print_blocks([]), do: IO.puts("(none)")
+  defp print_blocks(blocks), do: IO.puts(Enum.join(blocks, "\n\n"))
+
+  defp optional_field(_label, nil), do: []
+  defp optional_field(_label, ""), do: []
+  defp optional_field(label, value), do: [{label, value}]
 
   defp render_prune(%{dry_run: true} = result) do
     IO.puts("would prune #{length(result.pruned)} keep ref(s)")
@@ -137,8 +277,18 @@ defmodule Gitspace.CLI.Keep do
   def help do
     """
     USAGE
-      gitspace doctor keep ls [--verbose|-v] [--json]
+      gitspace doctor keep ls [target...] [--verbose|-v|-vv] [--json]
       gitspace doctor keep prune [--older-than DAYS] [--dry-run] [--gc] [--yes] [--json]
+
+    LISTING
+      `keep ls` shows REPO, KIND, AGE and STATE (redundant or kept) by default.
+      Without targets it lists anchors in every repository. Targets filter the
+      repositories using the usual selectors: workspace (`demo@main`),
+      workspace:member (`demo@main:api`), checkout path, repository alias,
+      `repo:<name>` and `project:<name>`. Multiple targets are combined and
+      deduplicated. -v/--verbose prints one block per ref with its ref name,
+      repo, kind, age and state; -vv prints the complete record including
+      mirror, commit hash, created timestamp and raw redundant flag.
 
     Keep refs anchor commits under refs/gitspace/keep/ before a worktree is
     removed or its stale metadata is pruned. `prune` always removes redundant
