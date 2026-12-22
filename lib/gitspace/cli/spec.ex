@@ -499,7 +499,7 @@ defmodule Gitspace.CLI.Spec do
           aliases: [],
           summary: "list workspaces",
           usage: [
-            "gitspace workspace ls [--project P] [--label L] [--all] [--snoozed] [--refresh] [--paths] [--json]"
+            "gitspace workspace ls [--project P] [--label L] [--all] [--snoozed] [--refresh] [--verbose|-v|-vv] [--paths] [--json]"
           ],
           flags: [
             project: :string,
@@ -507,7 +507,8 @@ defmodule Gitspace.CLI.Spec do
             all: :boolean,
             snoozed: :boolean,
             paths: :boolean,
-            refresh: :boolean
+            refresh: :boolean,
+            verbose: :boolean
           ],
           subcommands: [],
           hidden: false

@@ -292,11 +292,17 @@ defmodule Gitspace.CLI.Workspace do
         end
 
       workspaces = Enum.map(workspaces, &workspace_map(&1, config, refreshed))
+      level = Helpers.verbosity_level(global, opts)
 
       color = !Map.get(global, :no_color, false) and Output.tty?()
 
-      {:ok, %{workspaces: workspaces, paths: !!opts[:paths]},
-       &Render.Workspace.render_list(&1, color)}
+      {:ok,
+       %{
+         workspaces: workspaces,
+         paths: !!opts[:paths],
+         verbose: level > 0,
+         verbose_level: level
+       }, &Render.Workspace.render_list(&1, color)}
     end
   end
 
@@ -307,7 +313,8 @@ defmodule Gitspace.CLI.Workspace do
       all: :boolean,
       snoozed: :boolean,
       paths: :boolean,
-      refresh: :boolean
+      refresh: :boolean,
+      verbose: :boolean
     ] ++ Helpers.global_strict()
   end
 
@@ -337,22 +344,55 @@ defmodule Gitspace.CLI.Workspace do
     owned = Enum.count(workspace.members, &(&1.ownership == "owned"))
     borrowed = Enum.count(workspace.members, &(&1.ownership == "borrowed"))
 
-    counts =
+    checkouts =
       workspace.members
       |> Enum.map(fn member -> Map.get(refreshed, member.checkout_id, member.checkout) end)
       |> Enum.reject(&is_nil/1)
+
+    counts =
+      checkouts
       |> CoreInventory.affected_counts(max_age: config.status_max_age)
+      |> Map.put(
+        :dirty,
+        Enum.count(checkouts, fn checkout ->
+          (checkout.dirty || 0) > 0 or (checkout.untracked || 0) > 0
+        end)
+      )
+
+    {project, topic} = Workspaces.parts(workspace)
+
+    member_details =
+      Enum.map(workspace.members, fn member ->
+        checkout = Map.get(refreshed, member.checkout_id, member.checkout)
+        repo = checkout && checkout.repository
+
+        %{
+          name:
+            member.name || (repo && repo.slug) ||
+              (checkout && Path.basename(checkout.path)) || "-",
+          repo: repo && repo.slug,
+          ownership: member.ownership,
+          role: member.role,
+          branch: checkout && checkout.branch,
+          detached: !!(checkout && checkout.detached),
+          head_sha: checkout && checkout.head_sha,
+          path: checkout && checkout.path
+        }
+      end)
 
     Map.merge(
       %{
         id: workspace.id,
         name: workspace.name,
+        project: project,
+        topic: topic,
         description: workspace.description,
         labels: Enum.map(workspace.labels, & &1.label),
         snoozed_until: workspace.snoozed_until,
         snooze_reason: workspace.snooze_reason,
         snoozed: Workspaces.snoozed?(workspace),
         members: length(workspace.members),
+        member_details: member_details,
         owned: owned,
         borrowed: borrowed,
         marker_path: workspace.marker_path,
@@ -796,7 +836,7 @@ defmodule Gitspace.CLI.Workspace do
       gitspace workspace snooze <workspace> [--for 7d|--until DATE] [--reason TEXT]
       gitspace workspace unsnooze <workspace>
       gitspace workspace ls [--project P] [--label L] [--all] [--snoozed]
-                            [--refresh] [--paths] [--json]
+                            [--refresh] [--verbose|-v|-vv] [--paths] [--json]
       gitspace workspace label add|rm|set|ls <workspace> ...
       gitspace workspace env edit|ls|path [<workspace>] [--local]
       gitspace workspace edit <workspace> [--description D] [--clear-description]
@@ -848,12 +888,14 @@ defmodule Gitspace.CLI.Workspace do
 
     LISTING
       `workspace ls` hides actively snoozed workspaces by default. --all
-      includes them, --snoozed lists only them.
-
-      The DIRTY/AHEAD/BEHIND/UNPUSHED/UNMERGED columns count affected
-      checkouts per workspace, not their total changes. Zero counts render
-      as a dash; stale or missing status renders as `?`. `repo ls` reports
-      the same counts. They use the cached status; add `--refresh` (or run
+      includes them, --snoozed lists only them. The default table shows NAME,
+      MEMBERS, DIRTY (member checkouts with tracked or untracked changes),
+      BEHIND, UNPUSHED, UNMERGED and LABELS. `-v`/`--verbose` prints one block
+      per workspace with path, description, member breakdown, labels,
+      non-zero changes and optional snooze/stale details. `-vv` prints the
+      complete workspace record including member details (name, ownership,
+      branch). Zero counts render as a dash; stale or missing status renders
+      as `?`. Counters use the cached status; add `--refresh` (or run
       `gitspace ls --refresh`) to update it before printing.
 
     MEMBER DIRECTORIES

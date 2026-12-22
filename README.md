@@ -36,7 +36,7 @@ Further documentation:
 or redirect stdout). Those exceptions return a usage error (exit 2) when combined with
 `--json` and are listed by `gitspace help` and `gitspace help <command>`.
 
-564 checks (560 tests, 4 properties) in ~156 s.
+565 checks (561 tests, 4 properties) in ~164 s.
 
 ## Commands
 
@@ -859,11 +859,16 @@ workspace come last. This keeps every member of a workspace together in text, JS
 `workspace ls` follows the same rule: actively snoozed workspaces are hidden by default,
 `--all` includes them and `--snoozed` lists only them.
 
-`workspace ls` and `repo ls` show the same counters as counts of affected checkouts:
-`DIRTY 2` means two dirty checkouts, not two dirty files. Zero counts render as `-`; stale or
-missing status renders as `?`. `repo ls` counts every checkout of the repository. The counters
-use the cached status; add `--refresh` to either command (or run `gitspace ls --refresh`) to
-update it before printing. `show` accepts `--refresh` too for its cached branch/head fields.
+`workspace ls` is compact by default: name, member count, `DIRTY` (member checkouts with
+tracked or untracked changes), `BEHIND`, `UNPUSHED`, `UNMERGED` and labels. `-v`/`--verbose`
+prints one block per workspace with path, description, member breakdown, labels, non-zero
+changes and optional snooze/stale details; `-vv` prints the complete record including member
+details (name, ownership, branch). `workspace ls` and `repo ls` count affected checkouts:
+`DIRTY 2` means two affected checkouts, not two dirty files. Zero counts render as `-`; stale
+or missing status renders as `?`. `repo ls` counts every checkout of the repository. The
+counters use the cached status; add `--refresh` to either command (or run
+`gitspace ls --refresh`) to update it before printing. `show` accepts `--refresh` too for its
+cached branch/head fields.
 `project ls` lists project definitions and workspace counts only; live checkout state belongs
 to `gitspace ls`, `workspace ls` and `status`. The first view refreshes up to
 `status.initial_refresh_limit` (default 20) checkouts without a status; if more are unknown,

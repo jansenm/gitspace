@@ -797,6 +797,104 @@ defmodule Gitspace.CLI.WorkspaceTest do
     assert repo["branch_commits"] == 1
   end
 
+  test "workspace ls default table and -v/-vv blocks" do
+    {created, 0} =
+      cli([
+        "workspace",
+        "new",
+        "view",
+        "--own",
+        "a",
+        "--own",
+        "b",
+        "--label",
+        "review",
+        "--description",
+        "move deploy",
+        "--json"
+      ])
+
+    members = Jason.decode!(created)["data"]["members"]
+    member_a = Enum.find(members, &(&1["repo"] == "a"))
+    member_b = Enum.find(members, &(&1["repo"] == "b"))
+    Fixtures.write(member_a["path"], "README.md", "changed\n")
+    Fixtures.write(member_b["path"], "new.txt", "new\n")
+
+    {refreshed, 0} = cli(["workspace", "ls", "--refresh", "--json"])
+    refreshed_ws = Jason.decode!(refreshed)["data"]["workspaces"]
+    assert refreshed_ws |> Enum.find(&(&1["name"] == "a@view")) |> Map.get("dirty") == 2
+
+    {plain, 0} = cli(["workspace", "ls"])
+    assert plain =~ "NAME"
+    assert plain =~ "MEMBERS"
+    assert plain =~ "DIRTY"
+    assert plain =~ "BEHIND"
+    assert plain =~ "UNPUSHED"
+    assert plain =~ "UNMERGED"
+    assert plain =~ "LABELS"
+    refute plain =~ "OWNED"
+    refute plain =~ "BORROWED"
+    refute plain =~ "AHEAD"
+    refute plain =~ "SNOOZED"
+    refute plain =~ "DESCRIPTION"
+    assert plain =~ ~r/a@view\s+2\s+2\s+/
+    assert plain =~ "review"
+
+    {overview, 0} = cli(["workspace", "ls", "-v"])
+    assert overview =~ "a@view\n"
+    assert overview =~ ~r/  path:\s+/
+    assert overview =~ ~r/  description:\s+move deploy/
+    assert overview =~ ~r/  members:\s+2 \(2 owned, 0 borrowed\)/
+    assert overview =~ ~r/  labels:\s+review/
+    assert overview =~ ~r/  changes:\s+dirty 2/
+    refute overview =~ "member count:"
+    refute overview =~ "feature/view"
+    refute overview =~ "snoozed:"
+
+    {short, 0} = cli(["workspace", "ls", "-v"])
+    assert short =~ "a@view\n"
+    assert short =~ "changes:"
+
+    {complete, 0} = cli(["workspace", "ls", "-vv"])
+    assert complete =~ "id:"
+    assert complete =~ "name:"
+    assert complete =~ "project:"
+    assert complete =~ "topic:"
+    assert complete =~ "path:"
+    assert complete =~ "marker:"
+    assert complete =~ "description:"
+    assert complete =~ "labels:"
+    assert complete =~ "member count:"
+    assert complete =~ "dirty:"
+    assert complete =~ "untracked:"
+    assert complete =~ "ahead:"
+    assert complete =~ "behind:"
+    assert complete =~ "unpushed:"
+    assert complete =~ "unmerged:"
+    assert complete =~ "snoozed:"
+    assert complete =~ "created:"
+    assert complete =~ "members:"
+    assert complete =~ ~r/    a\s+owned\s+feature\/view/
+    assert complete =~ ~r/    b\s+owned\s+feature\/view/
+    refute complete =~ member_a["path"]
+    refute complete =~ member_b["path"]
+
+    {json, 0} = cli(["workspace", "ls", "--json"])
+    data = Jason.decode!(json)["data"]
+    assert data["verbose_level"] == 0
+    workspace = Enum.find(data["workspaces"], &(&1["name"] == "a@view"))
+    assert workspace["dirty"] == 2
+    assert workspace["untracked"] == 1
+    assert workspace["project"] == "a"
+    assert workspace["topic"] == "view"
+    assert length(workspace["member_details"]) == 2
+
+    json_a = Enum.find(workspace["member_details"], &(&1["name"] == "a"))
+    assert json_a["ownership"] == "owned"
+    assert json_a["branch"] == "feature/view"
+    assert json_a["path"] == member_a["path"]
+  end
+
   test "workspace and repo ls mark stale and missing counts as unknown", %{
     config: config
   } do

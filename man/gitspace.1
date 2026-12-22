@@ -441,7 +441,7 @@ Secret values are shown as
 The block is only comments and stays in the file; the next edit replaces it.
 GUI editors that return immediately are therefore fine.
 .TP
-.B gitspace workspace ls
+.B gitspace workspace ls [\-\-project P] [\-\-label L] [\-\-all] [\-\-snoozed] [\-\-refresh] [\-\-verbose|\-v|\-vv] [\-\-paths] [\-\-json]
 List workspaces.
 .B \-\-project
 and
@@ -458,9 +458,18 @@ prints one workspace path per line, for
 recomputes the cached git status of the listed workspaces' checkouts without
 fetching.
 .PP
-The DIRTY, AHEAD, BEHIND, UNPUSHED and UNMERGED columns count the affected
-checkouts of each workspace, not their total changes, render zero as a
-dash, and render stale or missing status as a question mark.
+The default table shows NAME, MEMBERS, DIRTY (member checkouts with tracked
+or untracked changes), BEHIND, UNPUSHED, UNMERGED and LABELS. With
+.B \-v
+or
+.BR \-\-verbose ,
+print one block per workspace with path, description, member breakdown,
+labels, non-zero changes and optional snooze or stale details. With
+.B \-vv ,
+print the complete record including member details (name, ownership, branch).
+The DIRTY, BEHIND, UNPUSHED and UNMERGED counters count affected member
+checkouts, not total files, render zero as a dash, and render stale or
+missing status as a question mark.
 .B "repo ls"
 counts every checkout of the repository.
 Both use the cached status; pass

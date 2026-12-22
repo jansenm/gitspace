@@ -83,42 +83,51 @@ defmodule Gitspace.CLI.Render.Workspace do
     end)
   end
 
-  def render_list(%{workspaces: workspaces}, color) do
-    Output.table(
-      [
-        "NAME",
-        "MEMBERS",
-        "OWNED",
-        "BORROWED",
-        "DIRTY",
-        "AHEAD",
-        "BEHIND",
-        "UNPUSHED",
-        "UNMERGED",
-        "LABELS",
-        "SNOOZED",
-        "DESCRIPTION"
-      ],
+  def render_list(%{workspaces: workspaces} = data, color) do
+    case list_level(data) do
+      2 ->
+        workspaces
+        |> Enum.map(&workspace_block(&1, 2))
+        |> print_blocks()
+
+      1 ->
+        workspaces
+        |> Enum.map(&workspace_block(&1, 1))
+        |> print_blocks()
+
+      _ ->
+        render_list_table(workspaces, color)
+    end
+  end
+
+  defp list_level(data) do
+    cond do
+      is_integer(Map.get(data, :verbose_level)) -> Map.get(data, :verbose_level)
+      Map.get(data, :verbose) -> 1
+      true -> 0
+    end
+  end
+
+  defp render_list_table(workspaces, color) do
+    headers = ["NAME", "MEMBERS", "DIRTY", "BEHIND", "UNPUSHED", "UNMERGED", "LABELS"]
+
+    rows =
       Enum.map(workspaces, fn workspace ->
         [
           workspace.name,
           workspace.members,
-          workspace.owned,
-          workspace.borrowed,
           workspace_cell(workspace, :dirty, color),
-          workspace_cell(workspace, :ahead, color),
           workspace_cell(workspace, :behind, color),
           workspace_cell(workspace, :unpushed, color),
           workspace_cell(workspace, :branch_commits, color),
-          workspace.labels,
-          snooze_label(workspace),
-          workspace.description
+          labels_label(workspace.labels)
         ]
       end)
-    )
+
+    Output.table(headers, rows)
   end
 
-  def workspace_cell(workspace, field, color) do
+  defp workspace_cell(workspace, field, color) do
     tone =
       if field in [:dirty, :unpushed, :branch_commits],
         do: :danger,
@@ -126,6 +135,166 @@ defmodule Gitspace.CLI.Render.Workspace do
 
     Output.stat_cell(Map.get(workspace, field), tone, color, Map.get(workspace, :stale, false))
   end
+
+  defp workspace_block(workspace, 1) do
+    fields =
+      [{"path", workspace.path || "-"}] ++
+        optional_field("description", workspace.description) ++
+        [{"members", members_line(workspace)}] ++
+        optional_field("labels", optional_labels(workspace.labels)) ++
+        optional_field("changes", changes_line(workspace)) ++
+        optional_field("snoozed", snooze_line(workspace)) ++
+        optional_field("stale", if(Map.get(workspace, :stale), do: "yes"))
+
+    render_block(workspace.name, fields)
+  end
+
+  defp workspace_block(workspace, 2) do
+    fields = [
+      {"id", Map.get(workspace, :id) || "-"},
+      {"name", workspace.name},
+      {"project", Map.get(workspace, :project) || "-"},
+      {"topic", Map.get(workspace, :topic) || "-"},
+      {"path", workspace.path || "-"},
+      {"marker", Map.get(workspace, :marker_path) || "-"},
+      {"description", workspace.description || "-"},
+      {"labels", labels_label(workspace.labels)},
+      {"member count", members_line(workspace)},
+      {"stale", if(Map.get(workspace, :stale), do: "yes", else: "no")},
+      {"dirty", counter(Map.get(workspace, :dirty))},
+      {"untracked", counter(Map.get(workspace, :untracked))},
+      {"ahead", counter(Map.get(workspace, :ahead))},
+      {"behind", counter(Map.get(workspace, :behind))},
+      {"unpushed", counter(Map.get(workspace, :unpushed))},
+      {"unmerged", counter(Map.get(workspace, :branch_commits))},
+      {"snoozed", snooze_line(workspace) || "-"},
+      {"created", format_datetime(Map.get(workspace, :inserted_at))},
+      {"members", members_section(Map.get(workspace, :member_details, []))}
+    ]
+
+    render_block(workspace.name, fields)
+  end
+
+  defp render_block(title, fields) do
+    label_width = fields |> Enum.map(fn {label, _value} -> String.length(label) end) |> Enum.max()
+
+    rendered =
+      Enum.flat_map(fields, fn {label, value} ->
+        case value do
+          {:nested, lines} ->
+            ["  #{label}:"] ++ Enum.map(lines, fn line -> "    " <> line end)
+
+          value when is_binary(value) ->
+            render_field(label, label_width, String.split(value, "\n"))
+        end
+      end)
+
+    Enum.join([title | rendered], "\n")
+  end
+
+  defp render_field(label, label_width, [first | rest]) do
+    prefix = "  " <> String.pad_trailing(label <> ":", label_width + 1) <> " "
+    continuation = String.duplicate(" ", label_width + 4)
+    [prefix <> first | Enum.map(rest, &(continuation <> &1))]
+  end
+
+  defp print_blocks([]), do: IO.puts("(none)")
+  defp print_blocks(blocks), do: IO.puts(Enum.join(blocks, "\n\n"))
+
+  defp optional_field(_label, nil), do: []
+  defp optional_field(_label, ""), do: []
+  defp optional_field(label, value), do: [{label, value}]
+
+  defp labels_label([]), do: "-"
+  defp labels_label(labels), do: Enum.join(labels, ", ")
+
+  defp optional_labels([]), do: nil
+  defp optional_labels(labels), do: Enum.join(labels, ", ")
+
+  defp members_line(workspace) do
+    "#{workspace.members} (#{workspace.owned} owned, #{workspace.borrowed} borrowed)"
+  end
+
+  defp changes_line(workspace) do
+    if Map.get(workspace, :stale) do
+      nil
+    else
+      fields = [
+        {"dirty", :dirty},
+        {"behind", :behind},
+        {"unpushed", :unpushed},
+        {"unmerged", :branch_commits}
+      ]
+
+      parts =
+        for {label, field} <- fields,
+            value = Map.get(workspace, field),
+            is_integer(value) and value > 0,
+            do: "#{label} #{value}"
+
+      if parts == [], do: nil, else: Enum.join(parts, " · ")
+    end
+  end
+
+  defp snooze_line(workspace) do
+    if Map.get(workspace, :snoozed) do
+      until = format_datetime(Map.get(workspace, :snoozed_until))
+
+      reason =
+        if Map.get(workspace, :snooze_reason), do: " (#{workspace.snooze_reason})", else: ""
+
+      "until #{until}#{reason}"
+    end
+  end
+
+  defp members_section([]), do: "-"
+
+  defp members_section(members) do
+    name_width =
+      members
+      |> Enum.map(&member_name/1)
+      |> Enum.map(&String.length/1)
+      |> Enum.max(fn -> 0 end)
+
+    ownership_width =
+      members
+      |> Enum.map(&member_ownership/1)
+      |> Enum.map(&String.length/1)
+      |> Enum.max(fn -> 0 end)
+
+    lines =
+      Enum.map(members, fn member ->
+        String.pad_trailing(member_name(member), name_width) <>
+          "  " <>
+          String.pad_trailing(member_ownership(member), ownership_width) <>
+          "  " <>
+          member_ref(member)
+      end)
+
+    {:nested, lines}
+  end
+
+  defp member_name(%{name: name}) when is_binary(name) and name != "", do: name
+  defp member_name(%{repo: repo}) when is_binary(repo) and repo != "", do: repo
+  defp member_name(_member), do: "-"
+
+  defp member_ownership(%{ownership: ownership, role: "config"}), do: "#{ownership} (config)"
+  defp member_ownership(%{ownership: ownership}) when is_binary(ownership), do: ownership
+  defp member_ownership(_member), do: "-"
+
+  defp member_ref(%{branch: branch}) when is_binary(branch), do: branch
+
+  defp member_ref(%{head_sha: sha}) when is_binary(sha),
+    do: "(detached #{String.slice(sha, 0, 7)})"
+
+  defp member_ref(_member), do: "(detached)"
+
+  defp counter(value) when is_integer(value), do: Integer.to_string(value)
+  defp counter(_value), do: "-"
+
+  defp format_datetime(%DateTime{} = value), do: DateTime.to_iso8601(value)
+  defp format_datetime(%NaiveDateTime{} = value), do: NaiveDateTime.to_iso8601(value)
+  defp format_datetime(_value), do: "-"
 
   def render_rm(result) do
     action = if result.dry_run, do: "would remove", else: "removed"
@@ -215,7 +384,4 @@ defmodule Gitspace.CLI.Render.Workspace do
       IO.puts("directory kept because it still contains files")
     end
   end
-
-  defp snooze_label(%{snoozed: true, snoozed_until: until}), do: DateTime.to_iso8601(until)
-  defp snooze_label(_workspace), do: "-"
 end
