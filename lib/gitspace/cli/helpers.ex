@@ -67,6 +67,20 @@ defmodule Gitspace.CLI.Helpers do
     end
   end
 
+  @doc "Resolved verbosity level (0, 1, or 2) from global and local verbose flags."
+  @spec verbosity_level(map(), keyword()) :: 0 | 1 | 2
+  def verbosity_level(global, opts \\ []) do
+    global_level =
+      cond do
+        is_integer(Map.get(global, :verbose_level)) -> Map.get(global, :verbose_level)
+        Map.get(global, :verbose) -> 1
+        true -> 0
+      end
+
+    local_level = if opts[:verbose], do: 1, else: 0
+    min(max(global_level, local_level), 2)
+  end
+
   defp verbose_alias(strict, aliases) do
     if Keyword.has_key?(strict, :verbose) and not Keyword.has_key?(aliases, :v) do
       Keyword.put(aliases, :v, :verbose)

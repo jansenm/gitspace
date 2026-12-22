@@ -250,32 +250,78 @@ defmodule Gitspace.CLITest do
     refute fix =~ "fixing"
   end
 
-  test "ls is compact by default and --verbose adds hash and mirror", %{repo: repo} do
-    {plain, 0} = cli(["ls"])
+  test "ls is compact by default and -v/-vv show checkout details", %{
+    repo: repo,
+    path: path
+  } do
+    Fixtures.write(path, "README.md", "changed\n")
+    Fixtures.write(path, "new.txt", "new\n")
+
+    {plain, 0} = cli(["ls", "--refresh"])
     assert plain =~ "PROJECT"
     assert plain =~ "TOPIC"
     assert plain =~ "MEMBER"
+    assert plain =~ "DIRTY"
+    assert plain =~ "BEHIND"
+    assert plain =~ "UNPUSHED"
+    assert plain =~ "UNMERGED"
+    assert plain =~ "AGE"
+    refute plain =~ "AHEAD"
+    refute plain =~ "SNOOZED"
     refute plain =~ "PATH"
     refute plain =~ "MIRROR"
     refute plain =~ "HASH"
-    # UNMERGED adds one column; keep the compact table within 120 characters.
+    # Keep the compact table within 120 characters.
     assert plain |> String.split("\n", trim: true) |> Enum.all?(&(String.length(&1) <= 120))
+    assert plain =~ ~r/feature_JENKINS-123\s+2\s+/
 
     {verbose, 0} = cli(["ls", "--verbose"])
-    hash = Path.basename(repo.bare_path, ".git")
-    assert verbose =~ "HASH"
-    assert verbose =~ "MIRROR"
-    assert verbose =~ repo.bare_path
-    assert verbose =~ String.slice(hash, 0, 12)
-    refute verbose =~ "PATH"
+    assert verbose =~ "demo@JENKINS-123:demo"
+    assert verbose =~ ~r/  path:\s+/
+    assert verbose =~ ~r/  branch:\s+feature_JENKINS-123/
+    assert verbose =~ ~r/  changes:\s+dirty 1 · untracked 1/
+    assert verbose =~ ~r/  age:\s+/
+    refute verbose =~ "HASH"
+    refute verbose =~ "hash:"
+    refute verbose =~ repo.bare_path
+    refute verbose =~ "remote:"
 
     {short, 0} = cli(["ls", "-v"])
-    assert short =~ "HASH"
-    assert short =~ "MIRROR"
+    assert short =~ "demo@JENKINS-123:demo"
+    assert short =~ "changes:"
 
     {leading, 0} = cli(["-v", "ls"])
-    assert leading =~ "HASH"
-    assert leading =~ "MIRROR"
+    assert leading =~ "demo@JENKINS-123:demo"
+    assert leading =~ "changes:"
+
+    {complete, 0} = cli(["ls", "-vv"])
+    assert complete =~ "id:"
+    assert complete =~ "project:"
+    assert complete =~ "topic:"
+    assert complete =~ "workspace:"
+    assert complete =~ "member:"
+    assert complete =~ "repo:"
+    assert complete =~ "ownership:"
+    assert complete =~ "head:"
+    assert complete =~ "detached:"
+    assert complete =~ "state:"
+    assert complete =~ "source:"
+    assert complete =~ "kind:"
+    assert complete =~ "dirty:"
+    assert complete =~ "untracked:"
+    assert complete =~ "ahead:"
+    assert complete =~ "behind:"
+    assert complete =~ "unpushed:"
+    assert complete =~ "unmerged:"
+    assert complete =~ "snoozed:"
+    assert complete =~ "operation:"
+    assert complete =~ "risk:"
+    assert complete =~ "remote:"
+    assert complete =~ "hash:"
+    assert complete =~ repo.bare_path
+    assert complete =~ repo.remote_url
+    assert complete =~ "last seen:"
+    assert complete =~ "last status:"
   end
 
   test "MACH-2 unknown target is exit 3 with a stable code" do

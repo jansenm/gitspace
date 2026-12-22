@@ -459,12 +459,17 @@ defmodule Gitspace.CLI do
           gitspace ls [--repo R] [--workspace W] [--project P] [--topic T]
                       [--label L] [--state S] [--kind worktree|clone]
                       [--source managed|external] [--all] [--snoozed]
-                      [--summary] [--refresh] [--verbose|-v] [--paths]
+                      [--summary] [--refresh] [--verbose|-v|-vv] [--paths]
 
         --all includes checkouts in snoozed workspaces; --snoozed shows only
         those. The default hides snoozed workspaces. --summary prints one
         cumulative row per workspace instead of one row per checkout.
-        --verbose (or -v) adds HASH and MIRROR to the table.
+        The default table shows project, topic, member, branch, DIRTY
+        (modified + untracked), BEHIND, UNPUSHED, UNMERGED and age.
+        -v/--verbose prints one block per checkout with path, branch, non-zero
+        status details and optional snooze/operation/risk. -vv prints the
+        complete checkout record including counters, hash, mirror and remote
+        URL.
         --refresh recomputes the cached git status of the listed checkouts
         (no fetch).
         --paths prints one checkout path per line, for fzf.

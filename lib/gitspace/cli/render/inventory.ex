@@ -89,48 +89,192 @@ defmodule Gitspace.CLI.Render.Inventory do
   end
 
   def render_ls(%{checkouts: rows} = data, color) do
-    verbose = Map.get(data, :verbose, false)
+    case ls_level(data) do
+      2 ->
+        rows
+        |> Enum.map(&checkout_block(&1, 2))
+        |> print_blocks()
 
-    headers =
-      [
-        "PROJECT",
-        "TOPIC",
-        "MEMBER",
-        "BRANCH",
-        "DIRTY",
-        "AHEAD",
-        "BEHIND",
-        "UNPUSHED",
-        "UNMERGED",
-        "SNOOZED",
-        "AGE"
-      ] ++ if(verbose, do: ["HASH", "MIRROR"], else: [])
+      1 ->
+        rows
+        |> Enum.map(&checkout_block(&1, 1))
+        |> print_blocks()
+
+      _ ->
+        render_ls_table(rows, color)
+    end
+  end
+
+  defp ls_level(data) do
+    cond do
+      is_integer(Map.get(data, :verbose_level)) -> Map.get(data, :verbose_level)
+      Map.get(data, :verbose) -> 1
+      true -> 0
+    end
+  end
+
+  defp render_ls_table(rows, color) do
+    headers = [
+      "PROJECT",
+      "TOPIC",
+      "MEMBER",
+      "BRANCH",
+      "DIRTY",
+      "BEHIND",
+      "UNPUSHED",
+      "UNMERGED",
+      "AGE"
+    ]
 
     table_rows =
       Enum.map(rows, fn row ->
-        base = [
+        [
           row.project || "-",
           row.topic || "-",
           row.member || row.repo,
           ref_label(row),
-          brief_stat(row, :dirty, color),
-          brief_stat(row, :ahead, color),
+          combined_dirty_stat(row, color),
           brief_stat(row, :behind, color),
           brief_stat(row, :unpushed, color),
           brief_stat(row, :branch_commits, color),
-          snooze_label(row),
           row.age
         ]
-
-        if verbose do
-          base ++ [short_hash(row.hash), row.mirror || "-"]
-        else
-          base
-        end
       end)
 
     Output.table(headers, table_rows)
   end
+
+  defp checkout_block(row, 1) do
+    fields =
+      [
+        {"path", row.path},
+        {"branch", ref_label(row)}
+      ] ++
+        optional_field("changes", changes_line(row)) ++
+        optional_field("age", Map.get(row, :age)) ++
+        optional_field("snoozed", snooze_line(row)) ++
+        optional_field("operation", operation_line(row)) ++
+        optional_field("risk", risk_line(row)) ++
+        optional_field("stale", if(Map.get(row, :stale), do: "yes"))
+
+    render_block(checkout_label(row), fields)
+  end
+
+  defp checkout_block(row, 2) do
+    fields = [
+      {"id", Map.get(row, :id) || "-"},
+      {"project", row.project || "-"},
+      {"topic", row.topic || "-"},
+      {"workspace", row.workspace || "-"},
+      {"member", row.member || "-"},
+      {"repo", row.repo || "-"},
+      {"ownership", row.ownership || "-"},
+      {"path", row.path},
+      {"branch", ref_label(row)},
+      {"head", row.head_sha || "-"},
+      {"detached", if(Map.get(row, :detached), do: "yes", else: "no")},
+      {"state", row.state || "-"},
+      {"source", row.source || "-"},
+      {"kind", row.kind_name || "-"},
+      {"age", row.age || "-"},
+      {"stale", if(Map.get(row, :stale), do: "yes", else: "no")},
+      {"stats hidden", if(Map.get(row, :stats_hidden), do: "yes", else: "no")},
+      {"dirty", counter(Map.get(row, :dirty))},
+      {"untracked", counter(Map.get(row, :untracked))},
+      {"ahead", counter(Map.get(row, :ahead))},
+      {"behind", counter(Map.get(row, :behind))},
+      {"unpushed", counter(Map.get(row, :unpushed))},
+      {"unmerged", counter(Map.get(row, :branch_commits))},
+      {"snoozed", snooze_full(row)},
+      {"operation", operation_line(row) || "-"},
+      {"risk", risk_line(row) || "-"},
+      {"remote", remote_line(row)},
+      {"hash", row.hash || "-"},
+      {"mirror", row.mirror || "-"},
+      {"last seen", format_datetime(Map.get(row, :last_seen_at))},
+      {"last status", format_datetime(Map.get(row, :last_status_at))}
+    ]
+
+    render_block(checkout_label(row), fields)
+  end
+
+  defp render_block(title, fields) do
+    label_width = fields |> Enum.map(fn {label, _value} -> String.length(label) end) |> Enum.max()
+    rendered = Enum.flat_map(fields, &render_field(&1, label_width))
+    Enum.join([title | rendered], "\n")
+  end
+
+  defp render_field({label, value}, label_width) do
+    lines = String.split(to_string(value), "\n")
+    [first | rest] = lines
+    prefix = "  " <> String.pad_trailing(label <> ":", label_width + 1) <> " "
+    continuation = String.duplicate(" ", label_width + 4)
+    [prefix <> first | Enum.map(rest, &(continuation <> &1))]
+  end
+
+  defp print_blocks([]), do: IO.puts("(none)")
+  defp print_blocks(blocks), do: IO.puts(Enum.join(blocks, "\n\n"))
+
+  defp optional_field(_label, nil), do: []
+  defp optional_field(_label, ""), do: []
+  defp optional_field(label, value), do: [{label, value}]
+
+  defp changes_line(row) do
+    fields = [
+      {"dirty", :dirty},
+      {"untracked", :untracked},
+      {"behind", :behind},
+      {"unpushed", :unpushed},
+      {"unmerged", :branch_commits}
+    ]
+
+    parts =
+      for {label, field} <- fields,
+          value = stat(row, field),
+          is_integer(value) and value > 0,
+          do: "#{label} #{value}"
+
+    if parts == [], do: nil, else: Enum.join(parts, " · ")
+  end
+
+  defp snooze_line(row) do
+    if Map.get(row, :snoozed) do
+      until = format_datetime(Map.get(row, :snoozed_until))
+      reason = if Map.get(row, :snooze_reason), do: " (#{row.snooze_reason})", else: ""
+      "until #{until}#{reason}"
+    end
+  end
+
+  defp snooze_full(row), do: snooze_line(row) || "-"
+
+  defp operation_line(row) do
+    case Map.get(row, :operation) do
+      nil -> nil
+      operation -> Operation.describe(operation)
+    end
+  end
+
+  defp risk_line(row) do
+    case Map.get(row, :risk) do
+      %{reasons: [_ | _] = reasons} -> Enum.join(reasons, ", ")
+      _ -> nil
+    end
+  end
+
+  defp remote_line(row) do
+    case Map.get(row, :remote_url) do
+      url when is_binary(url) and url != "" -> url
+      "" -> "(local)"
+      _ -> "-"
+    end
+  end
+
+  defp counter(value) when is_integer(value), do: Integer.to_string(value)
+  defp counter(_value), do: "-"
+
+  defp format_datetime(%DateTime{} = value), do: DateTime.to_iso8601(value)
+  defp format_datetime(%NaiveDateTime{} = value), do: NaiveDateTime.to_iso8601(value)
+  defp format_datetime(_value), do: "-"
 
   def render_ls_summary(%{workspaces: rows}, color) do
     Output.table(
@@ -449,21 +593,37 @@ defmodule Gitspace.CLI.Render.Inventory do
   def ref_label(_row), do: "(detached)"
 
   def brief_stat(row, field, enabled) do
-    case stat(row, field) do
-      value when value in [0, "0"] ->
+    brief_value(Map.get(row, field), row, field, enabled)
+  end
+
+  defp combined_dirty_stat(row, color) do
+    value =
+      case {Map.get(row, :dirty), Map.get(row, :untracked)} do
+        {dirty, untracked} when is_integer(dirty) and is_integer(untracked) -> dirty + untracked
+        {dirty, _untracked} when is_integer(dirty) -> dirty
+        _ -> nil
+      end
+
+    brief_value(value, row, :dirty, color)
+  end
+
+  defp brief_value(value, row, field, enabled) do
+    case number(value, Map.get(row, :stale, false), Map.get(row, :stats_hidden, false)) do
+      result when result in [0, "0"] ->
         Output.stat_cell(0, :muted, enabled)
 
-      value when value in ["-", "?"] ->
-        value
+      result when result in ["-", "?"] ->
+        result
 
-      value ->
-        tone =
-          if field in [:dirty, :untracked, :unpushed, :branch_commits],
-            do: :danger,
-            else: :warning
-
-        Output.stat_cell(value, tone, enabled)
+      result ->
+        Output.stat_cell(result, stat_tone(field), enabled)
     end
+  end
+
+  defp stat_tone(field) do
+    if field in [:dirty, :untracked, :unpushed, :branch_commits],
+      do: :danger,
+      else: :warning
   end
 
   def total(value) when value in [nil, 0], do: "-"

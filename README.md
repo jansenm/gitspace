@@ -36,7 +36,7 @@ Further documentation:
 or redirect stdout). Those exceptions return a usage error (exit 2) when combined with
 `--json` and are listed by `gitspace help` and `gitspace help <command>`.
 
-564 checks (560 tests, 4 properties) in ~206 s.
+564 checks (560 tests, 4 properties) in ~156 s.
 
 ## Commands
 
@@ -823,13 +823,16 @@ pays for a new process.
 
 ## Listing
 
-`gitspace ls` is compact by default: project, topic, member, branch, dirty/ahead/behind/
-unpushed counts, the number of unmerged branch commits, and age. It intentionally omits paths
-and mirror details so a normal table stays readable.
+`gitspace ls` is compact by default: project, topic, member, branch, `DIRTY` (tracked plus
+untracked changes), `BEHIND`, `UNPUSHED`, `UNMERGED` and age. It intentionally omits paths,
+hashes and mirror details so a normal table stays readable. `SNOOZED` and `AHEAD` are not
+table columns: snoozed details appear in the block views, and `UNPUSHED` covers ahead-of-upstream
+as well as branches without a resolved upstream.
 
 ```sh
 gitspace ls
-gitspace ls --verbose      # adds HASH and MIRROR (-v is an alias)
+gitspace ls -v             # block per checkout: path, branch, non-zero changes/details
+gitspace ls -vv            # complete record including counters, hash, mirror, remote URL
 gitspace ls --project P    # one project
 gitspace ls --topic T      # one topic across projects
 gitspace ls --refresh      # recompute git status, no fetch
@@ -839,6 +842,10 @@ gitspace ls --snoozed      # only checkouts in snoozed workspaces
 gitspace ls --summary      # one cumulative row per workspace
 ```
 
+`-v`/`--verbose` prints one block per checkout with `path`, `branch`, non-zero `changes`
+(`dirty`, `untracked`, `behind`, `unpushed`, `unmerged`), `age`, and optional `snoozed`,
+`operation`, `risk` and `stale` lines. `-vv` prints the complete checkout record, including
+project/workspace/member/ownership metadata, all counters, hash, mirror and remote URL.
 `UNMERGED` is the number of commits since the branch base, matching
 `gitspace log <target> --branch`. Zero counts render as `-` instead of `0` so the interesting
 numbers stand out; on a terminal non-zero counts are also coloured (disable with `--no-color`).

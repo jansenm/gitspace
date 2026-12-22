@@ -88,25 +88,13 @@ defmodule Gitspace.CLI.Project do
           }
         end)
 
-      level = verbosity_level(global, opts)
+      level = Helpers.verbosity_level(global, opts)
 
       {:ok, %{projects: projects, verbose: level > 0, verbose_level: level}, &render_list/1}
     end
   end
 
   defp list_strict, do: [verbose: :boolean] ++ Helpers.global_strict()
-
-  defp verbosity_level(global, opts) do
-    global_level =
-      cond do
-        is_integer(Map.get(global, :verbose_level)) -> Map.get(global, :verbose_level)
-        Map.get(global, :verbose) -> 1
-        true -> 0
-      end
-
-    local_level = if opts[:verbose], do: 1, else: 0
-    min(max(global_level, local_level), 2)
-  end
 
   defp show(global, args) do
     with {:ok, opts, rest} <- Helpers.parse(args, [refresh: :boolean] ++ Helpers.global_strict()),

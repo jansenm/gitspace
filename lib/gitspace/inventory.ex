@@ -194,6 +194,7 @@ defmodule Gitspace.Inventory do
       kind_name: checkout.kind,
       hash: mirror_hash(repo.bare_path),
       mirror: repo.bare_path,
+      remote_url: repo.remote_url,
       dirty: if(stats_hidden, do: nil, else: checkout.dirty),
       ahead: if(stats_hidden, do: nil, else: checkout.ahead),
       behind: if(stats_hidden, do: nil, else: checkout.behind),
