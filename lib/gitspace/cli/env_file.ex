@@ -56,15 +56,7 @@ defmodule Gitspace.CLI.EnvFile do
     if data.entries == [] do
       IO.puts("  (empty)")
     else
-      values = Map.get(data, :values, false)
-      headers = if values, do: ["KEY", "VALUE"], else: ["KEY"]
-
-      rows =
-        Enum.map(data.entries, fn entry ->
-          if values, do: [entry.key, entry.value], else: [entry.key]
-        end)
-
-      Output.table(headers, rows)
+      render_entries_table(data)
     end
   end
 
@@ -78,7 +70,9 @@ defmodule Gitspace.CLI.EnvFile do
     )
   end
 
-  defp render_list_table(%{entries: entries, values: values}) do
+  defp render_list_table(data), do: render_entries_table(data)
+
+  defp render_entries_table(%{entries: entries, values: values}) do
     headers = if values, do: ["KEY", "VALUE"], else: ["KEY"]
 
     rows =

@@ -409,6 +409,20 @@ defmodule Gitspace.EnvTest do
     {output, 0} = cli(["project", "env", "path", "demo"])
     assert String.trim(output) == Path.join(project_path, ".env")
 
+    assert {env_json, 0} = cli(["project", "env", "path", "demo", "--json"])
+
+    assert Jason.decode!(env_json)["data"] == %{
+             "kind" => "env",
+             "path" => Path.join(project_path, ".env")
+           }
+
+    assert {secret_json, 0} = cli(["project", "secret", "path", "demo", "--json"])
+
+    assert Jason.decode!(secret_json)["data"] == %{
+             "kind" => "secret",
+             "path" => Path.join(project_path, ".env.secrets")
+           }
+
     {output, 0} = cli(["project", "env", "ls", "demo", "--json"])
     entries = Jason.decode!(output)["data"]["entries"]
     assert Enum.any?(entries, &(&1["key"] == "FOO" and &1["value"] == "project"))
@@ -553,6 +567,14 @@ defmodule Gitspace.EnvTest do
 
     assert {output, 0} = cli(["workspace", "env", "path", "demo@dev", "--local"])
     assert String.trim(output) == local_path
+
+    assert {env_json, 0} = cli(["workspace", "env", "path", "demo@dev", "--json"])
+    assert Jason.decode!(env_json)["data"] == %{"kind" => "env", "path" => env_path}
+
+    assert {local_json, 0} =
+             cli(["workspace", "env", "path", "demo@dev", "--local", "--json"])
+
+    assert Jason.decode!(local_json)["data"] == %{"kind" => "local", "path" => local_path}
 
     assert {output, 0} = cli(["workspace", "env", "ls", "demo@dev", "--json"])
     entries = Jason.decode!(output)["data"]["entries"]

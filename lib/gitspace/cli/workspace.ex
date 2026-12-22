@@ -625,8 +625,8 @@ defmodule Gitspace.CLI.Workspace do
          {:ok, workspace} <-
            env_workspace(rest, config, "gitspace workspace env path [<workspace>] [--local]"),
          {:ok, paths} <- Env.workspace_paths(workspace) do
-      {_kind, path, _mode} = env_file(paths, opts)
-      {:ok, %{path: path}, &EnvFile.render_path/1}
+      {kind, path, _mode} = env_file(paths, opts)
+      {:ok, %{kind: kind, path: path}, &EnvFile.render_path/1}
     end
   end
 

@@ -91,7 +91,7 @@ JSON output keeps stdout a single document; diagnostics, hook output and
 | `push` | `entries` (`handle`, `path`, `repo`, `ownership`, `status`, `remote`, `branch`, `upstream`, `commits`, `reason`, `hint`, `note`, `force`) |
 | `rebase` | `mode`, `fetched`, `entries` (`handle`, `path`, `repo`, `ownership`, `status`, `branch`, `upstream`, `old_head`, `new_head`, `commits`, `files`, `hint`) |
 | `base` | `entries` (`handle`, `repo`, `path`, `branch`, `base`, `source`) |
-| `workspace` | subcommands: create/update result (`marker_path`, `members`, …), `workspaces`, env/project entries, labels, lifecycle summaries |
+| `workspace` | subcommands: create/update result (`marker_path`, `members`, …), `workspaces`, env entries/path (`kind`, `path`, `values`), labels, lifecycle summaries |
 | `project` | `projects` / `project`, `repos`, `workspace_names`, `config_repo`, `branch_template`, `default_ref`, env/secret `entries`, `path`, `kind`, `values` |
 | `repo` | `repos` / `repo`, `checkouts`, `branches`, fetch/add/remove summaries |
 | `doctor` | check/fix/reindex/debug/keep reports (`ok`, `checks`, `issues`, `applied`, `reindex`, …) |

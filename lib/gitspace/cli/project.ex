@@ -550,10 +550,10 @@ defmodule Gitspace.CLI.Project do
       gitspace project add <name> <repo>...
       gitspace project remove <name> <repo>...
       gitspace project rm <name> [--force] [--keep-directory] [--json]
-      gitspace project env edit|ls|path [<name>]
-      gitspace project env ls [<name>] [--verbose|-v|-vv]
-      gitspace project secret edit|ls|path [<name>] [--values]
-      gitspace project secret ls [<name>] [--values] [--verbose|-v|-vv]
+      gitspace project env edit|ls|path [<project>]
+      gitspace project env ls [<project>] [--verbose|-v|-vv]
+      gitspace project secret edit|ls|path [<project>] [--values]
+      gitspace project secret ls [<project>] [--values] [--verbose|-v|-vv]
 
     ENVIRONMENT
       Project env lives in <project.path>/.env; project secrets live in

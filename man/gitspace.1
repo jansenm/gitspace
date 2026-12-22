@@ -444,7 +444,7 @@ Secret values are shown as
 The block is only comments and stays in the file; the next edit replaces it.
 GUI editors that return immediately are therefore fine.
 .TP
-.B gitspace workspace env edit [WORKSPACE] [\-\-local]
+.B gitspace workspace env edit [<workspace>] [\-\-local]
 Open
 .I <workspace>/.env
 in
@@ -457,7 +457,7 @@ opens
 .I <workspace>/.env.local
 instead; it is created with mode 600. Fails without a terminal.
 .TP
-.B gitspace workspace env ls [WORKSPACE] [\-\-local] [\-\-verbose|\-v|\-vv]
+.B gitspace workspace env ls [<workspace>] [\-\-local] [\-\-verbose|\-v|\-vv]
 List keys and values from the workspace env file, resolved in the workspace
 context. The default table shows KEY and VALUE. With
 .B \-v
@@ -472,7 +472,7 @@ when
 .B \-\-local
 is used.
 .TP
-.B gitspace workspace env path [WORKSPACE] [\-\-local]
+.B gitspace workspace env path [<workspace>] [\-\-local]
 Print the workspace env file path.
 .TP
 .B gitspace workspace ls [\-\-project P] [\-\-label L] [\-\-all] [\-\-snoozed] [\-\-refresh] [\-\-verbose|\-v|\-vv] [\-\-paths] [\-\-json]
