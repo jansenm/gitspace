@@ -797,6 +797,21 @@ defmodule Gitspace.CLI.WorkspaceTest do
     assert repo["branch_commits"] == 1
   end
 
+  test "workspace ls -v --refresh does not leak git verbose output" do
+    {_, 0} = cli(["workspace", "new", "quiet", "--own", "a", "--json"])
+
+    {{code, stderr}, _stdout} =
+      ExUnit.CaptureIO.with_io(fn ->
+        ExUnit.CaptureIO.with_io(:stderr, fn ->
+          Gitspace.CLI.run(["workspace", "ls", "-v", "--refresh"])
+        end)
+      end)
+
+    assert code == 0
+    refute stderr =~ "git"
+    refute stderr =~ "$ ("
+  end
+
   test "workspace ls default table and -v/-vv blocks" do
     {created, 0} =
       cli([

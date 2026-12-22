@@ -329,15 +329,41 @@ defmodule Gitspace.CLI do
 
   defp global(args) do
     level = verbosity_level(args)
+    view? = view_verbose_command?(args)
 
     %{
       json: "--json" in args,
       no_color: "--no-color" in args,
-      verbose: level > 0,
+      verbose: level > 0 and not view?,
       verbose_level: level,
       yes: "--yes" in args,
       include_snoozed: "--include-snoozed" in args
     }
+  end
+
+  # List views interpret -v/-vv/--verbose as output detail, not as Git
+  # tracing. Keep Git.with_verbose off so git argv does not leak into their
+  # output (for example while --refresh computes status).
+  defp view_verbose_command?(args) do
+    case command_name(args) do
+      "ls" ->
+        true
+
+      command when command in ~w(project workspace repo) ->
+        subcommand(args) == "ls"
+
+      "doctor" ->
+        tokens =
+          args
+          |> Enum.drop_while(&String.starts_with?(&1, "-"))
+          |> Enum.drop(1)
+          |> Enum.reject(&String.starts_with?(&1, "-"))
+
+        match?(["keep", "ls" | _], tokens)
+
+      _ ->
+        false
+    end
   end
 
   defp verbosity_level(args) do

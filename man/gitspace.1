@@ -854,11 +854,14 @@ the latter emits the raw versioned bundle JSON instead.
 Disable colored human output.
 .TP
 .B \-\-verbose, \-v
-Print git argv and add extra metadata where supported.
+Print git argv for non-list commands and add extra metadata where supported.
+List commands use
+.B \-v
+and
 .B \-vv
-selects the complete view where a command supports verbosity levels
-(currently
-.BR "project ls" ).
+for output detail and do not enable git tracing.
+.B \-vv
+selects the complete view where a command supports verbosity levels.
 .B status
 keeps its git-style short flags:
 .B \-l

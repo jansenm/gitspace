@@ -15,12 +15,13 @@ defmodule Gitspace.CLI.Keep do
   end
 
   defp list(global, args) do
-    with {:ok, _opts, rest} <- Helpers.parse(args, Helpers.global_strict()),
+    with {:ok, opts, rest} <- Helpers.parse(args, Helpers.global_strict()),
          :ok <- Helpers.no_extra_args(rest),
          {:ok, config} <- Helpers.load_config(),
          :ok <- Helpers.start_index(config) do
       entries = Keep.list(config)
-      {:ok, %{entries: entries, verbose: !!global.verbose}, &render_list/1}
+      verbose = Helpers.verbosity_level(global, opts) > 0
+      {:ok, %{entries: entries, verbose: verbose}, &render_list/1}
     end
   end
 
