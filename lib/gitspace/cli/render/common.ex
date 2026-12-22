@@ -69,4 +69,24 @@ defmodule Gitspace.CLI.Render.Common do
   @doc "Full SHA-256 label for a hook/task hash."
   def hash_label(hash) when is_binary(hash), do: "sha256:#{hash}"
   def hash_label(_hash), do: "-"
+
+  @doc "Presentation map for a repository record."
+  def repo_view(repo) do
+    %{
+      id: repo.id,
+      slug: repo.slug,
+      remote_url: repo.remote_url,
+      remote_key: repo.remote_key,
+      origin_kind: repo.origin_kind,
+      alias_source: repo.alias_source,
+      hash: repo.bare_path && Path.basename(repo.bare_path, ".git"),
+      bare_path: repo.bare_path,
+      default_branch: repo.default_branch,
+      state: repo.state,
+      last_fetched_at: repo.last_fetched_at,
+      last_fetch_error: repo.last_fetch_error,
+      inserted_at: repo.inserted_at,
+      updated_at: repo.updated_at
+    }
+  end
 end

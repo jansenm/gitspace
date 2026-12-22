@@ -274,23 +274,9 @@ defmodule Gitspace.CLI.Repo do
   end
 
   defp repo_map(repo, checkouts) do
-    %{
-      id: repo.id,
-      slug: repo.slug,
-      remote_url: repo.remote_url,
-      remote_key: repo.remote_key,
-      origin_kind: repo.origin_kind,
-      alias_source: repo.alias_source,
-      hash: repo.bare_path && Path.basename(repo.bare_path, ".git"),
-      bare_path: repo.bare_path,
-      default_branch: repo.default_branch,
-      state: repo.state,
-      checkouts: checkouts,
-      last_fetched_at: repo.last_fetched_at,
-      last_fetch_error: repo.last_fetch_error,
-      inserted_at: repo.inserted_at,
-      updated_at: repo.updated_at
-    }
+    repo
+    |> Common.repo_view()
+    |> Map.put(:checkouts, checkouts)
   end
 
   defp render_add(data) do

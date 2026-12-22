@@ -11,6 +11,7 @@ defmodule Gitspace.CLI.Inventory do
   alias Gitspace.{Error, Inventory, Repo, Targets, Workspaces}
   alias Gitspace.Index.Repository
   alias Gitspace.CLI.{Helpers, Output, Progress, Render}
+  alias Gitspace.CLI.Render.Common
   alias Gitspace.Git.Changes
 
   def inbox(global, args) do
@@ -175,7 +176,7 @@ defmodule Gitspace.CLI.Inventory do
 
           {:ok,
            %{
-             repo: repo_map(repo),
+             repo: Common.repo_view(repo),
              checkouts: checkouts
            }, &Render.Inventory.render_show_repo/1}
       end
@@ -323,20 +324,6 @@ defmodule Gitspace.CLI.Inventory do
 
   defp one_arg([arg], _usage), do: {:ok, arg}
   defp one_arg(_rest, usage), do: {:error, Error.new(:usage, "usage: #{usage}")}
-
-  defp repo_map(repo) do
-    %{
-      id: repo.id,
-      slug: repo.slug,
-      remote_url: repo.remote_url,
-      origin_kind: repo.origin_kind,
-      bare_path: repo.bare_path,
-      default_branch: repo.default_branch,
-      state: repo.state,
-      last_fetched_at: repo.last_fetched_at,
-      last_fetch_error: repo.last_fetch_error
-    }
-  end
 
   defp validate_ls_options(opts) do
     if !!opts[:paths] and !!opts[:summary] do
