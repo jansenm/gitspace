@@ -68,6 +68,92 @@ defmodule Gitspace.CLI.EnvFile do
     end
   end
 
+  def render_list(data, level \\ 0) do
+    if level > 0, do: IO.puts("#{data.kind} #{data.path}")
+
+    case level do
+      2 ->
+        data.entries
+        |> Enum.map(&entry_block(&1, data, 2))
+        |> print_blocks()
+
+      1 ->
+        data.entries
+        |> Enum.map(&entry_block(&1, data, 1))
+        |> print_blocks()
+
+      _ ->
+        render_list_table(data)
+    end
+  end
+
+  defp render_list_table(%{entries: entries, values: values}) do
+    headers = if values, do: ["KEY", "VALUE"], else: ["KEY"]
+
+    rows =
+      Enum.map(entries, fn entry ->
+        if values, do: [entry.key, Map.get(entry, :value, "")], else: [entry.key]
+      end)
+
+    Output.table(headers, rows)
+  end
+
+  defp entry_block(entry, data, 1) do
+    fields = optional_field("value", display_value(entry, data, 1))
+    render_block(entry.key, fields)
+  end
+
+  defp entry_block(entry, data, 2) do
+    fields = [
+      {"key", entry.key},
+      {"value", display_value(entry, data, 2) || "-"},
+      {"kind", data.kind},
+      {"path", data.path}
+    ]
+
+    render_block(entry.key, fields)
+  end
+
+  defp display_value(_entry, %{values: false}, _level), do: "<hidden>"
+
+  defp display_value(entry, %{values: true}, level) do
+    case Map.get(entry, :value) do
+      nil -> nil
+      "" when level == 1 -> nil
+      "" -> "-"
+      value -> value
+    end
+  end
+
+  defp render_block(title, fields) do
+    if fields == [] do
+      title
+    else
+      label_width =
+        fields |> Enum.map(fn {label, _value} -> String.length(label) end) |> Enum.max()
+
+      rendered =
+        Enum.flat_map(fields, fn {label, value} ->
+          render_field(label, label_width, String.split(to_string(value), "\n"))
+        end)
+
+      Enum.join([title | rendered], "\n")
+    end
+  end
+
+  defp render_field(label, label_width, [first | rest]) do
+    prefix = "  " <> String.pad_trailing(label <> ":", label_width + 1) <> " "
+    continuation = String.duplicate(" ", label_width + 4)
+    [prefix <> first | Enum.map(rest, &(continuation <> &1))]
+  end
+
+  defp print_blocks([]), do: IO.puts("(none)")
+  defp print_blocks(blocks), do: IO.puts(Enum.join(blocks, "\n\n"))
+
+  defp optional_field(_label, nil), do: []
+  defp optional_field(_label, ""), do: []
+  defp optional_field(label, value), do: [{label, value}]
+
   def render_path(%{path: path}), do: IO.puts(path)
 
   @doc false

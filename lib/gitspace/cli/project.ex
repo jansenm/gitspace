@@ -228,7 +228,7 @@ defmodule Gitspace.CLI.Project do
     end
   end
 
-  defp list_file(_global, args, kind) do
+  defp list_file(global, args, kind) do
     with {:ok, opts, rest} <- Helpers.parse(args, [values: :boolean] ++ Helpers.global_strict()),
          {:ok, config} <- Helpers.load_config(),
          :ok <- Helpers.start_index(config),
@@ -239,9 +239,10 @@ defmodule Gitspace.CLI.Project do
          {:ok, entries} <- Env.file_entries(path, context_vars) do
       show_values = kind == :env or !!opts[:values]
       entries = if show_values, do: entries, else: Enum.map(entries, &%{key: &1.key})
+      level = Helpers.verbosity_level(global, opts)
 
       {:ok, %{kind: kind, path: path, values: show_values, entries: entries},
-       &EnvFile.render_file/1}
+       &EnvFile.render_list(&1, level)}
     end
   end
 
@@ -705,7 +706,9 @@ defmodule Gitspace.CLI.Project do
       gitspace project remove <name> <repo>...
       gitspace project rm <name> [--force] [--keep-directory] [--json]
       gitspace project env edit|ls|path [<name>]
+      gitspace project env ls [<name>] [--verbose|-v|-vv]
       gitspace project secret edit|ls|path [<name>] [--values]
+      gitspace project secret ls [<name>] [--values] [--verbose|-v|-vv]
 
     ENVIRONMENT
       Project env lives in <project.path>/.env; project secrets live in
@@ -713,7 +716,11 @@ defmodule Gitspace.CLI.Project do
       falling back to vi, and requires a terminal. `ls` shows values for env,
       resolved in the project context; secrets show keys only unless --values
       is given. `path` prints the file path for scripts. Without <name>, the
-      project containing the current directory is used. Before editing, a generated context block with the
+      project containing the current directory is used. `env ls` and `secret
+      ls` are compact tables (KEY/VALUE or secret KEY) by default; -v/--verbose
+      adds the file path header and one value block per key, and -vv adds the
+      complete key/value/kind/path record. Verbosity never reveals secret values
+      without --values. Before editing, a generated context block with the
       current file-layer and GITSPACE_* values is prepended; secret values are
       hidden and the next edit replaces the block.
 

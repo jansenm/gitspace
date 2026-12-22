@@ -391,8 +391,14 @@ Remove individual labels.
 .B gitspace workspace label set WORKSPACE [LABEL...]
 Replace the whole label set.
 .TP
-.B gitspace workspace label ls WORKSPACE
-List workspace labels.
+.B gitspace workspace label ls WORKSPACE [\-\-verbose|\-v|\-vv]
+List workspace labels. The default table shows WORKSPACE and LABELS. With
+.B \-v
+or
+.BR \-\-verbose ,
+print a block with labels and description; with
+.B \-vv
+also include the workspace marker path.
 .PP
 Manage workspace labels. Labels are free-form, trimmed and unique. Adding is a
 union; removing removes individual labels; setting replaces the whole set.
@@ -423,9 +429,16 @@ opens
 .I <workspace>/.env.local
 instead; it is created with mode 600. Fails without a terminal.
 .TP
-.B gitspace workspace env ls [WORKSPACE] [\-\-local]
+.B gitspace workspace env ls [WORKSPACE] [\-\-local] [\-\-verbose|\-v|\-vv]
 List keys and values from the workspace env file, resolved in the workspace
-context. Values are plaintext in text and JSON output, including secrets in
+context. The default table shows KEY and VALUE. With
+.B \-v
+or
+.BR \-\-verbose ,
+add the file path and one value block per key; with
+.B \-vv
+print the complete key/value/kind/path record. Values are plaintext in text and
+JSON output, including secrets in
 .I .env.local
 when
 .B \-\-local
@@ -667,9 +680,15 @@ file-layer and
 values is prepended; secret values are hidden and the next edit replaces the
 block.
 .TP
-.B gitspace project env ls [<project>]
+.B gitspace project env ls [<project>] [\-\-verbose|\-v|\-vv]
 List keys and values from the project env file, resolved in the project
-context.
+context. The default table shows KEY and VALUE. With
+.B \-v
+or
+.BR \-\-verbose ,
+add the file path and one value block per key; with
+.B \-vv
+print the complete key/value/kind/path record.
 .TP
 .B gitspace project env path [<project>]
 Print the project env file path.
@@ -679,12 +698,19 @@ Open
 .IR <project.path>/.env.secrets
 with mode 600. Fails without a terminal.
 .TP
-.B gitspace project secret ls [<project>] [\-\-values]
+.B gitspace project secret ls [<project>] [\-\-values] [\-\-verbose|\-v|\-vv]
 List project secret keys; values are hidden unless
 .B \-\-values
 is given. With
 .B \-\-values
-the plaintext secret values appear in text and JSON output.
+the plaintext secret values appear in text and JSON output. The default table
+shows KEY (or KEY and VALUE with
+.BR \-\-values );
+.B \-v
+and
+.B \-vv
+add the file path and block/per-record views, but never reveal values without
+.BR \-\-values .
 .TP
 .B gitspace project secret path [<project>]
 Print the project secret file path.

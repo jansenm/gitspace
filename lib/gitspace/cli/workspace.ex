@@ -601,7 +601,7 @@ defmodule Gitspace.CLI.Workspace do
     end
   end
 
-  defp list_env(_global, args) do
+  defp list_env(global, args) do
     with {:ok, opts, rest} <- Helpers.parse(args, [local: :boolean] ++ Helpers.global_strict()),
          {:ok, config} <- Helpers.load_config(),
          :ok <- Helpers.start_index(config),
@@ -611,7 +611,10 @@ defmodule Gitspace.CLI.Workspace do
          {kind, path, _mode} = env_file(paths, opts),
          context_vars = Env.context_vars(config, workspace.name),
          {:ok, entries} <- Env.file_entries(path, context_vars) do
-      {:ok, %{kind: kind, path: path, values: true, entries: entries}, &EnvFile.render_file/1}
+      level = Helpers.verbosity_level(global, opts)
+
+      {:ok, %{kind: kind, path: path, values: true, entries: entries},
+       &EnvFile.render_list(&1, level)}
     end
   end
 
@@ -832,8 +835,10 @@ defmodule Gitspace.CLI.Workspace do
       gitspace workspace unsnooze <workspace>
       gitspace workspace ls [--project P] [--label L] [--all] [--snoozed]
                             [--refresh] [--verbose|-v|-vv] [--paths] [--json]
-      gitspace workspace label add|rm|set|ls <workspace> ...
+      gitspace workspace label add|rm|set <workspace> ...
+      gitspace workspace label ls <workspace> [--verbose|-v|-vv]
       gitspace workspace env edit|ls|path [<workspace>] [--local]
+      gitspace workspace env ls [<workspace>] [--local] [--verbose|-v|-vv]
       gitspace workspace edit <workspace> [--description D] [--clear-description]
       gitspace workspace rm <workspace>[:<member>] [--force] [--delete-branch]
                                   [--destroy|--no-destroy] [--dry-run] [--yes] [--json]
@@ -848,12 +853,15 @@ defmodule Gitspace.CLI.Workspace do
     ENVIRONMENT
       Workspace env lives in <workspace>/.env; --local selects
       <workspace>/.env.local (mode 600). `edit` opens $VISUAL/$EDITOR,
-      falling back to vi, and requires a terminal. `ls` shows keys and values
-      resolved in the current workspace context; `path` prints the file path
-      for scripts. Without <workspace>, the workspace containing the current
-      directory is used. Before editing, a generated context block with the
-      current file-layer and GITSPACE_* values is prepended; secret values are
-      hidden and the next edit replaces the block.
+      falling back to vi, and requires a terminal. `ls` shows a compact
+      KEY/VALUE table by default; -v/--verbose adds the file path header and
+      one value block per key, and -vv adds the complete key/value/kind/path
+      record. `path` prints the file path for scripts. Without <workspace>, the
+      workspace containing the current directory is used. `label ls` prints a
+      compact WORKSPACE/LABELS table by default, -v adds labels and description
+      as a block, and -vv includes the marker path. Before editing, a generated
+      context block with the current file-layer and GITSPACE_* values is
+      prepended; secret values are hidden and the next edit replaces the block.
 
     TARGET
       `vemags@4711` names project and topic; `4711` is a topic whose project is

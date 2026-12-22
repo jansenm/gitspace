@@ -680,6 +680,26 @@ defmodule Gitspace.CLI.WorkspaceTest do
     assert Jason.decode!(output)["data"]["labels"] == []
     assert Marker.read!(dir)["labels"] == []
 
+    {_, 0} = cli(["workspace", "label", "set", "a@main", "solo", "--json"])
+
+    {plain, 0} = cli(["workspace", "label", "ls", "a@main"])
+    assert plain =~ "WORKSPACE"
+    assert plain =~ "LABELS"
+    assert plain =~ ~r/a@main\s+solo/
+
+    {overview, 0} = cli(["workspace", "label", "ls", "a@main", "-v"])
+    assert overview =~ "a@main\n"
+    assert overview =~ ~r/  labels:\s+solo/
+    refute overview =~ "description:"
+    refute overview =~ "marker:"
+
+    {complete, 0} = cli(["workspace", "label", "ls", "a@main", "-vv"])
+    assert complete =~ "workspace:"
+    assert complete =~ ~r/  labels:\s+solo/
+    assert complete =~ "description:"
+    assert complete =~ "marker:"
+    assert complete =~ dir
+
     {output, 2} = cli(["workspace", "label", "add", "a@main", " ", "--json"])
     assert Jason.decode!(output)["error"]["code"] == "usage"
   end
@@ -1216,7 +1236,8 @@ defmodule Gitspace.CLI.WorkspaceTest do
     {workspace, 0} = cli(["workspace", "--help"])
     assert workspace =~ "gitspace workspace new [<project>@]<topic>"
     assert workspace =~ "gitspace workspace add <workspace>"
-    assert workspace =~ "gitspace workspace label add|rm|set|ls"
+    assert workspace =~ "gitspace workspace label add|rm|set <workspace>"
+    assert workspace =~ "gitspace workspace label ls <workspace> [--verbose|-v|-vv]"
     assert workspace =~ "gitspace workspace env edit|ls|path"
     assert workspace =~ "BORROWED MEMBERS"
 

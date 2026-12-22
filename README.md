@@ -36,7 +36,7 @@ Further documentation:
 or redirect stdout). Those exceptions return a usage error (exit 2) when combined with
 `--json` and are listed by `gitspace help` and `gitspace help <command>`.
 
-572 checks (568 tests, 4 properties) in ~195 s.
+573 checks (569 tests, 4 properties) in ~199 s.
 
 ## Commands
 
@@ -409,6 +409,7 @@ ERTS into the shell.
 ```sh
 gitspace project env edit               # current project; $VISUAL/$EDITOR, needs a TTY
 gitspace project env ls demo            # keys and values
+gitspace project env ls demo -v         # path + value blocks per key
 gitspace project env path                # print the current project's .env path
 
 gitspace project secret edit demo       # .env.secrets, mode 600
@@ -437,6 +438,11 @@ the current directory. `--local` selects `<workspace>/.env.local`, which is crea
 (`PATH`, `HOME`, `USER`, `LOGNAME`, `TMPDIR`, `LANG`, `TERM`, `LC_*`, `XDG_*`) plus
 earlier dotenv layers; arbitrary parent secrets are not interpolatable.
 `project env ls` does the same for the project context. Bundle export keeps the placeholders.
+
+`project env ls`, `workspace env ls` and `project secret ls` print compact KEY/VALUE (or
+keys-only secret) tables by default. `-v`/`--verbose` adds the file path header and one value
+block per key; `-vv` prints the complete key/value/kind/path record. Verbosity only changes
+text rendering and never reveals secret values without `--values`.
 
 **Secrets and JSON:** `--json` is not a redacted view. `project env ls --json` and
 `workspace env ls --json` (including `--local`, which reads `.env.local`) return plaintext
@@ -746,6 +752,8 @@ gitspace workspace label rm vemags@4711 review
 gitspace workspace label set vemags@4711 jira-123     # replace the whole set
 gitspace workspace label set vemags@4711              # clear all labels
 gitspace workspace label ls vemags@4711
+gitspace workspace label ls vemags@4711 -v      # block with labels and description
+gitspace workspace label ls vemags@4711 -vv     # complete record incl. marker path
 
 gitspace workspace edit vemags@4711 --description "move the deploy job"
 gitspace workspace edit vemags@4711 --clear-description
@@ -754,8 +762,11 @@ gitspace project edit vemags --description "VEMAGS services"
 gitspace project edit vemags --clear-description
 ```
 
-`gitspace ls --label review` filters by label. `gitspace show <workspace>` displays labels and
-the description; `status` deliberately shows only live state.
+`workspace label ls` prints a compact WORKSPACE/LABELS table by default; `-v`/`--verbose`
+prints a block with labels and description, and `-vv` adds the workspace marker path. JSON
+always contains the workspace, labels, description and marker path. `gitspace ls --label
+review` filters by label. `gitspace show <workspace>` displays labels and the description;
+`status` deliberately shows only live state.
 
 ## Snoozing workspaces
 

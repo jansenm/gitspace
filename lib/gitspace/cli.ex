@@ -188,10 +188,15 @@ defmodule Gitspace.CLI do
 
   defp subcommand(args) do
     args
+    |> command_tokens()
+    |> List.first()
+  end
+
+  defp command_tokens(args) do
+    args
     |> Enum.drop_while(&String.starts_with?(&1, "-"))
     |> Enum.drop(1)
     |> Enum.reject(&String.starts_with?(&1, "-"))
-    |> List.first()
   end
 
   defp dispatch(args, global) do
@@ -362,7 +367,17 @@ defmodule Gitspace.CLI do
         true
 
       command when command in ~w(project workspace repo hooks tasks) ->
-        subcommand(args) == "ls"
+        subcommand(args) == "ls" or
+          case command do
+            "workspace" ->
+              match?([parent, "ls" | _] when parent in ["env", "label"], command_tokens(args))
+
+            "project" ->
+              match?([parent, "ls" | _] when parent in ["env", "secret"], command_tokens(args))
+
+            _ ->
+              false
+          end
 
       "doctor" ->
         tokens =

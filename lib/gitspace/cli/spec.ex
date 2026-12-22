@@ -451,7 +451,7 @@ defmodule Gitspace.CLI.Spec do
             "gitspace workspace label add <workspace> <label>...",
             "gitspace workspace label rm <workspace> <label>...",
             "gitspace workspace label set <workspace> [<label>...]",
-            "gitspace workspace label ls <workspace>"
+            "gitspace workspace label ls <workspace> [--verbose|-v|-vv]"
           ],
           flags: [],
           subcommands: [
@@ -486,8 +486,8 @@ defmodule Gitspace.CLI.Spec do
               name: "ls",
               aliases: [],
               summary: "list labels",
-              usage: [],
-              flags: [],
+              usage: ["gitspace workspace label ls <workspace> [--verbose|-v|-vv]"],
+              flags: [verbose: :boolean],
               subcommands: [],
               hidden: false
             }
@@ -550,7 +550,7 @@ defmodule Gitspace.CLI.Spec do
           summary: "edit or list workspace environment",
           usage: [
             "gitspace workspace env edit [<workspace>] [--local]",
-            "gitspace workspace env ls [<workspace>] [--local] [--json]",
+            "gitspace workspace env ls [<workspace>] [--local] [--verbose|-v|-vv] [--json]",
             "gitspace workspace env path [<workspace>] [--local]"
           ],
           flags: [],
@@ -568,8 +568,8 @@ defmodule Gitspace.CLI.Spec do
               name: "ls",
               aliases: [],
               summary: "list env keys and values",
-              usage: [],
-              flags: [local: :boolean],
+              usage: ["gitspace workspace env ls [<workspace>] [--local] [--verbose|-v|-vv]"],
+              flags: [local: :boolean, verbose: :boolean],
               subcommands: [],
               hidden: false
             },
@@ -681,7 +681,7 @@ defmodule Gitspace.CLI.Spec do
           summary: "edit or list project environment",
           usage: [
             "gitspace project env edit [<project>]",
-            "gitspace project env ls [<project>] [--json]",
+            "gitspace project env ls [<project>] [--verbose|-v|-vv] [--json]",
             "gitspace project env path [<project>]"
           ],
           flags: [],
@@ -699,8 +699,8 @@ defmodule Gitspace.CLI.Spec do
               name: "ls",
               aliases: [],
               summary: "list env keys and values",
-              usage: [],
-              flags: [],
+              usage: ["gitspace project env ls [<project>] [--verbose|-v|-vv]"],
+              flags: [verbose: :boolean],
               subcommands: [],
               hidden: false
             },
@@ -722,7 +722,7 @@ defmodule Gitspace.CLI.Spec do
           summary: "edit or list project secrets",
           usage: [
             "gitspace project secret edit [<project>]",
-            "gitspace project secret ls [<project>] [--values] [--json]",
+            "gitspace project secret ls [<project>] [--values] [--verbose|-v|-vv] [--json]",
             "gitspace project secret path [<project>]"
           ],
           flags: [],
@@ -740,8 +740,10 @@ defmodule Gitspace.CLI.Spec do
               name: "ls",
               aliases: [],
               summary: "list secret keys",
-              usage: [],
-              flags: [values: :boolean],
+              usage: [
+                "gitspace project secret ls [<project>] [--values] [--verbose|-v|-vv]"
+              ],
+              flags: [values: :boolean, verbose: :boolean],
               subcommands: [],
               hidden: false
             },

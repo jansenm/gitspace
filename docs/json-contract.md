@@ -64,7 +64,8 @@ JSON output keeps stdout a single document; diagnostics, hook output and
 - **Secrets warning:** `--json` is not a redacted view. `project env ls --json`
   and `workspace env ls --json` (including `--local`) return plaintext values by
   default. `project secret ls --json` returns keys only unless `--values` is
-  given; with `--values` plaintext secrets are included. `env --json` omits
+  given; with `--values` plaintext secrets are included. Verbosity flags never
+  reveal secret values without `--values`. `env --json` omits
   `value` unless `--values` is given; with `--values` it returns resolved
   plaintext values (including allowlisted process-variable interpolation).
 

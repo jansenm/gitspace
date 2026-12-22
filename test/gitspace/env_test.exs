@@ -339,6 +339,70 @@ defmodule Gitspace.EnvTest do
     assert File.read!(filtered) == "unset|local"
   end
 
+  test "env and secret lists have compact, -v and -vv views", %{
+    project_path: project_path,
+    workspace_path: workspace_path
+  } do
+    env_path = Path.join(project_path, ".env")
+    secret_path = Path.join(project_path, ".env.secrets")
+    File.write!(Path.join(workspace_path, ".env"), "WS=yes\nEMPTY=\n")
+
+    {plain, 0} = cli(["project", "env", "ls", "demo"])
+    assert plain =~ ~r/^KEY\s+VALUE\s*$/m
+    assert plain =~ ~r/^FOO\s+project\s*$/m
+    refute plain =~ env_path
+
+    {overview, 0} = cli(["project", "env", "ls", "demo", "-v"])
+    assert overview =~ "env #{env_path}"
+    assert overview =~ ~r/^FOO\n  value:\s+project$/m
+    refute overview =~ "kind:"
+    refute overview =~ "path:"
+
+    {complete, 0} = cli(["project", "env", "ls", "demo", "-vv"])
+    assert complete =~ "key:"
+    assert complete =~ "value:"
+    assert complete =~ ~r/kind:\s+env/
+    assert complete =~ ~r/path:\s+#{Regex.escape(env_path)}/
+
+    {secret_keys, 0} = cli(["project", "secret", "ls", "demo"])
+    assert secret_keys =~ ~r/^KEY\s*$/m
+    assert secret_keys =~ "TOKEN"
+    refute secret_keys =~ "VALUE"
+    refute secret_keys =~ "shh"
+    refute secret_keys =~ secret_path
+
+    {secret_verbose, 0} = cli(["project", "secret", "ls", "demo", "-v"])
+    assert secret_verbose =~ "secret #{secret_path}"
+    assert secret_verbose =~ ~r/^TOKEN\n  value:\s+<hidden>$/m
+    refute secret_verbose =~ "shh"
+    refute secret_verbose =~ "value: secret"
+
+    {secret_complete, 0} = cli(["project", "secret", "ls", "demo", "-vv"])
+    assert secret_complete =~ ~r/kind:\s+secret/
+    assert secret_complete =~ ~r/path:\s+#{Regex.escape(secret_path)}/
+    assert secret_complete =~ ~r/value:\s+<hidden>/
+    refute secret_complete =~ "shh"
+
+    {secret_values, 0} = cli(["project", "secret", "ls", "demo", "--values", "-v"])
+    assert secret_values =~ ~r/^TOKEN\n  value:\s+shh$/m
+
+    {workspace_plain, 0} = cli(["workspace", "env", "ls", "demo@dev"])
+    assert workspace_plain =~ ~r/^KEY\s+VALUE\s*$/m
+    assert workspace_plain =~ ~r/^WS\s+yes\s*$/m
+    refute workspace_plain =~ Path.join(workspace_path, ".env")
+
+    {workspace_verbose, 0} = cli(["workspace", "env", "ls", "demo@dev", "-v"])
+    assert workspace_verbose =~ "env #{Path.join(workspace_path, ".env")}"
+    assert workspace_verbose =~ ~r/^WS\n  value:\s+yes$/m
+    assert workspace_verbose =~ ~r/^EMPTY$/m
+    refute workspace_verbose =~ ~r/^EMPTY\n  value:/
+
+    {workspace_complete, 0} = cli(["workspace", "env", "ls", "demo@dev", "-vv"])
+    assert workspace_complete =~ ~r/^EMPTY\n  key:\s+EMPTY/m
+    assert workspace_complete =~ ~r/value:\s+-/
+    assert workspace_complete =~ ~r/path:\s+#{Regex.escape(Path.join(workspace_path, ".env"))}/
+  end
+
   test "project env and secret commands list values and require a TTY for edit", %{
     project_path: project_path
   } do
