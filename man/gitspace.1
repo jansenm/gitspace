@@ -127,7 +127,7 @@ or
 the summary prints one block per workspace with member breakdown, non-zero
 changes and optional snooze/stale details, or the complete summary record.
 Path, labels and description are not part of the summary.
-.PP
+.sp
 The default table shows PROJECT, TOPIC, MEMBER, DIRTY (tracked and untracked
 changes), BEHIND, UNPUSHED, UNMERGED and AGE; branch/ref appears in the block
 views. AHEAD and SNOOZED are not columns; UNPUSHED covers ahead-of-upstream as
@@ -272,6 +272,21 @@ names a different task.
 runs independent tasks of one dependency level concurrently.
 .B \-\-json
 returns structured results with each task's captured output.
+.PP
+Set
+.B direnv.enabled
+in the configuration, or run
+.BR "gitspace config set direnv.enabled true" ,
+to write a topic-level
+.I .envrc
+automatically when
+.B checkout
+or
+.B workspace new
+creates a workspace. It resolves the workspace itself and watches the project
+.I .env
+and
+.IR .env.secrets .
 .TP
 .B gitspace direnv [TARGET]
 Print an
@@ -306,21 +321,6 @@ Write an
 for every project, workspace and indexed checkout. Run
 .B direnv allow
 in each directory before direnv loads it.
-.PP
-Set
-.B direnv.enabled
-in the configuration, or run
-.BR "gitspace config set direnv.enabled true" ,
-to write a topic-level
-.I .envrc
-automatically when
-.B checkout
-or
-.B workspace new
-creates a workspace. It resolves the workspace itself and watches the project
-.I .env
-and
-.IR .env.secrets .
 .SS Create and change
 .TP
 .B gitspace checkout PROJECT[@REF] [\-\-topic T] [\-\-only M,...] [\-\-exclude M,...] [\-\-as-is] [\-\-branch B] [\-\-base REF] [\-\-detach] [\-\-as REPO=DIR] [\-\-label L] [\-\-description D] [\-\-fetch] [\-\-dry\-run] [\-\-setup|\-\-no\-setup] [\-\-json]
@@ -391,6 +391,10 @@ is used.
 .B gitspace workspace destroy [WORKSPACE] [\-\-force]
 Run the destroy hooks for a workspace. The default target is the current
 workspace. This only runs the hooks; it does not remove the workspace.
+.PP
+Manage workspace labels. Labels are free-form, trimmed and unique. Adding is a
+union; removing removes individual labels; setting replaces the whole set.
+Labels live in the workspace marker and survive a reindex.
 .TP
 .B gitspace workspace label add WORKSPACE LABEL...
 Add workspace labels.
@@ -409,10 +413,6 @@ or
 print a block with labels and description; with
 .B \-vv
 also include the workspace marker path.
-.PP
-Manage workspace labels. Labels are free-form, trimmed and unique. Adding is a
-union; removing removes individual labels; setting replaces the whole set.
-Labels live in the workspace marker and survive a reindex.
 .TP
 .B gitspace workspace edit WORKSPACE [\-\-description D|--clear-description]
 Change the workspace description.
@@ -425,6 +425,24 @@ accepts a date or timestamp.
 .TP
 .B gitspace workspace unsnooze WORKSPACE
 Clear the snooze.
+.PP
+Without WORKSPACE, the workspace containing the current directory is used.
+.PP
+Both
+.B project env edit
+and
+.B workspace env edit
+prepend a generated context block with the current file-layer and
+.B GITSPACE_*
+values. The
+block starts with
+.B "# >>> gitspace env context >>>"
+and ends with
+.BR "# <<< gitspace env context <<<" .
+Secret values are shown as
+.BR <hidden> .
+The block is only comments and stays in the file; the next edit replaces it.
+GUI editors that return immediately are therefore fine.
 .TP
 .B gitspace workspace env edit [WORKSPACE] [\-\-local]
 Open
@@ -456,24 +474,6 @@ is used.
 .TP
 .B gitspace workspace env path [WORKSPACE] [\-\-local]
 Print the workspace env file path.
-.PP
-Without WORKSPACE, the workspace containing the current directory is used.
-.PP
-Both
-.B project env edit
-and
-.B workspace env edit
-prepend a generated context block with the current file-layer and
-.B GITSPACE_*
-values. The
-block starts with
-.B "# >>> gitspace env context >>>"
-and ends with
-.BR "# <<< gitspace env context <<<" .
-Secret values are shown as
-.BR <hidden> .
-The block is only comments and stays in the file; the next edit replaces it.
-GUI editors that return immediately are therefore fine.
 .TP
 .B gitspace workspace ls [\-\-project P] [\-\-label L] [\-\-all] [\-\-snoozed] [\-\-refresh] [\-\-verbose|\-v|\-vv] [\-\-paths] [\-\-json]
 List workspaces.
@@ -491,7 +491,7 @@ prints one workspace path per line, for
 .B \-\-refresh
 recomputes the cached git status of the listed workspaces' checkouts without
 fetching.
-.PP
+.sp
 The default table shows NAME, MEMBERS, DIRTY (member checkouts with tracked
 or untracked changes), BEHIND, UNPUSHED, UNMERGED and LABELS. With
 .B \-v
@@ -584,14 +584,14 @@ existing workspace explicitly with
 .B gitspace project edit [NAME] [\-\-description D|--clear-description]
 Change the project description. Without NAME, the project containing the
 current directory is used.
+.PP
+Change future project membership. Existing workspaces are never moved.
 .TP
 .B gitspace project add NAME REPO...
 Add future project members.
 .TP
 .B gitspace project remove NAME REPO...
 Remove future project members.
-.PP
-Change future project membership. Existing workspaces are never moved.
 .TP
 .B gitspace project rm NAME [\-\-force] [\-\-keep-directory]
 Remove the project definition. Refuses while workspaces exist;
@@ -684,6 +684,16 @@ Change the fetch URL, or the push URL with
 Adopting the first upstream for a local repository fetches once;
 .B \-\-no\-fetch
 opts out. The identity and mirror directory never change.
+.PP
+Without a project, the env and secret commands use the project containing
+the current directory. The project is found through the project or workspace
+marker, or through its registered path.
+.PP
+Repo
+.I .env
+and
+.I .env.local
+are normal repository files and are read by gitspace but never edited by it.
 .TP
 .B gitspace project env edit [<project>]
 Open
@@ -733,16 +743,6 @@ add the file path and block/per-record views, but never reveal values without
 .TP
 .B gitspace project secret path [<project>]
 Print the project secret file path.
-.PP
-Without a project, the env and secret commands use the project containing
-the current directory. The project is found through the project or workspace
-marker, or through its registered path.
-.PP
-Repo
-.I .env
-and
-.I .env.local
-are normal repository files and are read by gitspace but never edited by it.
 .SS Work
 .TP
 .B gitspace fetch [TARGET...] [\-\-all] [\-\-prune|--no-prune] [\-\-tags|--no-tags] [\-\-force]
@@ -1040,28 +1040,6 @@ keeps the underlying cause (for example
 or
 .BR partial ).
 .SS Hooks
-.TP
-.B gitspace hooks ls [TARGET] [\-\-verbose|\-v|\-vv]
-List setup and destroy hooks discovered in the target's member checkouts. The
-default table shows MEMBER, KIND, ORIGIN (local or config), TRUST and POLICY.
-A member target filters to that member's hooks. With
-.B \-v
-or
-.BR \-\-verbose ,
-print the definition path, an explicit config origin and the blocked policy
-reason. With
-.BR \-vv ,
-print the complete record including identity, checkout/source paths,
-directory and full hash.
-.TP
-.B gitspace hooks allow [TARGET]
-Trust the current content hash of every discovered hook in the target. Review
-the code first: hooks run with your user, the workspace environment and its
-secrets. A changed hook requires another
-.BR "hooks allow" .
-.TP
-.B gitspace hooks revoke [TARGET]
-Drop trust for the target's repositories.
 .PP
 Repository hooks live at
 .I .gitspace/hooks/setup
@@ -1107,7 +1085,46 @@ it does not sandbox the build or tests the hook runs. A pull-request branch can
 change build files while leaving the hook untouched, which is why the default
 .B ref=head
 policy does not run hooks automatically on feature or pull-request branches.
+.TP
+.B gitspace hooks ls [TARGET] [\-\-verbose|\-v|\-vv]
+List setup and destroy hooks discovered in the target's member checkouts. The
+default table shows MEMBER, KIND, ORIGIN (local or config), TRUST and POLICY.
+A member target filters to that member's hooks. With
+.B \-v
+or
+.BR \-\-verbose ,
+print the definition path, an explicit config origin and the blocked policy
+reason. With
+.BR \-vv ,
+print the complete record including identity, checkout/source paths,
+directory and full hash.
+.TP
+.B gitspace hooks allow [TARGET]
+Trust the current content hash of every discovered hook in the target. Review
+the code first: hooks run with your user, the workspace environment and its
+secrets. A changed hook requires another
+.BR "hooks allow" .
+.TP
+.B gitspace hooks revoke [TARGET]
+Drop trust for the target's repositories.
 .SS Tasks
+.PP
+Tasks live in
+.I .gitspace/tasks/<name>
+as executable scripts and in
+.I .gitspace/tasks.toml
+as
+.BR "[tasks.<name>] run = ..." .
+Tasks in a project's config repository apply workspace-wide to non-config
+members and execute in the target member checkout; local member tasks override
+config-repo tasks with the same name. A script wins over a TOML command. Task
+names may contain dots and colons
+(for example
+.IR test:unit );
+a dependency splits at the first colon. Dependencies live in the dependent task
+and run before it. Trust and execution are separate from lifecycle hooks; a
+task runs only when explicitly requested with
+.BR "gitspace run" .
 .TP
 .B gitspace tasks ls [TARGET] [\-\-verbose|\-v|\-vv]
 List tasks discovered in the target's member checkouts. The default table shows
@@ -1137,23 +1154,6 @@ secrets. A changed task requires another
 .TP
 .B gitspace tasks revoke [TARGET]
 Drop task trust for the target's repositories.
-.PP
-Tasks live in
-.I .gitspace/tasks/<name>
-as executable scripts and in
-.I .gitspace/tasks.toml
-as
-.BR "[tasks.<name>] run = ..." .
-Tasks in a project's config repository apply workspace-wide to non-config
-members and execute in the target member checkout; local member tasks override
-config-repo tasks with the same name. A script wins over a TOML command. Task
-names may contain dots and colons
-(for example
-.IR test:unit );
-a dependency splits at the first colon. Dependencies live in the dependent task
-and run before it. Trust and execution are separate from lifecycle hooks; a
-task runs only when explicitly requested with
-.BR "gitspace run" .
 .SH FILES
 .TP
 .I <config>
