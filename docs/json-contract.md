@@ -76,7 +76,7 @@ JSON output keeps stdout a single document; diagnostics, hook output and
 | Command | Top-level `data` fields |
 |---|---|
 | `gitspace` (inbox) | `counts`, `needs`, `working`, `snoozed`, `include_snoozed`, `refresh` (`mode`, `limit`, `unknown`, `refreshed`, `pending`) |
-| `ls` | `checkouts` (or `workspaces` with `--summary`), `verbose`, `paths` |
+| `ls` | `checkouts` (or `workspaces` with `--summary`), `paths` |
 | `show` | `workspace` / `checkout` / `repo` + `checkouts` / project definition (`name`, `path`, `source`, `description`, `branch_template`, `default_ref`, `config_repo`) + `members` + `workspaces` |
 | `status` | `workspace` + `refreshed`, `checkout`, `project` + `checkouts`, or `repo` + `checkouts` |
 | `path` | `path`, `kind`, `target`, optional `handle` |
