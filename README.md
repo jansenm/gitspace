@@ -36,7 +36,7 @@ Further documentation:
 or redirect stdout). Those exceptions return a usage error (exit 2) when combined with
 `--json` and are listed by `gitspace help` and `gitspace help <command>`.
 
-581 checks (577 tests, 4 properties) in ~185 s.
+582 checks (578 tests, 4 properties) in ~189 s.
 
 ## Commands
 

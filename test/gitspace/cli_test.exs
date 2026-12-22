@@ -517,6 +517,16 @@ defmodule Gitspace.CLITest do
     assert stdout =~ "kind:"
   end
 
+  test "doctor check renders a CHECK/STATUS/DETAIL table with details" do
+    {output, 0} = cli(["doctor", "check"])
+    assert output =~ ~r/^CHECK\s+STATUS\s+DETAIL\s*$/m
+    assert output =~ ~r/^git\s+ok\s+/m
+    assert output =~ ~r/^index\s+ok\s+/m
+    assert output =~ "ok"
+    assert output =~ "warn"
+    assert output =~ "fail"
+  end
+
   test "doctor reports a clean environment as JSON" do
     {output, 0} = cli(["doctor", "--json"])
     data = Jason.decode!(output)["data"]

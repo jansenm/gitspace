@@ -6,7 +6,7 @@ defmodule Gitspace.CLI.Doctor do
   alias Gitspace.{Config, Error, Git, Index, Keep, Marker, Projects, Repo, Repos, Safety}
   alias Gitspace.Git.Worktree
   alias Gitspace.Index.{Checkout, Workspace}
-  alias Gitspace.CLI.{Helpers, Progress}
+  alias Gitspace.CLI.{Helpers, Output, Progress}
 
   def run(global, args) do
     {before, rest} = Enum.split_while(args, &String.starts_with?(&1, "-"))
@@ -535,9 +535,10 @@ defmodule Gitspace.CLI.Doctor do
   defp render(data) do
     IO.puts("gitspace doctor")
 
-    Enum.each(data.checks, fn check ->
-      IO.puts("  [#{check.status}] #{String.pad_trailing(check.name, 14)} #{check.detail}")
-    end)
+    Output.table(
+      ["CHECK", "STATUS", "DETAIL"],
+      Enum.map(data.checks, fn check -> [check.name, check.status, check.detail] end)
+    )
 
     Enum.each(data.fixes, fn fix ->
       cond do
