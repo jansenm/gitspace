@@ -86,20 +86,11 @@ defmodule Gitspace.CLI.Render.Workspace do
   end
 
   def render_list(%{workspaces: workspaces}, color, level) do
-    case level do
-      2 ->
-        workspaces
-        |> Enum.map(&workspace_block(&1, 2))
-        |> Output.print_blocks()
-
-      1 ->
-        workspaces
-        |> Enum.map(&workspace_block(&1, 1))
-        |> Output.print_blocks()
-
-      _ ->
-        render_list_table(workspaces, color)
-    end
+    Output.render_list(level, workspaces,
+      table: fn workspaces -> render_list_table(workspaces, color) end,
+      overview: &workspace_block(&1, 1),
+      complete: &workspace_block(&1, 2)
+    )
   end
 
   defp render_list_table(workspaces, color) do

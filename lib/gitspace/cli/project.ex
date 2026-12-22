@@ -457,23 +457,16 @@ defmodule Gitspace.CLI.Project do
     do: {:error, Error.new(:usage, "usage: #{usage}")}
 
   defp render_list(%{projects: projects}, level) do
-    cond do
-      level >= 2 ->
-        projects
-        |> Enum.map(&complete_block/1)
-        |> Output.print_blocks()
-
-      level == 1 ->
-        projects
-        |> Enum.map(&overview_block/1)
-        |> Output.print_blocks()
-
-      true ->
+    Output.render_list(level, projects,
+      table: fn projects ->
         Output.table(
           ["NAME", "WORKSPACES", "PATH"],
           Enum.map(projects, &[&1.name, &1.workspaces, &1.path])
         )
-    end
+      end,
+      overview: &overview_block/1,
+      complete: &complete_block/1
+    )
   end
 
   defp overview_block(project) do

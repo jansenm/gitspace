@@ -245,6 +245,25 @@ defmodule Gitspace.CLI.Output do
   def print_blocks([]), do: IO.puts("(none)")
   def print_blocks(blocks), do: IO.puts(Enum.join(blocks, "\n\n"))
 
+  @doc """
+  Renders a list according to the verbosity level.
+
+  Level 0 calls `:table`, level 1 maps `:overview` into blocks, and level 2
+  maps `:complete` (falling back to `:overview`) into blocks.
+  """
+  @spec render_list(non_neg_integer(), [term()], keyword()) :: term()
+  def render_list(level, items, opts) do
+    overview = Keyword.fetch!(opts, :overview)
+    complete = Keyword.get(opts, :complete, overview)
+    table = Keyword.fetch!(opts, :table)
+
+    cond do
+      level >= 2 -> items |> Enum.map(complete) |> print_blocks()
+      level == 1 -> items |> Enum.map(overview) |> print_blocks()
+      true -> table.(items)
+    end
+  end
+
   @doc "Returns a field entry unless the value is unset."
   @spec optional_field(String.t(), term()) :: [{String.t(), term()}]
   def optional_field(_label, nil), do: []

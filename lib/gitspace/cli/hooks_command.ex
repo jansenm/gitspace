@@ -127,20 +127,11 @@ defmodule Gitspace.CLI.HooksCommand do
   defp render_list(%{workspace: workspace, hooks: hooks}, level) do
     IO.puts(workspace)
 
-    case level do
-      2 ->
-        hooks
-        |> Enum.map(&hook_block(&1, 2))
-        |> Output.print_blocks()
-
-      1 ->
-        hooks
-        |> Enum.map(&hook_block(&1, 1))
-        |> Output.print_blocks()
-
-      _ ->
-        render_list_table(hooks)
-    end
+    Output.render_list(level, hooks,
+      table: &render_list_table/1,
+      overview: &hook_block(&1, 1),
+      complete: &hook_block(&1, 2)
+    )
   end
 
   defp render_list_table(hooks) do

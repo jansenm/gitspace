@@ -91,20 +91,11 @@ defmodule Gitspace.CLI.Render.Inventory do
   end
 
   def render_ls(%{checkouts: rows}, color, level) do
-    case level do
-      2 ->
-        rows
-        |> Enum.map(&checkout_block(&1, 2))
-        |> Output.print_blocks()
-
-      1 ->
-        rows
-        |> Enum.map(&checkout_block(&1, 1))
-        |> Output.print_blocks()
-
-      _ ->
-        render_ls_table(rows, color)
-    end
+    Output.render_list(level, rows,
+      table: fn rows -> render_ls_table(rows, color) end,
+      overview: &checkout_block(&1, 1),
+      complete: &checkout_block(&1, 2)
+    )
   end
 
   defp render_ls_table(rows, color) do
@@ -248,32 +239,27 @@ defmodule Gitspace.CLI.Render.Inventory do
   defp format_datetime(_value), do: "-"
 
   def render_ls_summary(%{workspaces: rows}, color, level \\ 0) do
-    case level do
-      2 ->
-        rows
-        |> Enum.map(&summary_block(&1, 2))
-        |> Output.print_blocks()
+    Output.render_list(level, rows,
+      table: fn rows -> render_ls_summary_table(rows, color) end,
+      overview: &summary_block(&1, 1),
+      complete: &summary_block(&1, 2)
+    )
+  end
 
-      1 ->
-        rows
-        |> Enum.map(&summary_block(&1, 1))
-        |> Output.print_blocks()
-
-      _ ->
-        Output.table(
-          ["WORKSPACE", "MEMBERS", "DIRTY", "BEHIND", "UNPUSHED", "UNMERGED"],
-          Enum.map(rows, fn row ->
-            [
-              row.workspace,
-              row.members,
-              brief_stat(row, :dirty, color),
-              brief_stat(row, :behind, color),
-              brief_stat(row, :unpushed, color),
-              brief_stat(row, :branch_commits, color)
-            ]
-          end)
-        )
-    end
+  defp render_ls_summary_table(rows, color) do
+    Output.table(
+      ["WORKSPACE", "MEMBERS", "DIRTY", "BEHIND", "UNPUSHED", "UNMERGED"],
+      Enum.map(rows, fn row ->
+        [
+          row.workspace,
+          row.members,
+          brief_stat(row, :dirty, color),
+          brief_stat(row, :behind, color),
+          brief_stat(row, :unpushed, color),
+          brief_stat(row, :branch_commits, color)
+        ]
+      end)
+    )
   end
 
   defp summary_block(row, 1) do

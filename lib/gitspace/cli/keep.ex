@@ -96,20 +96,11 @@ defmodule Gitspace.CLI.Keep do
   end
 
   defp render_list(%{entries: entries}, level) do
-    case level do
-      2 ->
-        entries
-        |> Enum.map(&entry_block(&1, 2))
-        |> Output.print_blocks()
-
-      1 ->
-        entries
-        |> Enum.map(&entry_block(&1, 1))
-        |> Output.print_blocks()
-
-      _ ->
-        render_list_table(entries)
-    end
+    Output.render_list(level, entries,
+      table: &render_list_table/1,
+      overview: &entry_block(&1, 1),
+      complete: &entry_block(&1, 2)
+    )
   end
 
   defp render_list_table(entries) do

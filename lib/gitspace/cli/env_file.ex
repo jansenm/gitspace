@@ -71,20 +71,11 @@ defmodule Gitspace.CLI.EnvFile do
   def render_list(data, level \\ 0) do
     if level > 0, do: IO.puts("#{data.kind} #{data.path}")
 
-    case level do
-      2 ->
-        data.entries
-        |> Enum.map(&entry_block(&1, data, 2))
-        |> Output.print_blocks()
-
-      1 ->
-        data.entries
-        |> Enum.map(&entry_block(&1, data, 1))
-        |> Output.print_blocks()
-
-      _ ->
-        render_list_table(data)
-    end
+    Output.render_list(level, data.entries,
+      table: fn _entries -> render_list_table(data) end,
+      overview: &entry_block(&1, data, 1),
+      complete: &entry_block(&1, data, 2)
+    )
   end
 
   defp render_list_table(%{entries: entries, values: values}) do

@@ -360,20 +360,11 @@ defmodule Gitspace.CLI.Repo do
   end
 
   defp render_list(%{repositories: repositories}, color, level) do
-    case level do
-      2 ->
-        repositories
-        |> Enum.map(&repo_block(&1, 2))
-        |> Output.print_blocks()
-
-      1 ->
-        repositories
-        |> Enum.map(&repo_block(&1, 1))
-        |> Output.print_blocks()
-
-      _ ->
-        render_list_table(repositories, color)
-    end
+    Output.render_list(level, repositories,
+      table: fn repositories -> render_list_table(repositories, color) end,
+      overview: &repo_block(&1, 1),
+      complete: &repo_block(&1, 2)
+    )
   end
 
   defp render_list_table(repositories, color) do

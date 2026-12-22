@@ -83,30 +83,29 @@ defmodule Gitspace.CLI.Label do
   end
 
   defp render_list(data, level) do
-    case level do
-      2 ->
-        IO.puts(
-          Output.block(data.workspace, [
-            {"workspace", data.workspace},
-            {"labels", labels_label(data.labels)},
-            {"description", data.description || "-"},
-            {"marker", data.marker_path || "-"}
-          ])
-        )
-
-      1 ->
-        fields =
-          [{"labels", labels_label(data.labels)}] ++
-            Output.optional_field("description", data.description)
-
-        IO.puts(Output.block(data.workspace, fields))
-
-      _ ->
+    Output.render_list(level, [data],
+      table: fn [data] ->
         Output.table(
           ["WORKSPACE", "LABELS"],
           [[data.workspace, labels_label(data.labels)]]
         )
-    end
+      end,
+      overview: fn data ->
+        fields =
+          [{"labels", labels_label(data.labels)}] ++
+            Output.optional_field("description", data.description)
+
+        Output.block(data.workspace, fields)
+      end,
+      complete: fn data ->
+        Output.block(data.workspace, [
+          {"workspace", data.workspace},
+          {"labels", labels_label(data.labels)},
+          {"description", data.description || "-"},
+          {"marker", data.marker_path || "-"}
+        ])
+      end
+    )
   end
 
   defp labels_label([]), do: "-"

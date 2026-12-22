@@ -198,20 +198,11 @@ defmodule Gitspace.CLI.TasksCommand do
   defp render_list(%{workspace: workspace, tasks: tasks}, level) do
     IO.puts(workspace)
 
-    case level do
-      2 ->
-        tasks
-        |> Enum.map(&task_block(&1, 2))
-        |> Output.print_blocks()
-
-      1 ->
-        tasks
-        |> Enum.map(&task_block(&1, 1))
-        |> Output.print_blocks()
-
-      _ ->
-        render_list_table(tasks)
-    end
+    Output.render_list(level, tasks,
+      table: &render_list_table/1,
+      overview: &task_block(&1, 1),
+      complete: &task_block(&1, 2)
+    )
   end
 
   defp render_list_table(tasks) do
