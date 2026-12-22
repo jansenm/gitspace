@@ -1,9 +1,8 @@
 defmodule Gitspace.CLI.Keep do
   @moduledoc false
 
-  alias Gitspace.{Error, Keep, Projects, Targets}
+  alias Gitspace.{Error, Keep, Targets}
   alias Gitspace.CLI.{Helpers, Output}
-  alias Gitspace.Index.Repository
 
   def run(global, args) do
     case args do
@@ -39,63 +38,9 @@ defmodule Gitspace.CLI.Keep do
   defp selected_repos(_config, []), do: {:ok, nil}
 
   defp selected_repos(config, targets) do
-    targets
-    |> Enum.reduce_while({:ok, []}, fn target, {:ok, acc} ->
-      with {:ok, resolved} <- Targets.resolve(config, target),
-           {:ok, repos} <- repositories_for(config, resolved) do
-        {:cont, {:ok, acc ++ repos}}
-      else
-        {:error, error} -> {:halt, {:error, error}}
-      end
-    end)
-    |> case do
-      {:ok, repos} ->
-        slugs = repos |> Enum.reject(&is_nil/1) |> Enum.map(& &1.slug) |> MapSet.new()
-        {:ok, slugs}
-
-      error ->
-        error
+    with {:ok, repos} <- Targets.repositories(config, targets) do
+      {:ok, MapSet.new(Enum.map(repos, & &1.slug))}
     end
-  end
-
-  defp repositories_for(_config, {:workspace, workspace}) do
-    workspace.members
-    |> Enum.map(&Targets.repository(&1.checkout))
-    |> collect_repositories()
-  end
-
-  defp repositories_for(_config, {:member, _workspace, member}) do
-    [Targets.repository(member.checkout)]
-    |> collect_repositories()
-  end
-
-  defp repositories_for(_config, {:checkout, checkout}) do
-    [Targets.repository(checkout)]
-    |> collect_repositories()
-  end
-
-  defp repositories_for(_config, {:repo, repo}), do: {:ok, [repo]}
-
-  defp repositories_for(config, {:project, project}) do
-    with {:ok, repos} <- Projects.resolve_members(config, project) do
-      config_repo =
-        case project.config_repo do
-          nil ->
-            []
-
-          key ->
-            case Gitspace.Repo.get_by(Repository, remote_key: key) do
-              nil -> []
-              repo -> [repo]
-            end
-        end
-
-      {:ok, repos ++ config_repo}
-    end
-  end
-
-  defp collect_repositories(repos) do
-    {:ok, Enum.reject(repos, &is_nil/1)}
   end
 
   defp prune(global, args) do

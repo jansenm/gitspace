@@ -116,15 +116,16 @@ defmodule Gitspace.CLI.Fetch do
   defp repositories(config, :current) do
     with {:ok, resolved} <- current_resolved(config) do
       resolved
-      |> Enum.map(&repositories_for(config, &1))
+      |> Enum.map(&Targets.repositories_for(config, &1))
       |> combine_repositories()
     end
   end
 
   defp repositories(config, targets) when is_list(targets) do
-    targets
-    |> Enum.map(&target_repositories(config, &1))
-    |> combine_repositories()
+    case Targets.repositories(config, targets) do
+      {:ok, repos} -> split_repositories(repos)
+      {:error, error} -> {:error, error}
+    end
   end
 
   defp current_resolved(config) do
@@ -144,45 +145,6 @@ defmodule Gitspace.CLI.Fetch do
           {:error, error} -> {:error, error}
         end
     end
-  end
-
-  defp target_repositories(config, target) do
-    with {:ok, resolved} <- Targets.resolve(config, target),
-         {:ok, repos} <- repositories_for(config, resolved) do
-      {:ok, repos}
-    end
-  end
-
-  defp repositories_for(_config, {:workspace, workspace}) do
-    workspace.members
-    |> Enum.map(&Targets.repository(&1.checkout))
-    |> collect_repositories()
-  end
-
-  defp repositories_for(_config, {:member, _workspace, member}) do
-    [Targets.repository(member.checkout)]
-    |> collect_repositories()
-  end
-
-  defp repositories_for(_config, {:checkout, checkout}) do
-    [Targets.repository(checkout)]
-    |> collect_repositories()
-  end
-
-  defp repositories_for(_config, {:repo, repo}), do: {:ok, [repo]}
-
-  defp repositories_for(config, {:project, project}) do
-    Projects.resolve_members(config, project)
-  end
-
-  defp repositories_for(_config, _resolved) do
-    {:error,
-     Error.new(:usage, "fetch needs a workspace, workspace:member, checkout, repo or project")}
-  end
-
-  defp collect_repositories(repos) do
-    repos = Enum.reject(repos, &is_nil/1)
-    {:ok, repos}
   end
 
   defp combine_repositories(results) do

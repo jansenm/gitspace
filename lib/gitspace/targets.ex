@@ -496,6 +496,74 @@ defmodule Gitspace.Targets do
     end)
   end
 
+  @doc "Resolves a target to the repositories it selects."
+  @spec repositories(Config.t(), String.t() | [String.t()]) ::
+          {:ok, [Repository.t()]} | {:error, Error.t()}
+  def repositories(%Config{} = config, target) when is_binary(target) do
+    with {:ok, resolved} <- resolve(config, target) do
+      repositories_for(config, resolved)
+    end
+  end
+
+  def repositories(%Config{} = config, targets) when is_list(targets) do
+    targets
+    |> Enum.reduce_while({:ok, []}, fn target, {:ok, acc} ->
+      case repositories(config, target) do
+        {:ok, repos} -> {:cont, {:ok, acc ++ repos}}
+        {:error, error} -> {:halt, {:error, error}}
+      end
+    end)
+    |> case do
+      {:ok, repos} -> {:ok, Enum.uniq_by(repos, & &1.id)}
+      error -> error
+    end
+  end
+
+  @doc "Repositories selected by an already resolved target."
+  @spec repositories_for(Config.t(), resolved()) ::
+          {:ok, [Repository.t()]} | {:error, Error.t()}
+  def repositories_for(_config, {:workspace, workspace}) do
+    workspace.members
+    |> Enum.map(&repository(&1.checkout))
+    |> collect_repositories()
+  end
+
+  def repositories_for(_config, {:member, _workspace, member}) do
+    [repository(member.checkout)]
+    |> collect_repositories()
+  end
+
+  def repositories_for(_config, {:checkout, checkout}) do
+    [repository(checkout)]
+    |> collect_repositories()
+  end
+
+  def repositories_for(_config, {:repo, repo}), do: {:ok, [repo]}
+
+  def repositories_for(config, {:project, project}) do
+    with {:ok, repos} <- Projects.resolve_members(config, project) do
+      collect_repositories(repos ++ project_config_repo(project))
+    end
+  end
+
+  defp project_config_repo(%{config_repo: nil}), do: []
+
+  defp project_config_repo(%{config_repo: key}) do
+    case Repo.get_by(Repository, remote_key: key) do
+      nil -> []
+      repo -> [repo]
+    end
+  end
+
+  defp collect_repositories(repos) do
+    repos =
+      repos
+      |> Enum.reject(&is_nil/1)
+      |> Enum.uniq_by(& &1.id)
+
+    {:ok, repos}
+  end
+
   @doc "Loaded repository for a checkout or map with repository/repository_id."
   @spec repository(term()) :: Repository.t() | nil
   def repository(%{repository: %Repository{} = repo}), do: repo

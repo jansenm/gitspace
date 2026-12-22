@@ -278,6 +278,11 @@ defmodule Gitspace.CLI.ConfigRepoTest do
     assert app_hook.path == generic
   end
 
+  test "target repository selection includes the config repo for projects", %{config: config} do
+    {:ok, repos} = Gitspace.Targets.repositories(config, "project:demo")
+    assert repos |> Enum.map(& &1.slug) |> Enum.sort() == ["app", "gitspace-config"]
+  end
+
   test "repo ls shows projects where the repo is the config repo" do
     {output, 0} = cli(["repo", "ls", "--json"])
     repos = Jason.decode!(output)["data"]["repositories"]
