@@ -36,7 +36,7 @@ Further documentation:
 or redirect stdout). Those exceptions return a usage error (exit 2) when combined with
 `--json` and are listed by `gitspace help` and `gitspace help <command>`.
 
-567 checks (563 tests, 4 properties) in ~191 s.
+568 checks (564 tests, 4 properties) in ~152 s.
 
 ## Commands
 
@@ -357,8 +357,13 @@ All owned checkouts remain direct children of the topic workspace:
 The same remote written in another URL form (`git@…`, `https://…`, with or without `.git`) is
 matched by its canonical address and is not duplicated, even after its fetch URL was changed.
 Default ports are omitted; other ports remain part of the address. `gitspace repo ls` is compact
-by default and shows the remote behind each repository; `--verbose`/`-v` adds the mirror hash and
-path.
+by default: slug, projects, remote, state, default branch, checkout count, `DIRTY` (checkouts
+with tracked or untracked changes), `BEHIND`, `UNPUSHED` and `UNMERGED`. Projects include both
+normal project membership and projects where the repository is the dedicated config repo.
+`-v`/`--verbose` prints one block per repository with remote, projects, state, default branch,
+checkouts, non-zero changes, stale status and fetch details. `-vv` prints the complete record
+including identity/remote key, origin, alias source, all counters, hash, mirror path and
+timestamps.
 
 ## Browsing branches
 
@@ -865,10 +870,10 @@ prints one block per workspace with path, description, member breakdown, labels,
 changes and optional snooze/stale details; `-vv` prints the complete record including member
 details (name, ownership, branch). `workspace ls` and `repo ls` count affected checkouts:
 `DIRTY 2` means two affected checkouts, not two dirty files. Zero counts render as `-`; stale
-or missing status renders as `?`. `repo ls` counts every checkout of the repository. The
-counters use the cached status; add `--refresh` to either command (or run
-`gitspace ls --refresh`) to update it before printing. `show` accepts `--refresh` too for its
-cached branch/head fields.
+or missing status renders as `?`. `repo ls` counts every checkout of the repository and its
+`DIRTY` also combines tracked and untracked changes. The counters use the cached status; add
+`--refresh` to either command (or run `gitspace ls --refresh`) to update it before printing.
+`show` accepts `--refresh` too for its cached branch/head fields.
 `project ls` lists project definitions and workspace counts only; live checkout state belongs
 to `gitspace ls`, `workspace ls` and `status`. The first view refreshes up to
 `status.initial_refresh_limit` (default 20) checkouts without a status; if more are unknown,

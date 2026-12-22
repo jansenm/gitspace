@@ -580,10 +580,21 @@ history into a bare mirror.
 Register a remote-backed repository and create its mirror. A path uses one of
 the checkout's remotes as the URL; the checkout itself is not indexed.
 .TP
-.B gitspace repo ls [\-\-verbose] [\-\-refresh]
-List registered repositories and their checkouts.
-.B \-\-verbose
-adds the mirror hash and path;
+.B gitspace repo ls [\-\-verbose|\-v|\-vv] [\-\-refresh]
+List registered repositories and their checkouts. The default table shows
+SLUG, PROJECTS, REMOTE, STATE, DEFAULT, CHECKOUTS, DIRTY (checkouts with
+tracked or untracked changes), BEHIND, UNPUSHED and UNMERGED. PROJECTS includes
+normal project membership and projects where the repository is the dedicated
+config repository.
+With
+.B \-v
+or
+.BR \-\-verbose ,
+print one block per repository with remote, projects, state, default branch,
+checkouts, non-zero changes, stale status and fetch details. With
+.B \-vv ,
+print the complete record including identity/remote key, origin, alias source,
+all counters, hash, mirror path and timestamps.
 .B \-\-refresh
 recomputes cached checkout status before showing the counters.
 .TP

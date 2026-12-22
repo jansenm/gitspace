@@ -838,8 +838,8 @@ defmodule Gitspace.CLI.Spec do
           name: "ls",
           aliases: [],
           summary: "list repositories",
-          usage: ["gitspace repo ls [--verbose] [--refresh]"],
-          flags: [refresh: :boolean],
+          usage: ["gitspace repo ls [--verbose|-v|-vv] [--refresh]"],
+          flags: [refresh: :boolean, verbose: :boolean],
           subcommands: [],
           hidden: false
         },

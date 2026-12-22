@@ -1374,29 +1374,70 @@ defmodule Gitspace.CLITest do
     assert Jason.decode!(invalid)["error"]["code"] == "usage"
   end
 
-  test "repo shows help and repo ls includes the remote URI", %{source: source, repo: repo} do
+  test "repo shows help and repo ls has compact, -v and -vv views", %{
+    source: source,
+    repo: repo
+  } do
     {help, 0} = cli(["repo"])
     assert help =~ "gitspace repo add"
     assert help =~ "gitspace repo rm"
-    assert help =~ "gitspace repo ls [--verbose|-v]"
+    assert help =~ "gitspace repo ls [--verbose|-v|-vv]"
 
     {output, 0} = cli(["repo", "ls"])
+    assert output =~ "SLUG"
+    assert output =~ "PROJECTS"
     assert output =~ "REMOTE"
+    assert output =~ "STATE"
+    assert output =~ "DEFAULT"
+    assert output =~ "CHECKOUTS"
+    assert output =~ "DIRTY"
+    assert output =~ "BEHIND"
+    assert output =~ "UNPUSHED"
+    assert output =~ "UNMERGED"
+    refute output =~ "AHEAD"
     assert output =~ "demo"
     assert output =~ source
     refute output =~ "HASH"
-    refute output =~ "MIRROR"
+    refute output =~ "hash:"
+    refute output =~ "mirror:"
     refute output =~ repo.bare_path
 
-    {verbose, 0} = cli(["repo", "ls", "--verbose"])
-    assert verbose =~ "HASH"
-    assert verbose =~ "MIRROR"
-    assert verbose =~ repo.bare_path
+    {verbose, 0} = cli(["repo", "ls", "-v"])
+    assert verbose =~ "demo\n"
+    assert verbose =~ ~r/  remote:\s+#{Regex.escape(repo.remote_url)}/
+    assert verbose =~ ~r/  projects:\s+demo/
+    assert verbose =~ ~r/  state:\s+managed/
+    assert verbose =~ ~r/  checkouts:\s+1/
+    assert verbose =~ "default branch:"
+    refute verbose =~ "hash:"
+    refute verbose =~ "mirror:"
+    refute verbose =~ "remote key:"
+    refute verbose =~ repo.bare_path
 
     {short, 0} = cli(["repo", "ls", "-v"])
-    assert short =~ "HASH"
-    assert short =~ "MIRROR"
-    assert short =~ repo.bare_path
+    assert short =~ "demo\n"
+    assert short =~ "remote:"
+
+    {complete, 0} = cli(["repo", "ls", "-vv"])
+    assert complete =~ "id:"
+    assert complete =~ "remote key:"
+    assert complete =~ "remote URL:"
+    assert complete =~ "origin:"
+    assert complete =~ "alias source:"
+    assert complete =~ "stale:"
+    assert complete =~ "dirty:"
+    assert complete =~ "untracked:"
+    assert complete =~ "ahead:"
+    assert complete =~ "behind:"
+    assert complete =~ "unpushed:"
+    assert complete =~ "unmerged:"
+    assert complete =~ "hash:"
+    assert complete =~ "mirror:"
+    assert complete =~ repo.bare_path
+    assert complete =~ "last fetched:"
+    assert complete =~ "last fetch error:"
+    assert complete =~ "created:"
+    assert complete =~ "updated:"
   end
 
   test "repo add reads remote URLs from an existing checkout", %{source: source} do

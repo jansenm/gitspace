@@ -951,6 +951,14 @@ defmodule Gitspace.CLI.WorkspaceTest do
     assert json_a["ownership"] == "owned"
     assert json_a["branch"] == "feature/view"
     assert json_a["path"] == member_a["path"]
+
+    {repos, 0} = cli(["repo", "ls", "--refresh", "--json"])
+    repositories = Jason.decode!(repos)["data"]["repositories"]
+    repo_a = Enum.find(repositories, &(&1["slug"] == "a"))
+    repo_b = Enum.find(repositories, &(&1["slug"] == "b"))
+    assert repo_a["dirty"] == 1
+    assert repo_b["dirty"] == 1
+    assert repo_b["untracked"] == 1
   end
 
   test "workspace and repo ls mark stale and missing counts as unknown", %{

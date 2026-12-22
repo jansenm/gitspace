@@ -263,6 +263,16 @@ defmodule Gitspace.CLI.ConfigRepoTest do
     assert app_hook.path == generic
   end
 
+  test "repo ls shows projects where the repo is the config repo" do
+    {output, 0} = cli(["repo", "ls", "--json"])
+    repos = Jason.decode!(output)["data"]["repositories"]
+    config_repo = Enum.find(repos, &(&1["slug"] == "gitspace-config"))
+    assert config_repo["projects"] == ["demo"]
+
+    {text, 0} = cli(["repo", "ls"])
+    assert text =~ ~r/gitspace-config\s+demo\s+/
+  end
+
   test "project new accepts --config-repo", %{config: config} do
     source = Fixtures.source_repo!()
     {:ok, _} = Repos.add(config, Fixtures.repo_url(source), name: "cfg2")

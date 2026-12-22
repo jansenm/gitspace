@@ -168,11 +168,22 @@ defmodule Gitspace.CLI.Repo do
       repositories =
         Repos.list(config)
         |> Enum.map(fn %{repo: repo, checkouts: count} ->
-          names = Enum.filter(projects, &(repo.remote_key in &1.members)) |> Enum.map(& &1.name)
+          names =
+            Enum.filter(projects, fn project ->
+              repo.remote_key in project.members or project.config_repo == repo.remote_key
+            end)
+            |> Enum.map(& &1.name)
+
+          repo_checkouts = Map.get(checkouts_by_repo, repo.id, [])
 
           counts =
-            Inventory.affected_counts(Map.get(checkouts_by_repo, repo.id, []),
-              max_age: config.status_max_age
+            repo_checkouts
+            |> Inventory.affected_counts(max_age: config.status_max_age)
+            |> Map.put(
+              :dirty,
+              Enum.count(repo_checkouts, fn checkout ->
+                (checkout.dirty || 0) > 0 or (checkout.untracked || 0) > 0
+              end)
             )
 
           repo
@@ -181,10 +192,12 @@ defmodule Gitspace.CLI.Repo do
           |> Map.merge(counts)
         end)
 
-      verbose = !!global.verbose or !!opts[:verbose]
+      level = Helpers.verbosity_level(global, opts)
+      verbose = level > 0
       color = !Map.get(global, :no_color, false) and Output.stdout_tty?()
 
-      {:ok, %{repositories: repositories, verbose: verbose}, &render_list(&1, color)}
+      {:ok, %{repositories: repositories, verbose: verbose, verbose_level: level},
+       &render_list(&1, color)}
     end
   end
 
@@ -275,7 +288,9 @@ defmodule Gitspace.CLI.Repo do
       state: repo.state,
       checkouts: checkouts,
       last_fetched_at: repo.last_fetched_at,
-      last_fetch_error: repo.last_fetch_error
+      last_fetch_error: repo.last_fetch_error,
+      inserted_at: repo.inserted_at,
+      updated_at: repo.updated_at
     }
   end
 
@@ -347,27 +362,47 @@ defmodule Gitspace.CLI.Repo do
   end
 
   defp render_list(%{repositories: repositories} = data, color) do
-    verbose = Map.get(data, :verbose, false)
+    case list_level(data) do
+      2 ->
+        repositories
+        |> Enum.map(&repo_block(&1, 2))
+        |> print_blocks()
 
-    headers =
-      [
-        "SLUG",
-        "PROJECT",
-        "REMOTE",
-        "STATE",
-        "DEFAULT",
-        "CHECKOUTS",
-        "DIRTY",
-        "AHEAD",
-        "BEHIND",
-        "UNPUSHED",
-        "UNMERGED"
-      ] ++
-        if(verbose, do: ["HASH", "MIRROR"], else: [])
+      1 ->
+        repositories
+        |> Enum.map(&repo_block(&1, 1))
+        |> print_blocks()
+
+      _ ->
+        render_list_table(repositories, color)
+    end
+  end
+
+  defp list_level(data) do
+    cond do
+      is_integer(Map.get(data, :verbose_level)) -> Map.get(data, :verbose_level)
+      Map.get(data, :verbose) -> 1
+      true -> 0
+    end
+  end
+
+  defp render_list_table(repositories, color) do
+    headers = [
+      "SLUG",
+      "PROJECTS",
+      "REMOTE",
+      "STATE",
+      "DEFAULT",
+      "CHECKOUTS",
+      "DIRTY",
+      "BEHIND",
+      "UNPUSHED",
+      "UNMERGED"
+    ]
 
     rows =
       Enum.map(repositories, fn repo ->
-        base = [
+        [
           repo.slug,
           project_label(repo[:projects]),
           remote_label(repo),
@@ -375,21 +410,123 @@ defmodule Gitspace.CLI.Repo do
           repo.default_branch,
           repo.checkouts,
           repo_cell(repo, :dirty, color),
-          repo_cell(repo, :ahead, color),
           repo_cell(repo, :behind, color),
           repo_cell(repo, :unpushed, color),
           repo_cell(repo, :branch_commits, color)
         ]
-
-        if verbose do
-          base ++ [short_hash(repo.hash), repo.bare_path]
-        else
-          base
-        end
       end)
 
     Output.table(headers, rows)
   end
+
+  defp repo_block(repo, 1) do
+    fields =
+      [
+        {"remote", remote_label(repo)},
+        {"state", Map.get(repo, :state)},
+        {"checkouts", counter(Map.get(repo, :checkouts))}
+      ] ++
+        optional_field("projects", optional_projects(repo[:projects])) ++
+        optional_field("default branch", Map.get(repo, :default_branch)) ++
+        optional_field("changes", changes_line(repo)) ++
+        optional_field("stale", if(Map.get(repo, :stale), do: "yes")) ++
+        optional_field("last fetched", format_datetime(Map.get(repo, :last_fetched_at))) ++
+        optional_field("last fetch error", Map.get(repo, :last_fetch_error))
+
+    render_block(repo.slug, fields)
+  end
+
+  defp repo_block(repo, 2) do
+    fields = [
+      {"id", Map.get(repo, :id) || "-"},
+      {"slug", repo.slug},
+      {"projects", project_label(repo[:projects])},
+      {"remote", remote_label(repo)},
+      {"remote key", Map.get(repo, :remote_key) || "-"},
+      {"remote URL", optional_string(Map.get(repo, :remote_url))},
+      {"origin", Map.get(repo, :origin_kind) || "-"},
+      {"alias source", Map.get(repo, :alias_source) || "-"},
+      {"state", Map.get(repo, :state) || "-"},
+      {"default branch", Map.get(repo, :default_branch) || "-"},
+      {"checkouts", counter(Map.get(repo, :checkouts))},
+      {"stale", if(Map.get(repo, :stale), do: "yes", else: "no")},
+      {"dirty", counter(Map.get(repo, :dirty))},
+      {"untracked", counter(Map.get(repo, :untracked))},
+      {"ahead", counter(Map.get(repo, :ahead))},
+      {"behind", counter(Map.get(repo, :behind))},
+      {"unpushed", counter(Map.get(repo, :unpushed))},
+      {"unmerged", counter(Map.get(repo, :branch_commits))},
+      {"hash", Map.get(repo, :hash) || "-"},
+      {"mirror", Map.get(repo, :bare_path) || "-"},
+      {"last fetched", format_datetime(Map.get(repo, :last_fetched_at))},
+      {"last fetch error", Map.get(repo, :last_fetch_error) || "-"},
+      {"created", format_datetime(Map.get(repo, :inserted_at))},
+      {"updated", format_datetime(Map.get(repo, :updated_at))}
+    ]
+
+    render_block(repo.slug, fields)
+  end
+
+  defp optional_projects([]), do: nil
+  defp optional_projects(nil), do: nil
+
+  defp optional_projects(projects) when is_list(projects),
+    do: project_label(projects)
+
+  defp optional_string(value) when is_binary(value) and value != "", do: value
+  defp optional_string(_value), do: "-"
+
+  defp render_block(title, fields) do
+    label_width = fields |> Enum.map(fn {label, _value} -> String.length(label) end) |> Enum.max()
+
+    rendered =
+      Enum.flat_map(fields, fn {label, value} ->
+        render_field(label, label_width, String.split(to_string(value), "\n"))
+      end)
+
+    Enum.join([title | rendered], "\n")
+  end
+
+  defp render_field(label, label_width, [first | rest]) do
+    prefix = "  " <> String.pad_trailing(label <> ":", label_width + 1) <> " "
+    continuation = String.duplicate(" ", label_width + 4)
+    [prefix <> first | Enum.map(rest, &(continuation <> &1))]
+  end
+
+  defp print_blocks([]), do: IO.puts("(none)")
+  defp print_blocks(blocks), do: IO.puts(Enum.join(blocks, "\n\n"))
+
+  defp optional_field(_label, nil), do: []
+  defp optional_field(_label, ""), do: []
+  defp optional_field(label, value), do: [{label, value}]
+
+  defp changes_line(repo) do
+    if Map.get(repo, :stale) do
+      nil
+    else
+      fields = [
+        {"dirty", :dirty},
+        {"behind", :behind},
+        {"unpushed", :unpushed},
+        {"unmerged", :branch_commits}
+      ]
+
+      parts =
+        for {label, field} <- fields,
+            value = Map.get(repo, field),
+            is_integer(value) and value > 0,
+            do: "#{label} #{value}"
+
+      if parts == [], do: nil, else: Enum.join(parts, " · ")
+    end
+  end
+
+  defp counter(value) when is_integer(value), do: Integer.to_string(value)
+  defp counter(_value), do: "-"
+
+  defp format_datetime(%DateTime{} = value), do: DateTime.to_iso8601(value)
+  defp format_datetime(%NaiveDateTime{} = value), do: NaiveDateTime.to_iso8601(value)
+  defp format_datetime(_value), do: "-"
 
   defp repo_cell(repo, field, color) do
     tone =
@@ -402,9 +539,6 @@ defmodule Gitspace.CLI.Repo do
 
   defp project_label([]), do: "-"
   defp project_label(names) when is_list(names), do: Enum.join(names, ",")
-
-  defp short_hash(nil), do: "-"
-  defp short_hash(hash), do: String.slice(hash, 0, 12)
 
   defp render_alias(%{repo: repo}) do
     IO.puts("alias: #{repo.slug}")
@@ -439,7 +573,7 @@ defmodule Gitspace.CLI.Repo do
       gitspace repo import <path> [--name N] [--no-link]
       gitspace repo branches <repo> [--match GLOB|--regex RE] [--tags]
       gitspace repo add <url-or-path> [--name N] [--remote NAME] [--project P] [--no-fetch]
-      gitspace repo ls [--verbose|-v] [--refresh]
+      gitspace repo ls [--verbose|-v|-vv] [--refresh]
       gitspace repo fetch [<repo>|--all] [--prune|--no-prune] [--tags|--no-tags] [--force]
       gitspace repo rm <repo> [--force] [--dry-run] [--yes]
       gitspace repo alias <repo> <name>
@@ -447,8 +581,13 @@ defmodule Gitspace.CLI.Repo do
 
     LISTING
       `repo ls` is compact by default: slug, projects, remote, state, default
-      branch and checkout count. `--verbose` (or `-v`) adds the mirror hash and path;
-      `--refresh` recomputes cached checkout status before showing the counts.
+      branch, checkout count, DIRTY (checkouts with tracked or untracked
+      changes), BEHIND, UNPUSHED and UNMERGED. `-v`/`--verbose` prints one block
+      per repository with remote, projects, state, default branch, checkouts,
+      non-zero changes, last fetch details and stale status. `-vv` prints the
+      complete record including identity, alias source, all counters, hash,
+      mirror path and timestamps. `--refresh` recomputes cached checkout
+      status before showing the counters.
 
     FETCH
       `--prune` removes remote-tracking refs for deleted branches; it is the
