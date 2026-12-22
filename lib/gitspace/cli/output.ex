@@ -172,6 +172,13 @@ defmodule Gitspace.CLI.Output do
     end
   end
 
+  @doc "Whether text output should use ANSI colours for this invocation."
+  @spec color_enabled?(map()) :: boolean()
+  def color_enabled?(global) do
+    not Map.get(global, :no_color, false) and not Map.get(global, :json, false) and
+      stdout_tty?()
+  end
+
   defp terminal? do
     case File.read_link("/proc/self/fd/0") do
       {:ok, target} -> tty_path?(target)

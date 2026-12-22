@@ -71,6 +71,22 @@ defmodule Gitspace.CLI.InteractionPtyTest do
     assert output =~ "__GITSPACE_EXIT__0"
   end
 
+  test "list colors depend on stdout tty and --no-color", %{config: config} do
+    for args <- [["ls"], ["workspace", "ls"], ["repo", "ls"]] do
+      {colored, status} = run_pty(args, config, [])
+      assert status == 0
+      assert colored =~ "\e["
+
+      {piped, status} = run_pty(args, config, stdout_pipe: true)
+      assert status == 0
+      refute piped =~ "\e["
+
+      {plain, status} = run_pty(args ++ ["--no-color"], config, [])
+      assert status == 0
+      refute plain =~ "\e["
+    end
+  end
+
   test "workspace env edit launches the editor with the terminal", %{config: config} do
     editor = Path.join(Fixtures.tmp_dir!("fake-editor"), "editor.sh")
 
@@ -109,6 +125,8 @@ defmodule Gitspace.CLI.InteractionPtyTest do
 
     command =
       Enum.map_join(["elixir" | code_paths() ++ [path]], " ", &shell_quote/1)
+
+    command = if opts[:stdout_pipe], do: command <> " | cat", else: command
 
     shell_command =
       "#{shell_quote(script)} -qefc #{shell_quote(command)} /dev/null < #{shell_quote(input_path)}"

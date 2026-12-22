@@ -294,7 +294,7 @@ defmodule Gitspace.CLI.Workspace do
       workspaces = Enum.map(workspaces, &workspace_map(&1, config, refreshed))
       level = Helpers.verbosity_level(global, opts)
 
-      color = !Map.get(global, :no_color, false) and Output.tty?()
+      color = Output.color_enabled?(global)
 
       {:ok, %{workspaces: workspaces, paths: !!opts[:paths]},
        &Render.Workspace.render_list(&1, color, level)}

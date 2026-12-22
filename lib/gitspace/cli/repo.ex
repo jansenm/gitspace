@@ -194,7 +194,7 @@ defmodule Gitspace.CLI.Repo do
         end)
 
       level = Helpers.verbosity_level(global, opts)
-      color = !Map.get(global, :no_color, false) and Output.stdout_tty?()
+      color = Output.color_enabled?(global)
 
       {:ok, %{repositories: repositories}, &render_list(&1, color, level)}
     end

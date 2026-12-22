@@ -58,7 +58,7 @@ defmodule Gitspace.CLI.Inventory do
         )
 
       level = Helpers.verbosity_level(global, opts)
-      color = !global.no_color and Output.stdout_tty?()
+      color = Output.color_enabled?(global)
 
       if opts[:summary] do
         {:ok, %{workspaces: summarize_workspaces(config, rows)},
