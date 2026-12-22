@@ -24,6 +24,7 @@ defmodule Gitspace.Hooks do
           kind: :setup | :destroy,
           repo: String.t(),
           identity: String.t(),
+          origin: :local | :config,
           member: String.t(),
           checkout: Path.t(),
           source_checkout: Path.t() | nil,
@@ -46,7 +47,7 @@ defmodule Gitspace.Hooks do
   @spec discover(Config.t(), String.t()) ::
           {:ok, %{workspace: Workspace.t(), hooks: [hook()]}} | {:error, Error.t()}
   def discover(%Config{} = config, target) do
-    with {:ok, workspace} <- workspace_context(config, target) do
+    with {:ok, {workspace, target_member}} <- workspace_context(config, target) do
       config_member = Enum.find(workspace.members, &(&1.role == "config"))
 
       hooks =
@@ -58,7 +59,7 @@ defmodule Gitspace.Hooks do
           merge_by_kind(inherited, local)
         end)
 
-      {:ok, %{workspace: workspace, hooks: hooks}}
+      {:ok, %{workspace: workspace, member: target_member, hooks: hooks}}
     end
   end
 
@@ -101,6 +102,7 @@ defmodule Gitspace.Hooks do
                   kind: kind,
                   repo: repo_name,
                   identity: identity,
+                  origin: origin,
                   member: member_name,
                   checkout: target_checkout.path,
                   source_checkout: source_checkout.path,
@@ -344,9 +346,18 @@ defmodule Gitspace.Hooks do
   @spec allowed_by_policy?(Config.t(), String.t(), :setup | :destroy) :: boolean()
   def allowed_by_policy?(%Config{} = config, target, kind) do
     case workspace_context(config, target) do
-      {:ok, workspace} -> policy_allows?(config, workspace, kind)
+      {:ok, {workspace, _member}} -> policy_allows?(config, workspace, kind)
       _ -> false
     end
+  end
+
+  @doc "Ref-policy decision for a workspace hook kind, including the reason when blocked."
+  @spec policy_status(Config.t(), Workspace.t(), :setup | :destroy) ::
+          %{allowed: boolean(), reason: String.t() | nil}
+  def policy_status(%Config{} = config, %Workspace{} = workspace, kind) do
+    allowed = policy_allows?(config, workspace, kind)
+    reason = if allowed, do: nil, else: policy_reason(config, workspace, kind)
+    %{allowed: allowed, reason: reason}
   end
 
   @doc "Whether a ref matches one of the comma-separated patterns."
@@ -462,10 +473,10 @@ defmodule Gitspace.Hooks do
   defp workspace_context(config, target) do
     case Targets.resolve(config, target) do
       {:ok, {:workspace, workspace}} ->
-        {:ok, workspace}
+        {:ok, {workspace, nil}}
 
-      {:ok, {:member, workspace, _member}} ->
-        {:ok, workspace}
+      {:ok, {:member, workspace, member}} ->
+        {:ok, {workspace, member}}
 
       {:ok, {:checkout, checkout}} ->
         workspace_for_checkout(config, checkout)
@@ -508,7 +519,10 @@ defmodule Gitspace.Hooks do
 
     case names do
       [name] ->
-        Workspaces.get(config, name)
+        with {:ok, workspace} <- Workspaces.get(config, name) do
+          member = Enum.find(workspace.members, &(&1.checkout_id == checkout.id))
+          {:ok, {workspace, member}}
+        end
 
       [] ->
         {:error,

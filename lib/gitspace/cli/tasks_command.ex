@@ -7,7 +7,7 @@ defmodule Gitspace.CLI.TasksCommand do
 
   def run(global, args) do
     case args do
-      ["ls" | rest] -> list(rest)
+      ["ls" | rest] -> list(global, rest)
       ["init" | rest] -> init(rest)
       ["allow" | rest] -> allow(global, rest)
       ["revoke" | rest] -> revoke(rest)
@@ -17,13 +17,21 @@ defmodule Gitspace.CLI.TasksCommand do
     end
   end
 
-  defp list(args) do
-    with {:ok, _opts, rest} <- Helpers.parse(args, Helpers.global_strict()),
+  defp list(global, args) do
+    with {:ok, opts, rest} <- Helpers.parse(args, Helpers.global_strict()),
          {:ok, target} <- target(rest),
          {:ok, config} <- Helpers.load_config(),
          :ok <- Helpers.start_index(config),
          {:ok, %{workspace: workspace, tasks: tasks}} <- Tasks.discover(config, target) do
-      {:ok, %{workspace: workspace.name, tasks: Enum.map(tasks, &task_map/1)}, &render_list/1}
+      level = Helpers.verbosity_level(global, opts)
+
+      {:ok,
+       %{
+         workspace: workspace.name,
+         tasks: Enum.map(tasks, &task_map/1),
+         verbose: level > 0,
+         verbose_level: level
+       }, &render_list/1}
     end
   end
 
@@ -168,15 +176,23 @@ defmodule Gitspace.CLI.TasksCommand do
 
   defp task_map(task) do
     %{
+      identity: task.identity,
       member: task.member,
       repo: task.repo,
       name: task.name,
+      origin: Atom.to_string(task.origin),
       source: Atom.to_string(task.source),
-      trusted: task.trusted and task.executable,
+      checkout: task.checkout,
+      source_checkout: task.source_checkout,
+      path: task.path,
+      script: task.script,
+      command: task.command,
+      description: task.description,
+      hash: task.hash,
+      trusted: task.trusted,
       executable: task.executable,
       wants: task.wants,
-      needs: task.needs,
-      path: task.path
+      needs: task.needs
     }
   end
 
@@ -184,31 +200,118 @@ defmodule Gitspace.CLI.TasksCommand do
     IO.puts("no tasks")
   end
 
-  defp render_list(%{workspace: workspace, tasks: tasks}) do
+  defp render_list(%{workspace: workspace, tasks: tasks} = data) do
     IO.puts(workspace)
 
-    Output.table(
-      ["MEMBER", "TASK", "SOURCE", "TRUST", "WANTS", "NEEDS", "PATH"],
-      Enum.map(tasks, fn task ->
-        trust =
-          cond do
-            not task.executable -> "not executable"
-            task.trusted -> "trusted"
-            true -> "untrusted"
-          end
+    case list_level(data) do
+      2 ->
+        tasks
+        |> Enum.map(&task_block(&1, 2))
+        |> print_blocks()
 
-        [
-          task.member,
-          task.name,
-          task.source,
-          trust,
-          Enum.join(task.wants, ","),
-          Enum.join(task.needs, ","),
-          task.path
-        ]
+      1 ->
+        tasks
+        |> Enum.map(&task_block(&1, 1))
+        |> print_blocks()
+
+      _ ->
+        render_list_table(tasks)
+    end
+  end
+
+  defp list_level(data) do
+    cond do
+      is_integer(Map.get(data, :verbose_level)) -> Map.get(data, :verbose_level)
+      Map.get(data, :verbose) -> 1
+      true -> 0
+    end
+  end
+
+  defp render_list_table(tasks) do
+    Output.table(
+      ["MEMBER", "TASK", "SOURCE", "ORIGIN", "TRUST"],
+      Enum.map(tasks, fn task ->
+        [task.member, task.name, task.source, task.origin, trust_label(task)]
       end)
     )
   end
+
+  defp task_block(task, 1) do
+    fields =
+      [
+        {"source", task.source},
+        {"path", task.path || "-"},
+        {"trust", trust_label(task)}
+      ] ++
+        optional_field("origin", if(task.origin == "config", do: task.origin)) ++
+        optional_field("command", if(task.source == "toml", do: task.command)) ++
+        optional_field("description", task.description) ++
+        optional_field("wants", deps_label(task.wants)) ++
+        optional_field("needs", deps_label(task.needs))
+
+    render_block("#{task.member}:#{task.name}", fields)
+  end
+
+  defp task_block(task, 2) do
+    fields = [
+      {"identity", task.identity || "-"},
+      {"repo", task.repo || "-"},
+      {"member", task.member || "-"},
+      {"task", task.name || "-"},
+      {"origin", task.origin || "-"},
+      {"source", task.source || "-"},
+      {"checkout", task.checkout || "-"},
+      {"source checkout", task.source_checkout || "-"},
+      {"path", task.path || "-"},
+      {"script", task.script || "-"},
+      {"command", task.command || "-"},
+      {"description", task.description || "-"},
+      {"wants", complete_list(task.wants)},
+      {"needs", complete_list(task.needs)},
+      {"hash", task.hash || "-"},
+      {"trusted", yes_no(task.trusted)},
+      {"executable", yes_no(task.executable)}
+    ]
+
+    render_block("#{task.member}:#{task.name}", fields)
+  end
+
+  defp trust_label(%{executable: false}), do: "not executable"
+  defp trust_label(%{trusted: true}), do: "trusted"
+  defp trust_label(_task), do: "untrusted"
+
+  defp deps_label([]), do: nil
+  defp deps_label(deps), do: Enum.join(deps, ", ")
+
+  defp complete_list([]), do: "-"
+  defp complete_list(values), do: Enum.join(values, ", ")
+
+  defp yes_no(true), do: "yes"
+  defp yes_no(_value), do: "no"
+
+  defp render_block(title, fields) do
+    label_width = fields |> Enum.map(fn {label, _value} -> String.length(label) end) |> Enum.max()
+
+    rendered =
+      Enum.flat_map(fields, fn {label, value} ->
+        render_field(label, label_width, String.split(to_string(value), "\n"))
+      end)
+
+    Enum.join([title | rendered], "\n")
+  end
+
+  defp render_field(label, label_width, [first | rest]) do
+    prefix = "  " <> String.pad_trailing(label <> ":", label_width + 1) <> " "
+    continuation = String.duplicate(" ", label_width + 4)
+    [prefix <> first | Enum.map(rest, &(continuation <> &1))]
+  end
+
+  defp print_blocks([]), do: IO.puts("(none)")
+  defp print_blocks(blocks), do: IO.puts(Enum.join(blocks, "\n\n"))
+
+  defp optional_field(_label, nil), do: []
+  defp optional_field(_label, ""), do: []
+  defp optional_field(label, value), do: [{label, value}]
 
   defp render_init(data) do
     action = if data.dry_run, do: "would write", else: "wrote"
@@ -253,7 +356,7 @@ defmodule Gitspace.CLI.TasksCommand do
   def help do
     """
     USAGE
-      gitspace tasks ls [target]
+      gitspace tasks ls [target] [--verbose|-v|-vv]
       gitspace tasks init [target] [--force] [--dry-run]
       gitspace tasks allow [target]
       gitspace tasks revoke [target]
@@ -261,6 +364,13 @@ defmodule Gitspace.CLI.TasksCommand do
     REPOSITORY TASKS
       A checkout may define tasks in .gitspace/tasks/<name> (an executable
       script) and .gitspace/tasks.toml ([tasks.<name>] run = "...").
+
+      `tasks ls` is compact by default: member, task, source (script or toml),
+      origin (local or config) and trust state. A member target filters the
+      list to that member's tasks. -v/--verbose adds the definition path,
+      explicit config origin, effective TOML command, description and
+      dependencies; -vv adds identity, repo, checkout/source paths, script,
+      hash, raw trust and executability.
 
       Both are repository code. Gitspace discovers them but runs a task only
       when the current task directory hash is trusted. `tasks allow` prints

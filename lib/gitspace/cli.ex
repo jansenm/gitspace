@@ -361,7 +361,7 @@ defmodule Gitspace.CLI do
       "ls" ->
         true
 
-      command when command in ~w(project workspace repo) ->
+      command when command in ~w(project workspace repo hooks tasks) ->
         subcommand(args) == "ls"
 
       "doctor" ->
@@ -683,16 +683,19 @@ defmodule Gitspace.CLI do
       "hooks" ->
         """
         USAGE
-          gitspace hooks ls [target]
+          gitspace hooks ls [target] [--verbose|-v|-vv]
           gitspace hooks allow [target]
           gitspace hooks revoke [target]
 
         Repository hooks live in .gitspace/hooks/setup and
         .gitspace/hooks/destroy inside a member checkout. Gitspace discovers
         them, but runs them only when their content hash is trusted and the
-        configured ref policy allows automatic execution. `hooks allow` trusts
-        the current hash after you review the code. A changed hook requires
-        another allow.
+        configured ref policy allows automatic execution. `hooks ls` is
+        compact by default and filters to a member when the target names one;
+        -v/--verbose adds the definition path and blocked policy reason, and
+        -vv adds the complete record including identity, checkout paths and
+        the full hash. `hooks allow` trusts the current hash after you review
+        the code. A changed hook requires another allow.
         """
 
       "exec" ->
@@ -839,7 +842,7 @@ defmodule Gitspace.CLI do
           gitspace repo init <name> [--branch B] [--topic T] [--path P]
           gitspace repo import <path> [--name N] [--no-link]
           gitspace repo add <url-or-path> [--name N] [--remote NAME] [--project P] [--no-fetch]
-          gitspace repo ls [--verbose] [--refresh]
+          gitspace repo ls [--verbose|-v|-vv] [--refresh]
           gitspace repo fetch [<repo|project>|--all] [--prune|--no-prune]
                               [--tags|--no-tags] [--force]
           gitspace repo rm <repo> [--force] [--dry-run] [--yes]

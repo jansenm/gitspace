@@ -1024,7 +1024,7 @@ defmodule Gitspace.CLI.Spec do
       group: :maintain,
       summary: "inspect and trust repository hooks",
       usage: [
-        "gitspace hooks ls [target]",
+        "gitspace hooks ls [target] [--verbose|-v|-vv]",
         "gitspace hooks allow [target]",
         "gitspace hooks revoke [target]"
       ],
@@ -1034,8 +1034,8 @@ defmodule Gitspace.CLI.Spec do
           name: "ls",
           aliases: [],
           summary: "list discovered hooks",
-          usage: [],
-          flags: [],
+          usage: ["gitspace hooks ls [target] [--verbose|-v|-vv]"],
+          flags: [verbose: :boolean],
           subcommands: [],
           hidden: false
         },
@@ -1066,7 +1066,7 @@ defmodule Gitspace.CLI.Spec do
       group: :maintain,
       summary: "inspect and trust repository tasks",
       usage: [
-        "gitspace tasks ls [target]",
+        "gitspace tasks ls [target] [--verbose|-v|-vv]",
         "gitspace tasks init [target] [--force] [--dry-run]",
         "gitspace tasks allow [target]",
         "gitspace tasks revoke [target]"
@@ -1077,8 +1077,8 @@ defmodule Gitspace.CLI.Spec do
           name: "ls",
           aliases: [],
           summary: "list discovered tasks",
-          usage: [],
-          flags: [],
+          usage: ["gitspace tasks ls [target] [--verbose|-v|-vv]"],
+          flags: [verbose: :boolean],
           subcommands: [],
           hidden: false
         },

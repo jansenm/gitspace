@@ -958,8 +958,18 @@ or
 .BR partial ).
 .SS Hooks
 .TP
-.B gitspace hooks ls [TARGET]
-List setup and destroy hooks discovered in the target's member checkouts.
+.B gitspace hooks ls [TARGET] [\-\-verbose|\-v|\-vv]
+List setup and destroy hooks discovered in the target's member checkouts. The
+default table shows MEMBER, KIND, ORIGIN (local or config), TRUST and POLICY.
+A member target filters to that member's hooks. With
+.B \-v
+or
+.BR \-\-verbose ,
+print the definition path, an explicit config origin and the blocked policy
+reason. With
+.BR \-vv ,
+print the complete record including identity, checkout/source paths,
+directory and full hash.
 .TP
 .B gitspace hooks allow [TARGET]
 Trust the current content hash of every discovered hook in the target. Review
@@ -1016,8 +1026,18 @@ change build files while leaving the hook untouched, which is why the default
 policy does not run hooks automatically on feature or pull-request branches.
 .SS Tasks
 .TP
-.B gitspace tasks ls [TARGET]
-List tasks discovered in the target's member checkouts.
+.B gitspace tasks ls [TARGET] [\-\-verbose|\-v|\-vv]
+List tasks discovered in the target's member checkouts. The default table shows
+MEMBER, TASK, SOURCE (script or toml), ORIGIN (local or config) and TRUST. A
+member target filters to that member's tasks. With
+.B \-v
+or
+.BR \-\-verbose ,
+print the definition path, an explicit config origin, the effective TOML
+command, description and dependencies. With
+.BR \-vv ,
+print the complete record including identity, checkout/source paths, script,
+full hash, raw trust and executability.
 .TP
 .B gitspace tasks init [TARGET] [\-\-force] [\-\-dry-run]
 Suggest a starter

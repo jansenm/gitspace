@@ -261,12 +261,60 @@ defmodule Gitspace.HooksTest do
     assert body =~ "id="
   end
 
-  test "CLI lists, allows and runs hooks", %{dev_result: _dev_result} do
+  test "CLI lists, allows and runs hooks", %{dev_result: dev_result} do
+    [member] = dev_result.members
+    setup_path = Path.join(member.path, ".gitspace/hooks/setup")
+
     {output, 0} = cli(["hooks", "ls", "demo@dev", "--json"])
-    hooks = Jason.decode!(output)["data"]["hooks"]
+    data = Jason.decode!(output)["data"]
+    assert data["workspace"] == "demo@dev"
+    assert data["verbose_level"] == 0
+    hooks = data["hooks"]
     setup = Enum.find(hooks, &(&1["kind"] == "setup"))
     assert setup["repo"] == "demo"
+    assert setup["origin"] == "local"
+    assert setup["path"] == setup_path
+    assert setup["checkout"] == member.path
+    assert setup["source_checkout"] == member.path
+    assert setup["dir"] == ".gitspace/hooks"
+    assert String.length(setup["hash"]) == 64
     refute setup["trusted"]
+    assert setup["executable"]
+    refute setup["policy"]
+    assert setup["policy_reason"] =~ "refs not trusted"
+
+    {default, 0} = cli(["hooks", "ls", "demo@dev"])
+    assert default =~ "MEMBER"
+    assert default =~ "KIND"
+    assert default =~ "ORIGIN"
+    assert default =~ "TRUST"
+    assert default =~ "POLICY"
+    assert default =~ ~r/demo\s+setup\s+local\s+untrusted\s+blocked/
+    refute default =~ setup_path
+    refute default =~ setup["hash"]
+
+    {verbose, 0} = cli(["hooks", "ls", "demo@dev", "-v"])
+    assert verbose =~ "demo setup"
+    assert verbose =~ "path:"
+    assert verbose =~ setup_path
+    assert verbose =~ "trust:"
+    assert verbose =~ "policy:"
+    assert verbose =~ "blocked (refs not trusted"
+    refute verbose =~ "origin:"
+    refute verbose =~ "identity:"
+    refute verbose =~ "source checkout:"
+    refute verbose =~ "hash:"
+
+    {complete, 0} = cli(["hooks", "ls", "demo@dev", "-vv"])
+    assert complete =~ "identity:"
+    assert complete =~ ~r/origin:\s+local/
+    assert complete =~ "source checkout:"
+    assert complete =~ "dir:"
+    assert complete =~ "hash:"
+    assert complete =~ setup["hash"]
+    assert complete =~ "trusted:"
+    assert complete =~ "executable:"
+    assert complete =~ "policy reason:"
 
     {output, 0} = cli(["hooks", "allow", "demo@dev", "--yes", "--json"])
     assert [_ | _] = Jason.decode!(output)["data"]["hooks"]

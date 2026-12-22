@@ -43,8 +43,8 @@ defmodule Gitspace.CLI.JsonContractTest do
       {["log", "demo@dev", "--json"], ~w(target directions limit entries)},
       {["doctor", "--json"], ~w(checks fixes reindex summary ready)},
       {["config", "list", "--json"], ~w(config_path configured values sources)},
-      {["hooks", "ls", "demo@dev", "--json"], ~w(workspace hooks)},
-      {["tasks", "ls", "demo@dev", "--json"], ~w(workspace tasks)},
+      {["hooks", "ls", "demo@dev", "--json"], ~w(workspace hooks verbose_level)},
+      {["tasks", "ls", "demo@dev", "--json"], ~w(workspace tasks verbose_level)},
       {
         ["env", "demo@dev", "--json"],
         ~w(mode path context entries files layers watch warnings)

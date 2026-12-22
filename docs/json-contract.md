@@ -94,8 +94,8 @@ JSON output keeps stdout a single document; diagnostics, hook output and
 | `scan` | `entries` (`path`, `kind`, `repo`, `branch`, …) |
 | `link` / `unlink` | checkout metadata (`path`, `repo`, `kind`, `source`, …) |
 | `setup` | `config`, `created`, `warnings` |
-| `hooks` | `workspace`, `hooks` (`repo`, `member`, `kind`, `hash`, `trusted`, `executable`, `policy`) |
-| `tasks` | `workspace`, `tasks` (`member`, `repo`, `name`, `source`, `trusted`, `executable`, `wants`, `needs`, `path`) |
+| `hooks` | `workspace`, `hooks` (`identity`, `repo`, `member`, `kind`, `origin`, `checkout`, `source_checkout`, `path`, `dir`, `hash`, `trusted`, `executable`, `policy`, `policy_reason`), `verbose_level` |
+| `tasks` | `workspace`, `tasks` (`identity`, `repo`, `member`, `name`, `origin`, `source`, `checkout`, `source_checkout`, `path`, `script`, `command`, `description`, `hash`, `trusted`, `executable`, `wants`, `needs`), `verbose_level` |
 | `config` | `config_path`, `configured`, `values`, `sources`, `key`, `value`, `env_override`, bundle/import summaries |
 | `completion` | shell script text (stdout, not JSON envelope) |
 

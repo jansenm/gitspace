@@ -127,6 +127,7 @@ defmodule Gitspace.CLI.ConfigRepoTest do
     assert hook.path == Path.join(config_checkout, ".gitspace/hooks/setup")
     assert hook.checkout == app_checkout
     assert hook.source_checkout == config_checkout
+    assert hook.origin == :config
 
     assert {:ok, _} = Hooks.allow(config, "demo@dev")
 
@@ -142,6 +143,7 @@ defmodule Gitspace.CLI.ConfigRepoTest do
     assert task.path == task_path
     assert task.checkout == app_checkout
     assert task.source_checkout == config_checkout
+    assert task.origin == :config
 
     assert {:ok, _} = Tasks.allow(config, "demo@dev")
     assert {:ok, plan} = Tasks.plan(config, "demo@dev", "build", [])
@@ -235,6 +237,18 @@ defmodule Gitspace.CLI.ConfigRepoTest do
     assert Hooks.unchanged?(web_hook)
     assert Enum.any?(hooks, &(&1.member == web_member.name and &1.path == scoped_destroy))
 
+    {filtered, 0} = cli(["hooks", "ls", "demo@scoped:web", "--json"])
+    filtered_hooks = Jason.decode!(filtered)["data"]["hooks"]
+    assert [_ | _] = filtered_hooks
+    assert Enum.uniq(Enum.map(filtered_hooks, & &1["member"])) == [web_member.name]
+    assert Enum.all?(filtered_hooks, &(&1["origin"] == "config"))
+
+    {verbose, 0} = cli(["hooks", "ls", "demo@scoped:web", "-v"])
+    assert verbose =~ "origin:"
+    assert verbose =~ "config"
+    assert verbose =~ scoped
+    refute verbose =~ "hash:"
+
     assert {:ok, _} = Hooks.allow(config, "demo@scoped")
     assert {:ok, %{status: :ok}} = Hooks.run(config, "demo@scoped", :setup, mode: :explicit)
 
@@ -258,6 +272,7 @@ defmodule Gitspace.CLI.ConfigRepoTest do
              Enum.filter(hooks, &(&1.member == web_member.name and &1.kind == :setup))
 
     assert local_hook.path == local
+    assert local_hook.origin == :local
 
     assert [app_hook] = Enum.filter(hooks, &(&1.member == app_member.name and &1.kind == :setup))
     assert app_hook.path == generic

@@ -36,7 +36,7 @@ Further documentation:
 or redirect stdout). Those exceptions return a usage error (exit 2) when combined with
 `--json` and are listed by `gitspace help` and `gitspace help <command>`.
 
-568 checks (564 tests, 4 properties) in ~152 s.
+569 checks (565 tests, 4 properties) in ~143 s.
 
 ## Commands
 
@@ -587,6 +587,12 @@ gitspace hooks allow demo@4711
 gitspace hooks revoke demo@4711
 ```
 
+`hooks ls` is compact by default: member, kind, origin (`local` or `config`), trust state
+and policy state; a member target filters to that member's hooks. `-v`/`--verbose` adds
+the definition path, an explicit config origin and the reason when policy blocks automatic
+execution; `-vv` prints the complete record including identity, checkout/source paths,
+directory and full hash. JSON always includes the complete record plus `verbose_level`.
+
 `hooks allow` shows each hook's kind, path and full directory hash (including a
 `changed from …` warning when a previous hash is stored) before asking for
 confirmation; the prompt also states that hooks run with your process
@@ -669,6 +675,13 @@ gitspace tasks init vemags@4711:api --dry-run
 gitspace tasks allow vemags@4711
 gitspace tasks revoke vemags@4711
 ```
+
+`tasks ls` is compact by default: member, task, source (`script` or `toml`), origin
+(`local` or `config`) and trust state; a member target filters to that member's tasks.
+`-v`/`--verbose` adds the definition path, an explicit config origin, the effective TOML
+command, description and dependencies; `-vv` prints the complete record including identity,
+checkout/source paths, script, full hash, raw trust and executability. JSON always includes
+the complete record plus `verbose_level`.
 
 `tasks allow` lists each task with member, source (`script` or `toml`), path and
 full directory hash (plus a `changed from …` warning for a previous hash)

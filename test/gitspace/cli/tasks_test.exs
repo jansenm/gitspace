@@ -280,6 +280,95 @@ defmodule Gitspace.CLI.TasksTest do
     assert Enum.any?(data["results"], &String.contains?(&1["output"], b))
   end
 
+  test "tasks ls has compact, -v and -vv views and filters by member", %{
+    workspace: workspace
+  } do
+    a_path = script(workspace, "a", "build", "#!/bin/sh\necho a\n")
+
+    b_path =
+      toml(workspace, "b", """
+      [tasks.build]
+      run = "echo toml"
+      description = "Build B"
+      wants = ["w"]
+      needs = ["n"]
+      """)
+
+    {default, 0} = cli(["tasks", "ls", "vemags@dev"])
+    assert default =~ "MEMBER"
+    assert default =~ "TASK"
+    assert default =~ "SOURCE"
+    assert default =~ "ORIGIN"
+    assert default =~ "TRUST"
+    assert default =~ ~r/a\s+build\s+script\s+local\s+untrusted/
+    assert default =~ ~r/b\s+build\s+toml\s+local\s+untrusted/
+    refute default =~ a_path
+    refute default =~ "WANTS"
+    refute default =~ "PATH"
+
+    {verbose, 0} = cli(["tasks", "ls", "vemags@dev", "-v"])
+    assert verbose =~ "vemags@dev"
+    assert verbose =~ "a:build"
+    assert verbose =~ "b:build"
+    assert verbose =~ "source:"
+    assert verbose =~ "path:"
+    assert verbose =~ a_path
+    assert verbose =~ b_path
+    assert verbose =~ "command:"
+    assert verbose =~ "echo toml"
+    assert verbose =~ "description:"
+    assert verbose =~ "Build B"
+    assert verbose =~ "wants:"
+    assert verbose =~ "w"
+    assert verbose =~ "needs:"
+    assert verbose =~ "n"
+    refute verbose =~ "origin:"
+    refute verbose =~ "identity:"
+    refute verbose =~ "hash:"
+
+    {json, 0} = cli(["tasks", "ls", "vemags@dev", "--json"])
+    data = Jason.decode!(json)["data"]
+    assert data["workspace"] == "vemags@dev"
+    assert data["verbose_level"] == 0
+    task_a = Enum.find(data["tasks"], &(&1["member"] == "a"))
+    task_b = Enum.find(data["tasks"], &(&1["member"] == "b"))
+
+    assert task_a["origin"] == "local"
+    assert task_a["source"] == "script"
+    assert task_a["path"] == a_path
+    assert task_a["checkout"] == member_path(workspace, "a")
+    assert task_a["source_checkout"] == member_path(workspace, "a")
+    assert String.length(task_a["hash"]) == 64
+    refute task_a["trusted"]
+    assert task_a["executable"]
+
+    assert task_b["origin"] == "local"
+    assert task_b["source"] == "toml"
+    assert task_b["path"] == b_path
+    assert task_b["command"] == "echo toml"
+    assert task_b["description"] == "Build B"
+    assert task_b["wants"] == ["w"]
+    assert task_b["needs"] == ["n"]
+    assert is_nil(task_b["script"])
+
+    {complete, 0} = cli(["tasks", "ls", "vemags@dev", "-vv"])
+    assert complete =~ "identity:"
+    assert complete =~ ~r/origin:\s+local/
+    assert complete =~ "checkout:"
+    assert complete =~ "source checkout:"
+    assert complete =~ "script:"
+    assert complete =~ a_path
+    assert complete =~ "hash:"
+    assert complete =~ task_a["hash"]
+    assert complete =~ "trusted:"
+    assert complete =~ "executable:"
+
+    {filtered, 0} = cli(["tasks", "ls", "vemags@dev:b", "-v"])
+    assert filtered =~ "vemags@dev"
+    assert filtered =~ "b:build"
+    refute filtered =~ "a:build"
+  end
+
   test "run executes scripts and tasks.toml per member", %{workspace: workspace} do
     script(workspace, "a", "build", "#!/bin/sh\necho script-$GITSPACE_MEMBER\n")
 
