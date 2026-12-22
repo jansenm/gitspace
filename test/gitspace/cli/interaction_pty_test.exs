@@ -87,6 +87,14 @@ defmodule Gitspace.CLI.InteractionPtyTest do
     end
   end
 
+  test "ls colors unknown stats yellow like workspace ls", %{config: config} do
+    Gitspace.Repo.update_all(Gitspace.Index.Checkout, set: [last_status_at: nil])
+
+    {output, status} = run_pty(["ls"], config, [])
+    assert status == 0
+    assert output =~ IO.ANSI.yellow() <> "?" <> IO.ANSI.reset()
+  end
+
   test "workspace env edit launches the editor with the terminal", %{config: config} do
     editor = Path.join(Fixtures.tmp_dir!("fake-editor"), "editor.sh")
 

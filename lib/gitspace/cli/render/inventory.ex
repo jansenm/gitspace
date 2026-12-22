@@ -840,7 +840,8 @@ defmodule Gitspace.CLI.Render.Inventory do
         Output.stat_cell(0, :muted, enabled)
 
       result when result in ["-", "?"] ->
-        result
+        tone = if result == "?", do: :warning, else: :muted
+        Output.stat_cell(result, tone, enabled)
 
       result ->
         Output.stat_cell(result, Output.stat_tone(field), enabled)
