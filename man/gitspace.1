@@ -33,6 +33,8 @@ JSON document with
 .B \-\-json ,
 and diagnostic messages, hook output and
 .B \-\-verbose
+or
+.B \-\-trace\-git
 git argv may still appear on stderr.
 .SH GLOSSARY
 .TP
@@ -862,6 +864,15 @@ and
 for output detail and do not enable git tracing.
 .B \-vv
 selects the complete view where a command supports verbosity levels.
+.TP
+.B \-\-trace, \-\-trace\-git
+Enable git-command tracing on stderr for any command, including list views
+and refreshes. \-\-trace is the broad category switch; \-\-trace\-git selects
+only the git trace category. The environment variables
+.B GITSPACE_TRACE
+and
+.B GITSPACE_TRACE_GIT
+accept 1, true or yes for the same effect.
 .B status
 keeps its git-style short flags:
 .B \-l

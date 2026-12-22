@@ -28,7 +28,7 @@ Further documentation:
 | Inventory | `gitspace`, `ls`, `show`, `status`, `path`, `env`, `shell`, `direnv`, `log` |
 | Publishing | `push`, `rebase`, `base` |
 | Recovery | `doctor reindex` — rediscover mirrors from disk, rebuild workspaces from markers; `workspace rm` with trash archives, keep refs and branch safety |
-| Machine surface | `--json` envelope on almost every command, exit codes 0–7, `--verbose`/`-v` prints git argv for non-list commands (list views use `-v`/`-vv` for output detail without git tracing); contract in `docs/json-contract.md` |
+| Machine surface | `--json` envelope on almost every command, exit codes 0–7, `--verbose`/`-v` prints git argv for non-list commands (list views use `-v`/`-vv` for output detail); `--trace`/`--trace-git` explicitly traces git commands; contract in `docs/json-contract.md` |
 
 `--json` emits the standard envelope on every command except `shell`, `env --shell`
 (which stream or print shell code; use `exec --json` / `env --values --json`) and
@@ -36,7 +36,7 @@ Further documentation:
 or redirect stdout). Those exceptions return a usage error (exit 2) when combined with
 `--json` and are listed by `gitspace help` and `gitspace help <command>`.
 
-566 checks (562 tests, 4 properties) in ~174 s.
+567 checks (563 tests, 4 properties) in ~191 s.
 
 ## Commands
 
@@ -909,7 +909,7 @@ Long local operations report progress inline only when stdout is a terminal:
 `gitspace show <target> --refresh`, `gitspace fetch`, `gitspace repo fetch --all`,
 `gitspace rebase`, and `gitspace doctor fix`/`doctor reindex`. With `--json` or redirected
 stdout (file or pipe), stdout stays free of progress lines and remains a single document in
-JSON mode; hook output, `--verbose`/`-v` git argv, and diagnostic/warning messages may still
+JSON mode; hook output, `--verbose`/`-v` or `--trace`/`--trace-git` git argv, and diagnostic/warning messages may still
 appear on stderr.
 
 `gitspace doctor debug` prints the version, source branch, commit, build timestamp and

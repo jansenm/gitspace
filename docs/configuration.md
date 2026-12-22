@@ -44,6 +44,7 @@ enum and path/number values are validated before writing.
 | `GITSPACE_CHECKOUTS` | legacy alias for `GITSPACE_PROJECTS_ROOT` (lowest precedence; still shown as env override) |
 | `GITSPACE_LOCK_TIMEOUT` | milliseconds to wait for the cross-process mutation lock (default `10000`, `0` fails immediately; negative/non-numeric falls back to default) |
 | `GITSPACE_NO_PROMPT` | `1`, `true` or `yes` disables interactive prompts/confirmation and forces non-interactive errors; does not disable colour |
+| `GITSPACE_TRACE`, `GITSPACE_TRACE_GIT` | `1`, `true` or `yes` enables git-command tracing on stderr (same as `--trace` / `--trace-git`) |
 | `VISUAL`, `EDITOR` | editor for `project env|secret edit` and `workspace env edit`; fallback `vi`; requires a TTY |
 | `SHELL` | default shell executable for `gitspace shell`; fallback `/bin/sh` |
 | `XDG_CONFIG_HOME`, `XDG_DATA_HOME` | standard XDG base directories for config/data defaults |

@@ -44,7 +44,7 @@ its `error.code` retains the underlying cause when there is a single one.
 | `help`, `version`, `__complete` | meta/plumbing output, not a JSON envelope |
 
 JSON output keeps stdout a single document; diagnostics, hook output and
-`--verbose` git argv may still appear on stderr.
+`--verbose`/`--trace`/`--trace-git` git argv may still appear on stderr.
 
 ## Field conventions and deprecated aliases
 

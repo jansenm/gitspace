@@ -2,7 +2,7 @@
 
 Use this runbook for symptoms, safe diagnosis and recovery. Gitspace has no
 background daemon and writes no log file: diagnostics go to stderr and stdout,
-and git argv is shown only with `--verbose`. Start with the read-only checks and
+and git argv is shown with `--verbose`/`-v` on non-list commands or explicitly with `--trace`/`--trace-git` (or `GITSPACE_TRACE`/`GITSPACE_TRACE_GIT`). Start with the read-only checks and
 only run repair commands after reviewing their effects.
 
 ## Doctor commands
@@ -62,7 +62,7 @@ gitspace doctor check --json
 uname -a
 ```
 
-Add the exact command, exit code, stdout/stderr (use `--verbose` for git argv),
+Add the exact command, exit code, stdout/stderr (use `--verbose` or `--trace-git` for git argv),
 and any relevant marker/error JSON with secrets redacted (never attach
 `.env.secrets`, `.env.local`, or env/secret `--values --json` output). If the BEAM
 crashed, include `erl_crash.dump` if present. For lock/teardown/rebase issues

@@ -30,7 +30,7 @@ defmodule Gitspace.CLI do
     Workspace
   }
 
-  @global_flags ~w(--json --no-color --verbose -v -vv --yes --include-snoozed --help --version -h)
+  @global_flags ~w(--json --no-color --verbose -v -vv --trace --trace-git --yes --include-snoozed --help --version -h)
 
   def main(args) do
     args = Enum.map(args, &to_string/1)
@@ -44,7 +44,7 @@ defmodule Gitspace.CLI do
   def run(args, global \\ nil) do
     args = Enum.map(args, &to_string/1)
     global = global || global(args)
-    verbose = global.verbose and command_name(args) != "ls"
+    verbose = Map.get(global, :trace_git, false) or Map.get(global, :verbose, false)
 
     Git.with_verbose(verbose, fn ->
       run_with_lock(args, global)
@@ -336,9 +336,21 @@ defmodule Gitspace.CLI do
       no_color: "--no-color" in args,
       verbose: level > 0 and not view?,
       verbose_level: level,
+      trace_git: trace_git?(args),
       yes: "--yes" in args,
       include_snoozed: "--include-snoozed" in args
     }
+  end
+
+  defp trace_git?(args) do
+    args = Enum.take_while(args, &(&1 != "--"))
+
+    "--trace" in args or "--trace-git" in args or
+      truthy_env?("GITSPACE_TRACE_GIT") or truthy_env?("GITSPACE_TRACE")
+  end
+
+  defp truthy_env?(name) do
+    String.downcase(String.trim(EnvSource.get(name) || "")) in ["1", "true", "yes"]
   end
 
   # List views interpret -v/-vv/--verbose as output detail, not as Git

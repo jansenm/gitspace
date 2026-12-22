@@ -30,7 +30,7 @@ defmodule Gitspace.CLI.Spec do
           hidden: boolean()
         }
 
-  @global_flags ~w(--json --no-color --verbose -v -vv --yes --include-snoozed --help --version -h)
+  @global_flags ~w(--json --no-color --verbose -v -vv --trace --trace-git --yes --include-snoozed --help --version -h)
 
   @json_exceptions [
     %{

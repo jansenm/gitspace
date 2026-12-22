@@ -8,6 +8,8 @@ defmodule Gitspace.CLI.Helpers do
     json: :boolean,
     no_color: :boolean,
     verbose: :boolean,
+    trace: :boolean,
+    trace_git: :boolean,
     yes: :boolean,
     include_snoozed: :boolean,
     help: :boolean

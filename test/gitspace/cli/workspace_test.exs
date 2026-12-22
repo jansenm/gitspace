@@ -797,6 +797,49 @@ defmodule Gitspace.CLI.WorkspaceTest do
     assert repo["branch_commits"] == 1
   end
 
+  test "trace and trace-git enable git tracing for list views" do
+    {_, 0} = cli(["workspace", "new", "traced", "--own", "a", "--json"])
+
+    for args <- [
+          ["--trace-git", "workspace", "ls", "--refresh", "--json"],
+          ["workspace", "ls", "--trace", "--refresh", "--json"]
+        ] do
+      {{code, stderr}, stdout} =
+        ExUnit.CaptureIO.with_io(fn ->
+          ExUnit.CaptureIO.with_io(:stderr, fn ->
+            Gitspace.CLI.run(args)
+          end)
+        end)
+
+      assert code == 0
+      assert stderr =~ "$ ("
+      assert stderr =~ "git"
+      assert Jason.decode!(stdout)["ok"] == true
+    end
+
+    previous = System.get_env("GITSPACE_TRACE_GIT")
+    System.put_env("GITSPACE_TRACE_GIT", "1")
+
+    on_exit(fn ->
+      if previous do
+        System.put_env("GITSPACE_TRACE_GIT", previous)
+      else
+        System.delete_env("GITSPACE_TRACE_GIT")
+      end
+    end)
+
+    {{code, stderr}, stdout} =
+      ExUnit.CaptureIO.with_io(fn ->
+        ExUnit.CaptureIO.with_io(:stderr, fn ->
+          Gitspace.CLI.run(["workspace", "ls", "--refresh", "--json"])
+        end)
+      end)
+
+    assert code == 0
+    assert stderr =~ "$ ("
+    assert Jason.decode!(stdout)["ok"] == true
+  end
+
   test "workspace ls -v --refresh does not leak git verbose output" do
     {_, 0} = cli(["workspace", "new", "quiet", "--own", "a", "--json"])
 
