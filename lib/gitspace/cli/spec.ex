@@ -854,8 +854,11 @@ defmodule Gitspace.CLI.Spec do
           name: "branches",
           aliases: [],
           summary: "list branches and tags",
-          usage: ["gitspace repo branches <repo> [--match GLOB|--regex RE] [--tags]"],
-          flags: [match: :string, regex: :string, tags: :boolean],
+          usage: [
+            "gitspace repo branches <repo> [--match GLOB|--regex RE] [--tags]",
+            "                          [--verbose|-v|-vv]"
+          ],
+          flags: [match: :string, regex: :string, tags: :boolean, verbose: :boolean],
           subcommands: [],
           hidden: false
         },

@@ -36,7 +36,7 @@ Further documentation:
 or redirect stdout). Those exceptions return a usage error (exit 2) when combined with
 `--json` and are listed by `gitspace help` and `gitspace help <command>`.
 
-578 checks (574 tests, 4 properties) in ~159 s.
+579 checks (575 tests, 4 properties) in ~160 s.
 
 ## Commands
 
@@ -373,13 +373,18 @@ tags. The default branch and every branch already checked out in a worktree are 
 
 ```sh
 gitspace repo branches vemags
+gitspace repo branches vemags -v                  # block view with subject/commit
+gitspace repo branches vemags -vv                 # complete record incl. full ref
 gitspace repo branches vemags --match 'feature/*'   # glob: * and ?
 gitspace repo branches vemags --regex '^JENKINS-'
 gitspace repo branches vemags --tags
 ```
 
-`--match` and `--regex` are mutually exclusive and filter by branch name. Filters apply to
-local and remote branches as well as tags.
+The default table shows `KIND`, `BRANCH`, `DATE` and `NOTE`; `-v`/`--verbose` prints one
+block per branch with kind, short commit, date, subject and note, and `-vv` adds the full ref,
+raw default/checked-out fields and complete record. JSON always contains complete branch
+records regardless of verbosity. `--match` and `--regex` are mutually exclusive and filter by
+branch name. Filters apply to local and remote branches as well as tags.
 
 ## Environment and shells
 

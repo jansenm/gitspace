@@ -630,10 +630,19 @@ all counters, hash, mirror path and timestamps.
 .B \-\-refresh
 recomputes cached checkout status before showing the counters.
 .TP
-.B gitspace repo branches REPO
+.B gitspace repo branches REPO [\-\-match GLOB|\-\-regex RE] [\-\-tags] [\-\-verbose|\-v|\-vv]
 List the repository's local and remote branches and, with
 .BR \-\-tags ,
-tags. The default and checked-out branches are marked.
+tags. The default table shows KIND, BRANCH, DATE and NOTE; default and
+checked-out branches are marked. With
+.B \-v
+or
+.BR \-\-verbose ,
+print one block per branch with kind, short commit, date, subject and note;
+with
+.B \-vv
+print the complete record including the full ref and raw default/checked-out
+fields. JSON always contains the complete branch records.
 .B \-\-match
 takes a glob;
 .B \-\-regex

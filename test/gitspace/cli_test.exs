@@ -1709,6 +1709,59 @@ defmodule Gitspace.CLITest do
     assert error =~ "--match and --regex are mutually exclusive"
   end
 
+  test "repo branches has compact, -v and -vv views and complete JSON", %{config: _config} do
+    {plain, 0} = cli(["repo", "branches", "demo"])
+    assert plain =~ "KIND"
+    assert plain =~ "BRANCH"
+    assert plain =~ "DATE"
+    assert plain =~ "NOTE"
+    refute plain =~ "COMMIT"
+    refute plain =~ "refs/heads"
+    assert plain =~ ~r/main\s+\d{4}-\d{2}-\d{2}\s+default/
+
+    {verbose, 0} = cli(["repo", "branches", "demo", "-v"])
+    assert verbose =~ ~r/^feature_JENKINS-123$/m
+    assert verbose =~ ~r/^  kind:\s+local$/m
+    assert verbose =~ ~r/^  commit:\s+[0-9a-f]+$/m
+    assert verbose =~ ~r/^  date:\s+\d{4}-\d{2}-\d{2}$/m
+    assert verbose =~ ~r/^  note:.*checked out:/m
+    refute verbose =~ ~r/^  ref:/m
+
+    {complete, 0} = cli(["repo", "branches", "demo", "-vv"])
+    assert complete =~ ~r/^  ref:\s+refs\/heads\/feature_JENKINS-123$/m
+    assert complete =~ ~r/^  default:\s+no$/m
+    assert complete =~ ~r/^  checked out:\s+/m
+    assert complete =~ ~r/^  subject:\s+/m
+
+    {json, 0} = cli(["repo", "branches", "demo", "--json"])
+    {verbose_json, 0} = cli(["repo", "branches", "demo", "-v", "--json"])
+    {complete_json, 0} = cli(["repo", "branches", "demo", "-vv", "--json"])
+    data = Jason.decode!(json)["data"]
+    assert data["repo"] == "demo"
+
+    assert Enum.any?(
+             data["branches"],
+             &(&1["name"] == "feature_JENKINS-123" and &1["kind"] == "local")
+           )
+
+    assert data == Jason.decode!(verbose_json)["data"]
+    assert data == Jason.decode!(complete_json)["data"]
+    refute Map.has_key?(data, "verbose")
+    refute Map.has_key?(hd(data["branches"]), "verbose")
+
+    {{code, stderr}, stdout} =
+      ExUnit.CaptureIO.with_io(fn ->
+        ExUnit.CaptureIO.with_io(:stderr, fn ->
+          Gitspace.CLI.run(["repo", "branches", "demo", "-v"])
+        end)
+      end)
+
+    assert code == 0
+    refute stderr =~ "git"
+    refute stderr =~ "$ ("
+    assert stdout =~ "kind:"
+  end
+
   test "doctor warns on mirror index drift and --fix reconciles it", %{config: config} do
     File.rm!(Gitspace.MirrorIndex.path(config))
 

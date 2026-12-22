@@ -374,6 +374,9 @@ defmodule Gitspace.CLI do
               subcommand(args) == "show" or
                 match?([parent, "ls" | _] when parent in ["env", "secret"], command_tokens(args))
 
+            "repo" ->
+              subcommand(args) == "branches"
+
             _ ->
               false
           end

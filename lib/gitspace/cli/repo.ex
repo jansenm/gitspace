@@ -17,7 +17,9 @@ defmodule Gitspace.CLI.Repo do
     do: [name: :string, no_link: :boolean] ++ Helpers.global_strict()
 
   defp branches_strict,
-    do: [tags: :boolean, match: :string, regex: :string] ++ Helpers.global_strict()
+    do:
+      [tags: :boolean, match: :string, regex: :string, verbose: :boolean] ++
+        Helpers.global_strict()
 
   defp list_strict, do: [refresh: :boolean] ++ Helpers.global_strict()
 
@@ -89,7 +91,7 @@ defmodule Gitspace.CLI.Repo do
     end
   end
 
-  defp branches(_global, args) do
+  defp branches(global, args) do
     with {:ok, opts, rest} <- Helpers.parse(args, branches_strict()),
          {:ok, name} <-
            one_arg(rest, "gitspace repo branches <repo> [--match GLOB|--regex RE] [--tags]"),
@@ -101,7 +103,9 @@ defmodule Gitspace.CLI.Repo do
              match: opts[:match],
              regex: opts[:regex]
            ) do
-      {:ok, result, &render_branches/1}
+      level = Helpers.verbosity_level(global, opts)
+
+      {:ok, result, &render_branches(&1, level)}
     end
   end
 
@@ -307,27 +311,71 @@ defmodule Gitspace.CLI.Repo do
     IO.puts("  linked:    #{if data.linked, do: "yes (external)", else: "no"}")
   end
 
-  defp render_branches(data) do
+  defp render_branches(data, level) do
     IO.puts("branches #{data.repo}")
 
     if data.branches == [] do
       IO.puts("  (none)")
     else
-      rows =
-        Enum.map(data.branches, fn branch ->
-          notes =
-            [
-              if(branch.default, do: "default"),
-              if(branch.checked_out, do: "checked out: #{branch.checked_out}")
-            ]
-            |> Enum.reject(&is_nil/1)
-            |> Enum.join(", ")
-
-          [Atom.to_string(branch.kind), branch.name, branch.sha, branch.date, notes]
-        end)
-
-      Output.table(["KIND", "BRANCH", "COMMIT", "DATE", "NOTE"], rows)
+      Output.render_list(level, data.branches,
+        table: &render_branches_table/1,
+        overview: &branch_block(&1, 1),
+        complete: &branch_block(&1, 2)
+      )
     end
+  end
+
+  defp render_branches_table(branches) do
+    Output.table(
+      ["KIND", "BRANCH", "DATE", "NOTE"],
+      Enum.map(branches, fn branch ->
+        [
+          Atom.to_string(branch.kind),
+          branch.name || "-",
+          branch.date || "-",
+          branch_note(branch) || "-"
+        ]
+      end)
+    )
+  end
+
+  defp branch_block(branch, 1) do
+    fields =
+      [
+        {"kind", Atom.to_string(branch.kind)},
+        {"commit", branch.sha || "-"},
+        {"date", branch.date || "-"}
+      ] ++
+        Output.optional_field("subject", branch.subject) ++
+        Output.optional_field("note", branch_note(branch))
+
+    Output.block(branch.name || "-", fields)
+  end
+
+  defp branch_block(branch, 2) do
+    fields = [
+      {"kind", Atom.to_string(branch.kind)},
+      {"branch", branch.name || "-"},
+      {"ref", branch.ref || "-"},
+      {"commit", branch.sha || "-"},
+      {"date", branch.date || "-"},
+      {"subject", branch.subject || "-"},
+      {"default", if(branch.default, do: "yes", else: "no")},
+      {"checked out", branch.checked_out || "-"}
+    ]
+
+    Output.block(branch.name || "-", fields)
+  end
+
+  defp branch_note(branch) do
+    notes =
+      [
+        if(branch.default, do: "default"),
+        if(branch.checked_out, do: "checked out: #{branch.checked_out}")
+      ]
+      |> Enum.reject(&is_nil/1)
+
+    if notes == [], do: nil, else: Enum.join(notes, ", ")
   end
 
   defp remote_label(%{origin_kind: "local"}), do: "LOCAL"
@@ -481,7 +529,7 @@ defmodule Gitspace.CLI.Repo do
     USAGE
       gitspace repo init <name> [--branch B] [--topic T] [--path P]
       gitspace repo import <path> [--name N] [--no-link]
-      gitspace repo branches <repo> [--match GLOB|--regex RE] [--tags]
+      gitspace repo branches <repo> [--match GLOB|--regex RE] [--tags] [--verbose|-v|-vv]
       gitspace repo add <url-or-path> [--name N] [--remote NAME] [--project P] [--no-fetch]
       gitspace repo ls [--verbose|-v|-vv] [--refresh]
       gitspace repo fetch [<repo>|--all] [--prune|--no-prune] [--tags|--no-tags] [--force]
@@ -507,8 +555,11 @@ defmodule Gitspace.CLI.Repo do
 
     BRANCHES
       `repo branches` lists local branches, remote branches (as plain names, so
-      `co repo@feature/x` works) and opt-in tags. --match takes a glob (* and ?),
-      --regex an Elixir regex. Default and checked-out branches are marked.
+      `co repo@feature/x` works) and opt-in tags. The default table shows KIND,
+      BRANCH, DATE and NOTE (default and checked-out markers). -v/--verbose
+      prints one block per branch with kind, short commit, date, subject and
+      note; -vv adds the full ref, raw default/checked-out fields and complete
+      record. --match takes a glob (* and ?), --regex an Elixir regex.
 
     LOCAL REPOSITORIES
       `repo init` creates an empty managed repository with no upstream and its
