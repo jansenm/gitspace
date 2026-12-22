@@ -273,7 +273,9 @@ defmodule Gitspace.CLITest do
     refute plain =~ "HASH"
     # Keep the compact table within 120 characters.
     assert plain |> String.split("\n", trim: true) |> Enum.all?(&(String.length(&1) <= 120))
-    assert plain =~ ~r/feature_JENKINS-123\s+2\s+/
+    refute plain =~ "BRANCH"
+    refute plain =~ "feature_JENKINS-123"
+    assert plain =~ ~r/JENKINS-123\s+demo\s+2\s+/
 
     {verbose, 0} = cli(["ls", "--verbose"])
     assert verbose =~ "demo@JENKINS-123:demo"
@@ -530,7 +532,8 @@ defmodule Gitspace.CLITest do
     assert row["detached"]
     assert row["head_sha"] == head
 
-    {text, 0} = cli(["ls", "--workspace", "demo@JENKINS-123"])
+    {text, 0} = cli(["ls", "--workspace", "demo@JENKINS-123", "-v"])
+    assert text =~ "branch:"
     assert text =~ "(detached #{short})"
 
     {status, 0} = cli(["status", "demo@JENKINS-123", "--refresh"])

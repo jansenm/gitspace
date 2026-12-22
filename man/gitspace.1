@@ -117,10 +117,11 @@ shows only checkouts in snoozed workspaces. The default hides them.
 .B \-\-summary
 prints one cumulative row per workspace instead of one row per checkout.
 .PP
-The default table shows PROJECT, TOPIC, MEMBER, BRANCH, DIRTY (tracked and untracked
-changes), BEHIND, UNPUSHED, UNMERGED and AGE. AHEAD and SNOOZED are not
-columns; UNPUSHED covers ahead-of-upstream as well as branches without a
-resolved upstream, and snoozed details appear in the block views.
+The default table shows PROJECT, TOPIC, MEMBER, DIRTY (tracked and untracked
+changes), BEHIND, UNPUSHED, UNMERGED and AGE; branch/ref appears in the block
+views. AHEAD and SNOOZED are not columns; UNPUSHED covers ahead-of-upstream as
+well as branches without a resolved upstream, and snoozed details appear in
+the block views.
 The UNMERGED column counts commits since the branch base, like
 .BR "gitspace log <target> --branch" .
 Zero counts render as a dash; non-zero counts are coloured on a terminal unless

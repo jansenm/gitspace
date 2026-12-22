@@ -823,11 +823,12 @@ pays for a new process.
 
 ## Listing
 
-`gitspace ls` is compact by default: project, topic, member, branch, `DIRTY` (tracked plus
-untracked changes), `BEHIND`, `UNPUSHED`, `UNMERGED` and age. It intentionally omits paths,
+`gitspace ls` is compact by default: project, topic, member, `DIRTY` (tracked plus
+untracked changes), `BEHIND`, `UNPUSHED`, `UNMERGED` and age. Branch/ref is shown in the
+`-v`/`-vv` blocks along with paths and further details. It intentionally omits paths,
 hashes and mirror details so a normal table stays readable. `SNOOZED` and `AHEAD` are not
-table columns: snoozed details appear in the block views, and `UNPUSHED` covers ahead-of-upstream
-as well as branches without a resolved upstream.
+table columns: snoozed details appear in the block views, and `UNPUSHED` covers
+ahead-of-upstream as well as branches without a resolved upstream.
 
 ```sh
 gitspace ls
