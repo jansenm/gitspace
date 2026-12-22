@@ -33,6 +33,8 @@ defmodule Gitspace.CLI.Render.Common do
     if Map.get(row, :stale) do
       nil
     else
+      color = Keyword.get(opts, :color, false)
+
       fields =
         if Keyword.get(opts, :untracked, false) do
           List.insert_at(@change_fields, 1, {"untracked", :untracked})
@@ -44,7 +46,7 @@ defmodule Gitspace.CLI.Render.Common do
         for {label, field} <- fields,
             value = Map.get(row, field),
             is_integer(value) and value > 0,
-            do: "#{label} #{value}"
+            do: "#{label} #{Output.stat_value(value, field, color)}"
 
       if parts == [], do: nil, else: Enum.join(parts, " · ")
     end

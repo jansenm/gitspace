@@ -103,11 +103,12 @@ defmodule Gitspace.CLI.Output do
   end
 
   @doc "Wraps a table cell in an ANSI colour when enabled."
-  @spec colorize(String.t(), :muted | :warning | :danger, boolean()) :: String.t()
+  @spec colorize(String.t(), :muted | :warning | :danger | :success, boolean()) :: String.t()
   def colorize(value, _color, false), do: value
   def colorize(value, :muted, true), do: IO.ANSI.light_black() <> value <> IO.ANSI.reset()
   def colorize(value, :warning, true), do: IO.ANSI.yellow() <> value <> IO.ANSI.reset()
   def colorize(value, :danger, true), do: IO.ANSI.red() <> value <> IO.ANSI.reset()
+  def colorize(value, :success, true), do: IO.ANSI.green() <> value <> IO.ANSI.reset()
 
   @doc """
   Formats a summary count as a muted dash when it is zero.
@@ -133,11 +134,45 @@ defmodule Gitspace.CLI.Output do
       else: :warning
   end
 
-  @doc "Formats a counter field from a row using its semantic tone."
-  @spec stat_cell_for(map() | struct(), atom(), boolean()) :: String.t()
-  def stat_cell_for(row, field, color) do
-    stat_cell(Map.get(row, field), stat_tone(field), color, Map.get(row, :stale, false))
+  @doc """
+  Formats a live counter value using the shared rendering for tables and blocks.
+
+  Zero counts use a muted dash, unknown/stale values a warning question mark,
+  and known values the field's semantic tone.
+  """
+  @spec stat_value(term(), atom(), boolean(), keyword()) :: String.t()
+  def stat_value(value, field, color, opts \\ []) do
+    stale = Keyword.get(opts, :stale, false)
+    stats_hidden = Keyword.get(opts, :stats_hidden, false)
+
+    cond do
+      stale and stats_hidden -> stat_cell(0, :muted, color)
+      stale or is_nil(value) -> stat_cell("?", :warning, color)
+      value in [0, "0"] -> stat_cell(0, :muted, color)
+      true -> stat_cell(value, stat_tone(field), color)
+    end
   end
+
+  @doc "Formats a counter field from a row using the shared semantic rendering."
+  @spec stat_field(map() | struct(), atom(), boolean()) :: String.t()
+  def stat_field(row, field, color \\ false) do
+    stat_value(Map.get(row, field), field, color,
+      stale: Map.get(row, :stale, false),
+      stats_hidden: Map.get(row, :stats_hidden, false)
+    )
+  end
+
+  @doc "Formats a status word using the shared semantic colors."
+  @spec status_cell(String.t(), boolean()) :: String.t()
+  def status_cell("ok", true), do: colorize("ok", :success, true)
+  def status_cell("warn", true), do: colorize("warn", :warning, true)
+  def status_cell("fail", true), do: colorize("fail", :danger, true)
+  def status_cell(status, _color), do: status
+
+  @doc "Formats a risk/reason summary using the shared warning color."
+  @spec risk_cell(String.t(), boolean()) :: String.t()
+  def risk_cell(value, true), do: colorize(value, :warning, true)
+  def risk_cell(value, _color), do: value
 
   @doc "Terminal width for wrapping human output."
   @spec columns(pos_integer()) :: pos_integer()

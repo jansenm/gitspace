@@ -83,8 +83,8 @@ defmodule Gitspace.CLI.Render.Workspace do
   def render_list(%{workspaces: workspaces}, color, level) do
     Output.render_list(level, workspaces,
       table: fn workspaces -> render_list_table(workspaces, color) end,
-      overview: &workspace_block(&1, 1),
-      complete: &workspace_block(&1, 2)
+      overview: &workspace_block(&1, 1, color),
+      complete: &workspace_block(&1, 2, color)
     )
   end
 
@@ -96,10 +96,10 @@ defmodule Gitspace.CLI.Render.Workspace do
         [
           workspace.name,
           workspace.members,
-          Output.stat_cell_for(workspace, :dirty, color),
-          Output.stat_cell_for(workspace, :behind, color),
-          Output.stat_cell_for(workspace, :unpushed, color),
-          Output.stat_cell_for(workspace, :branch_commits, color),
+          Output.stat_field(workspace, :dirty, color),
+          Output.stat_field(workspace, :behind, color),
+          Output.stat_field(workspace, :unpushed, color),
+          Output.stat_field(workspace, :branch_commits, color),
           Common.labels_label(workspace.labels)
         ]
       end)
@@ -107,20 +107,20 @@ defmodule Gitspace.CLI.Render.Workspace do
     Output.table(headers, rows)
   end
 
-  defp workspace_block(workspace, 1) do
+  defp workspace_block(workspace, 1, color) do
     fields =
       [{"path", workspace.path || "-"}] ++
         Output.optional_field("description", workspace.description) ++
         [{"members", Common.members_line(workspace)}] ++
         Output.optional_field("labels", Common.optional_labels(workspace.labels)) ++
-        Output.optional_field("changes", Common.changes_line(workspace)) ++
+        Output.optional_field("changes", Common.changes_line(workspace, color: color)) ++
         Output.optional_field("snoozed", Common.snooze_line(workspace)) ++
         Output.optional_field("stale", if(Map.get(workspace, :stale), do: "yes"))
 
     Output.block(workspace.name, fields)
   end
 
-  defp workspace_block(workspace, 2) do
+  defp workspace_block(workspace, 2, color) do
     fields = [
       {"id", Map.get(workspace, :id) || "-"},
       {"name", workspace.name},
@@ -132,12 +132,12 @@ defmodule Gitspace.CLI.Render.Workspace do
       {"labels", Common.labels_label(workspace.labels)},
       {"member count", Common.members_line(workspace)},
       {"stale", if(Map.get(workspace, :stale), do: "yes", else: "no")},
-      {"dirty", Output.format_value(Map.get(workspace, :dirty))},
-      {"untracked", Output.format_value(Map.get(workspace, :untracked))},
-      {"ahead", Output.format_value(Map.get(workspace, :ahead))},
-      {"behind", Output.format_value(Map.get(workspace, :behind))},
-      {"unpushed", Output.format_value(Map.get(workspace, :unpushed))},
-      {"unmerged", Output.format_value(Map.get(workspace, :branch_commits))},
+      {"dirty", Output.stat_field(workspace, :dirty, color)},
+      {"untracked", Output.stat_field(workspace, :untracked, color)},
+      {"ahead", Output.stat_field(workspace, :ahead, color)},
+      {"behind", Output.stat_field(workspace, :behind, color)},
+      {"unpushed", Output.stat_field(workspace, :unpushed, color)},
+      {"unmerged", Output.stat_field(workspace, :branch_commits, color)},
       {"snoozed", Common.snooze_line(workspace) || "-"},
       {"created", Output.format_value(Map.get(workspace, :inserted_at))},
       {"members", members_section(Map.get(workspace, :member_details, []))}

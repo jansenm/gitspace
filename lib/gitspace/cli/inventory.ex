@@ -29,7 +29,7 @@ defmodule Gitspace.CLI.Inventory do
          refresh: !!opts[:refresh],
          include_snoozed: !!opts[:include_snoozed],
          progress: progress
-       ), &Render.Inventory.render_inbox/1}
+       ), &Render.Inventory.render_inbox(&1, Output.color_enabled?(global))}
     end
   end
 
@@ -76,10 +76,11 @@ defmodule Gitspace.CLI.Inventory do
          {:ok, config} <- Helpers.load_config(),
          :ok <- Helpers.start_index(config) do
       progress = if opts[:refresh], do: Progress.callback(global, "refreshing"), else: nil
+      color = Output.color_enabled?(global)
 
       case rest do
         [target] ->
-          status_target(config, target, opts, progress)
+          status_target(config, target, opts, progress, color)
 
         _ ->
           {:error,
@@ -169,13 +170,13 @@ defmodule Gitspace.CLI.Inventory do
     end
   end
 
-  defp status_target(config, target, opts, progress) do
+  defp status_target(config, target, opts, progress, color) do
     with {:ok, resolved} <- Targets.resolve(config, target) do
-      resolved_status(config, resolved, opts, progress)
+      resolved_status(config, resolved, opts, progress, color)
     end
   end
 
-  defp resolved_status(config, resolved, opts, progress) do
+  defp resolved_status(config, resolved, opts, progress, color) do
     case resolved do
       {:workspace, workspace} ->
         case Inventory.workspace_status(config, workspace.name,
@@ -186,7 +187,7 @@ defmodule Gitspace.CLI.Inventory do
             row = with_member_details(row, opts)
 
             {:ok, %{workspace: row, refreshed: !!opts[:refresh]},
-             &Render.Inventory.render_workspace_status/1}
+             &Render.Inventory.render_workspace_status(&1, color)}
 
           {:error, error} ->
             {:error, error}
@@ -194,11 +195,11 @@ defmodule Gitspace.CLI.Inventory do
 
       {:member, _workspace, member} ->
         row = Inventory.checkout_status(config, member.checkout, refresh: opts[:refresh])
-        {:ok, checkout_data(row, opts), &Render.Inventory.render_checkout_status/1}
+        {:ok, checkout_data(row, opts), &Render.Inventory.render_checkout_status(&1, color)}
 
       {:checkout, checkout} ->
         row = Inventory.checkout_status(config, checkout, refresh: opts[:refresh])
-        {:ok, checkout_data(row, opts), &Render.Inventory.render_checkout_status/1}
+        {:ok, checkout_data(row, opts), &Render.Inventory.render_checkout_status(&1, color)}
 
       {:project, project} ->
         checkouts =
@@ -210,7 +211,7 @@ defmodule Gitspace.CLI.Inventory do
           |> with_checkout_details(opts)
 
         {:ok, %{project: project, checkouts: checkouts},
-         &Render.Inventory.render_project_status/1}
+         &Render.Inventory.render_project_status(&1, color)}
 
       {:repo, repo} ->
         checkouts =
@@ -221,7 +222,8 @@ defmodule Gitspace.CLI.Inventory do
           )
           |> with_checkout_details(opts)
 
-        {:ok, %{repo: repo.slug, checkouts: checkouts}, &Render.Inventory.render_repo_status/1}
+        {:ok, %{repo: repo.slug, checkouts: checkouts},
+         &Render.Inventory.render_repo_status(&1, color)}
     end
   end
 

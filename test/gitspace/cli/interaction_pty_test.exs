@@ -87,6 +87,49 @@ defmodule Gitspace.CLI.InteractionPtyTest do
     end
   end
 
+  test "status colors live counters consistently", %{config: config} do
+    {:ok, workspace} = Workspaces.get(config, "demo@progress")
+    [member] = workspace.members
+    File.write!(Path.join(member.checkout.path, "dirty.txt"), "x\n")
+
+    {output, status} = run_pty(["status", "demo@progress", "--refresh"], config, [])
+    assert status == 0
+    assert output =~ IO.ANSI.red() <> "1" <> IO.ANSI.reset()
+
+    {alias_output, status} =
+      run_pty(["workspace", "status", "demo@progress", "--refresh"], config, [])
+
+    assert status == 0
+    assert alias_output =~ IO.ANSI.red() <> "1" <> IO.ANSI.reset()
+
+    {checkout, status} = run_pty(["status", "demo@progress:demo", "--refresh"], config, [])
+    assert status == 0
+    assert checkout =~ IO.ANSI.red() <> "1" <> IO.ANSI.reset()
+
+    {plain, status} = run_pty(["status", "demo@progress", "--refresh", "--no-color"], config, [])
+    assert status == 0
+    refute plain =~ "\e["
+  end
+
+  test "doctor and inbox use semantic status colors", %{config: config} do
+    {doctor, status} = run_pty(["doctor", "check"], config, [])
+    assert status == 0
+    assert doctor =~ IO.ANSI.green() <> "ok" <> IO.ANSI.reset()
+
+    {doctor_plain, status} = run_pty(["doctor", "check", "--no-color"], config, [])
+    assert status == 0
+    refute doctor_plain =~ "\e["
+
+    {:ok, workspace} = Workspaces.get(config, "demo@progress")
+    [member] = workspace.members
+    File.write!(Path.join(member.checkout.path, "dirty.txt"), "x\n")
+    {_, 0} = run_pty(["status", "demo@progress", "--refresh"], config, [])
+
+    {inbox, status} = run_pty([], config, [])
+    assert status == 0
+    assert inbox =~ IO.ANSI.yellow() <> "!" <> IO.ANSI.reset()
+  end
+
   test "ls colors unknown stats yellow like workspace ls", %{config: config} do
     Gitspace.Repo.update_all(Gitspace.Index.Checkout, set: [last_status_at: nil])
 

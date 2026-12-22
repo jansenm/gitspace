@@ -36,7 +36,7 @@ Further documentation:
 or redirect stdout). Those exceptions return a usage error (exit 2) when combined with
 `--json` and are listed by `gitspace help` and `gitspace help <command>`.
 
-583 checks (579 tests, 4 properties) in ~176 s.
+585 checks (581 tests, 4 properties) in ~176 s.
 
 ## Commands
 
@@ -893,7 +893,10 @@ gitspace ls --summary      # one affected-checkout row per workspace
 project/workspace/member/ownership metadata, all counters, hash, mirror and remote URL.
 `UNMERGED` is the number of commits since the branch base, matching
 `gitspace log <target> --branch`. Zero counts render as `-` instead of `0` so the interesting
-numbers stand out; on a terminal non-zero counts are also coloured (disable with `--no-color`).
+numbers stand out; on a terminal non-zero counts are also coloured and unknown/stale values
+render as a yellow `?` (disable with `--no-color`). The same counter rendering is used in the
+detail blocks and in `status`; `doctor check` colours `ok`/`warn`/`fail` and the inbox marks
+risks consistently.
 `--summary` groups the selected checkouts by workspace and prints one row per workspace:
 `WORKSPACE`, `MEMBERS`, `DIRTY`, `BEHIND`, `UNPUSHED` and `UNMERGED`. Every counter counts
 affected selected checkouts, not files or commits (`DIRTY` combines tracked and untracked

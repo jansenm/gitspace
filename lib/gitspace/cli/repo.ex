@@ -397,8 +397,8 @@ defmodule Gitspace.CLI.Repo do
   defp render_list(%{repositories: repositories}, color, level) do
     Output.render_list(level, repositories,
       table: fn repositories -> render_list_table(repositories, color) end,
-      overview: &repo_block(&1, 1),
-      complete: &repo_block(&1, 2)
+      overview: &repo_block(&1, 1, color),
+      complete: &repo_block(&1, 2, color)
     )
   end
 
@@ -425,17 +425,17 @@ defmodule Gitspace.CLI.Repo do
           repo.state,
           repo.default_branch,
           repo.checkouts,
-          Output.stat_cell_for(repo, :dirty, color),
-          Output.stat_cell_for(repo, :behind, color),
-          Output.stat_cell_for(repo, :unpushed, color),
-          Output.stat_cell_for(repo, :branch_commits, color)
+          Output.stat_field(repo, :dirty, color),
+          Output.stat_field(repo, :behind, color),
+          Output.stat_field(repo, :unpushed, color),
+          Output.stat_field(repo, :branch_commits, color)
         ]
       end)
 
     Output.table(headers, rows)
   end
 
-  defp repo_block(repo, 1) do
+  defp repo_block(repo, 1, color) do
     fields =
       [
         {"remote", remote_label(repo)},
@@ -444,7 +444,7 @@ defmodule Gitspace.CLI.Repo do
       ] ++
         Output.optional_field("projects", optional_projects(repo[:projects])) ++
         Output.optional_field("default branch", Map.get(repo, :default_branch)) ++
-        Output.optional_field("changes", Common.changes_line(repo)) ++
+        Output.optional_field("changes", Common.changes_line(repo, color: color)) ++
         Output.optional_field("stale", if(Map.get(repo, :stale), do: "yes")) ++
         Output.optional_field(
           "last fetched",
@@ -455,7 +455,7 @@ defmodule Gitspace.CLI.Repo do
     Output.block(repo.slug, fields)
   end
 
-  defp repo_block(repo, 2) do
+  defp repo_block(repo, 2, color) do
     fields = [
       {"id", Map.get(repo, :id) || "-"},
       {"slug", repo.slug},
@@ -469,12 +469,12 @@ defmodule Gitspace.CLI.Repo do
       {"default branch", Map.get(repo, :default_branch) || "-"},
       {"checkouts", Output.format_value(Map.get(repo, :checkouts))},
       {"stale", if(Map.get(repo, :stale), do: "yes", else: "no")},
-      {"dirty", Output.format_value(Map.get(repo, :dirty))},
-      {"untracked", Output.format_value(Map.get(repo, :untracked))},
-      {"ahead", Output.format_value(Map.get(repo, :ahead))},
-      {"behind", Output.format_value(Map.get(repo, :behind))},
-      {"unpushed", Output.format_value(Map.get(repo, :unpushed))},
-      {"unmerged", Output.format_value(Map.get(repo, :branch_commits))},
+      {"dirty", Output.stat_field(repo, :dirty, color)},
+      {"untracked", Output.stat_field(repo, :untracked, color)},
+      {"ahead", Output.stat_field(repo, :ahead, color)},
+      {"behind", Output.stat_field(repo, :behind, color)},
+      {"unpushed", Output.stat_field(repo, :unpushed, color)},
+      {"unmerged", Output.stat_field(repo, :branch_commits, color)},
       {"hash", Map.get(repo, :hash) || "-"},
       {"mirror", Map.get(repo, :bare_path) || "-"},
       {"last fetched", Output.format_value(Map.get(repo, :last_fetched_at))},

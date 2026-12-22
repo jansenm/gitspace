@@ -47,7 +47,7 @@ defmodule Gitspace.CLI.Doctor do
            reindex: reindex,
            summary: summary,
            ready: summary.fail == 0
-         }, &render/1}
+         }, &render(&1, Output.color_enabled?(global))}
       end
     end
   end
@@ -535,12 +535,14 @@ defmodule Gitspace.CLI.Doctor do
     }
   end
 
-  defp render(data) do
+  defp render(data, color) do
     IO.puts("gitspace doctor")
 
     Output.table(
       ["CHECK", "STATUS", "DETAIL"],
-      Enum.map(data.checks, fn check -> [check.name, check.status, check.detail] end)
+      Enum.map(data.checks, fn check ->
+        [check.name, Output.status_cell(check.status, color), check.detail]
+      end)
     )
 
     Enum.each(data.fixes, fn fix ->
@@ -565,6 +567,10 @@ defmodule Gitspace.CLI.Doctor do
       )
     end
 
-    IO.puts("#{data.summary.ok} ok · #{data.summary.warn} warn · #{data.summary.fail} fail")
+    IO.puts(
+      "#{data.summary.ok} #{Output.status_cell("ok", color)} · " <>
+        "#{data.summary.warn} #{Output.status_cell("warn", color)} · " <>
+        "#{data.summary.fail} #{Output.status_cell("fail", color)}"
+    )
   end
 end
