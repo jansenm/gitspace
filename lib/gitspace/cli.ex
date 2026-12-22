@@ -30,8 +30,6 @@ defmodule Gitspace.CLI do
     Workspace
   }
 
-  @global_flags ~w(--json --no-color --verbose -v -vv --trace --trace-git --yes --include-snoozed --help --version -h)
-
   def main(args) do
     args = Enum.map(args, &to_string/1)
     Logger.configure(level: :warning)
@@ -210,7 +208,7 @@ defmodule Gitspace.CLI do
       true ->
         {before, rest} = Enum.split_while(args, &String.starts_with?(&1, "-"))
 
-        case Enum.reject(before, &(&1 in @global_flags)) do
+        case Enum.reject(before, &(&1 in Spec.global_flags())) do
           [] ->
             dispatch_command(rest, before, global)
 
