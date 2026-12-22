@@ -128,14 +128,18 @@ defmodule Gitspace.CLI.Scan do
 
   defp render_link(data) do
     action = if data.reused, do: "already indexed", else: "linked"
-    IO.puts("#{action}: #{data.checkout.path}")
-    IO.puts("  repository: #{data.repository}")
-    IO.puts("  branch:     #{data.checkout.branch || "(detached)"}")
-    IO.puts("  source:     #{data.checkout.source}")
+
+    IO.puts(
+      Output.block("#{action}: #{data.checkout.path}", [
+        {"repository", data.repository},
+        {"branch", data.checkout.branch || "(detached)"},
+        {"source", data.checkout.source}
+      ])
+    )
   end
 
   defp render_unlink(data) do
-    IO.puts("unlinked #{data.path}")
-    if data.repository, do: IO.puts("  repository: #{data.repository}")
+    fields = Output.optional_field("repository", data.repository)
+    IO.puts(Output.block("unlinked #{data.path}", fields))
   end
 end

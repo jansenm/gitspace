@@ -307,9 +307,12 @@ defmodule Gitspace.CLI.Project do
   end
 
   defp render_edit(data) do
-    IO.puts("edited project #{data.project}")
-    IO.puts("  path:        #{data.path}")
-    IO.puts("  description: #{data.description || "(none)"}")
+    IO.puts(
+      Output.block("edited project #{data.project}", [
+        {"path", data.path},
+        {"description", data.description || "(none)"}
+      ])
+    )
   end
 
   defp add(_global, args) do
@@ -490,32 +493,44 @@ defmodule Gitspace.CLI.Project do
   end
 
   defp render_config_repo(%{project: project, config_repo: nil}) do
-    IO.puts("#{project}: no config repository")
+    IO.puts(Output.block("#{project}: no config repository", []))
   end
 
   defp render_config_repo(%{project: project, config_repo: config_repo}) do
     name = config_repo.slug || config_repo.remote_key
     state = if config_repo.missing, do: " (missing)", else: ""
-    IO.puts("#{project}: config repository #{name}#{state}")
-    if config_repo.remote_url, do: IO.puts("  remote: #{config_repo.remote_url}")
+
+    IO.puts(
+      Output.block(
+        "#{project}: config repository #{name}#{state}",
+        Output.optional_field("remote", config_repo.remote_url)
+      )
+    )
   end
 
   defp render_changed(project) do
-    IO.puts("updated project #{project.name}")
-    IO.puts("  path:    #{project.path}")
-    IO.puts("  members: #{length(project.members)}")
+    IO.puts(
+      Output.block("updated project #{project.name}", [
+        {"path", project.path},
+        {"members", length(project.members)}
+      ])
+    )
   end
 
   defp render_removed(data) do
     directory = if data[:directory_removed], do: "directory removed", else: "directory kept"
-    IO.puts("removed project #{data.project}")
-    IO.puts("  path: #{data.path} (#{directory})")
 
-    if data.workspaces_kept > 0 do
-      IO.puts(
-        "  workspaces kept: #{data.workspaces_kept} (run `gitspace doctor reindex` to report them as orphans)"
-      )
-    end
+    fields =
+      [{"path", "#{data.path} (#{directory})"}] ++
+        Output.optional_field(
+          "workspaces kept",
+          if(data.workspaces_kept > 0,
+            do:
+              "#{data.workspaces_kept} (run `gitspace doctor reindex` to report them as orphans)"
+          )
+        )
+
+    IO.puts(Output.block("removed project #{data.project}", fields))
   end
 
   defp render_help(%{help: help}), do: IO.puts(help)

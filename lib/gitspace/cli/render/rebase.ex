@@ -1,13 +1,14 @@
 defmodule Gitspace.CLI.Render.Rebase do
   @moduledoc "Text renderer for rebase summaries."
 
+  alias Gitspace.CLI.Output
+
   def render(%{entries: entries, mode: mode}) do
     if entries == [] do
       IO.puts(empty_text(mode))
     else
       Enum.each(entries, fn entry ->
-        IO.puts("#{entry.handle}  #{entry.path}")
-        render_entry(entry)
+        IO.puts(render_entry(entry))
         IO.puts("")
       end)
     end
@@ -18,15 +19,21 @@ defmodule Gitspace.CLI.Render.Rebase do
   def empty_text(_mode), do: "(no rebase in progress)"
 
   def render_entry(entry) do
-    if entry[:branch], do: IO.puts("  branch:   #{entry.branch}")
-    if entry[:upstream], do: IO.puts("  upstream: #{entry.upstream}")
-    IO.puts("  result:   #{result_text(entry)}")
+    fields =
+      Output.optional_field("branch", Map.get(entry, :branch)) ++
+        Output.optional_field("upstream", Map.get(entry, :upstream)) ++
+        [{"result", result_text(entry)}] ++
+        Output.optional_field("files", files_label(entry)) ++
+        Output.optional_field("hint", Map.get(entry, :hint))
 
-    if entry[:files] not in [nil, []] do
-      IO.puts("  files:    #{Enum.join(entry.files, ", ")}")
+    Output.block("#{entry.handle}  #{entry.path}", fields)
+  end
+
+  defp files_label(entry) do
+    case Map.get(entry, :files) do
+      files when is_list(files) and files != [] -> Enum.join(files, ", ")
+      _ -> nil
     end
-
-    if entry[:hint], do: IO.puts("  hint:     #{entry.hint}")
   end
 
   def result_text(%{status: :rebased} = entry) do

@@ -2,7 +2,7 @@ defmodule Gitspace.CLI.Log do
   @moduledoc false
 
   alias Gitspace.{Checkouts, Error, Repos, Targets}
-  alias Gitspace.CLI.Helpers
+  alias Gitspace.CLI.{Helpers, Output}
   alias Gitspace.Git.History
 
   def run(_global, args) do
@@ -175,11 +175,12 @@ defmodule Gitspace.CLI.Log do
       IO.puts("(no checkouts)")
     else
       Enum.each(entries, fn entry ->
-        IO.puts("#{entry.handle}  #{entry.path}")
-
         case entry[:error] do
-          nil -> render_entry(entry, directions)
-          error -> IO.puts("  ! #{error}")
+          nil ->
+            render_entry(entry, directions)
+
+          error ->
+            IO.puts(Output.block("#{entry.handle}  #{entry.path}", [{"error", error}]))
         end
 
         IO.puts("")
@@ -188,8 +189,13 @@ defmodule Gitspace.CLI.Log do
   end
 
   defp render_entry(entry, directions) do
-    IO.puts("  branch:   #{entry.branch || "(detached)"}")
-    IO.puts("  upstream: #{entry.upstream || "(none)"}")
+    IO.puts(
+      Output.block("#{entry.handle}  #{entry.path}", [
+        {"branch", entry.branch || "(detached)"},
+        {"upstream", entry.upstream || "(none)"}
+      ])
+    )
+
     render_side(:branch_commits, entry.branch_commits, directions)
     render_side(:outgoing, entry.outgoing, directions)
     render_side(:incoming, entry.incoming, directions)

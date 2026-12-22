@@ -1231,7 +1231,7 @@ defmodule Gitspace.CLITest do
     assert entry["hint"] =~ "does not exist"
 
     {text, 0} = cli(["rebase", "demo@JENKINS-123:demo"])
-    assert text =~ "result:   up to date"
+    assert text =~ ~r/result:\s+up to date/
     assert text =~ "does not exist"
   end
 

@@ -21,30 +21,23 @@ defmodule Gitspace.CLI.Render.Workspace do
         true -> "updated"
       end
 
-    IO.puts("#{action} workspace #{result.workspace}")
-    IO.puts("  path:     #{result.path}")
-    IO.puts("  marker:   #{result.marker_path}")
+    fields =
+      [
+        {"path", result.path},
+        {"marker", result.marker_path}
+      ] ++
+        Output.optional_field("direnv", result.direnv) ++
+        [{"labels", Common.labels_label(result.labels)}] ++
+        Output.optional_field("base", result.base) ++
+        Output.optional_field("describe", result.description)
 
-    if result.direnv do
-      IO.puts("  direnv:   #{result.direnv}")
-    end
+    IO.puts(Output.block("#{action} workspace #{result.workspace}", fields))
 
     if result.direnv_error do
       IO.puts(:stderr, "warning: direnv: #{result.direnv_error}")
     end
 
     HookOutput.render(result.workspace, result.setup, result.setup_error)
-
-    IO.puts("  labels:   #{Common.labels_label(result.labels)}")
-
-    if result.base do
-      IO.puts("  base:     #{result.base}")
-    end
-
-    if result.description do
-      IO.puts("  describe: #{result.description}")
-    end
-
     IO.puts("")
 
     Output.table(
@@ -68,12 +61,15 @@ defmodule Gitspace.CLI.Render.Workspace do
   end
 
   def render_edit(result) do
-    IO.puts("edited #{result.workspace}")
-    IO.puts("  description: #{result.description || "(none)"}")
-
     labels = if result.labels == [], do: "(none)", else: Enum.join(result.labels, ", ")
-    IO.puts("  labels:      #{labels}")
-    IO.puts("  marker:      #{result.marker_path}")
+
+    IO.puts(
+      Output.block("edited #{result.workspace}", [
+        {"description", result.description || "(none)"},
+        {"labels", labels},
+        {"marker", result.marker_path}
+      ])
+    )
   end
 
   def render_list(data, color, level \\ 0)
@@ -201,9 +197,12 @@ defmodule Gitspace.CLI.Render.Workspace do
         member -> "member #{result.workspace}:#{member}"
       end
 
-    IO.puts("#{action} #{title}")
-    IO.puts("  path:     #{result.path}")
-    IO.puts("  marker:   #{result.marker_path}")
+    IO.puts(
+      Output.block("#{action} #{title}", [
+        {"path", result.path},
+        {"marker", result.marker_path}
+      ])
+    )
 
     if result.removed != [] do
       IO.puts("")

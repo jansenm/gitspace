@@ -76,13 +76,16 @@ defmodule Gitspace.CLI.Doctor do
   end
 
   defp render_debug(info) do
-    IO.puts("gitspace #{info.version}")
-    IO.puts("  branch:    #{info.branch}")
-    IO.puts("  commit:    #{info.commit}")
-    IO.puts("  built at:  #{info.built_at}")
-    IO.puts("  source:    #{info.source}")
-    IO.puts("  elixir:    #{info.elixir}")
-    IO.puts("  otp:       #{info.otp}")
+    IO.puts(
+      Output.block("gitspace #{info.version}", [
+        {"branch", info.branch},
+        {"commit", info.commit},
+        {"built at", info.built_at},
+        {"source", info.source},
+        {"elixir", info.elixir},
+        {"otp", info.otp}
+      ])
+    )
   end
 
   defp checks(config) do

@@ -163,20 +163,17 @@ defmodule Gitspace.CLI.Co do
         true -> "updated"
       end
 
-    IO.puts("#{action}: #{data.path}")
-    IO.puts("  project:  #{data.project}")
-    IO.puts("  topic:    #{data.topic}")
-    IO.puts("  ref:      #{data.ref || "(each repository default)"}")
+    fields =
+      [
+        {"project", data.project},
+        {"topic", data.topic},
+        {"ref", data.ref || "(each repository default)"},
+        {"labels", Common.labels_label(data.labels)}
+      ] ++
+        Output.optional_field("base", data.base) ++
+        Output.optional_field("direnv", data.direnv)
 
-    IO.puts("  labels:   #{Common.labels_label(data.labels)}")
-
-    if data.base do
-      IO.puts("  base:     #{data.base}")
-    end
-
-    if data.direnv do
-      IO.puts("  direnv:   #{data.direnv}")
-    end
+    IO.puts(Output.block("#{action}: #{data.path}", fields))
 
     if data.direnv_error do
       IO.puts(:stderr, "warning: direnv: #{data.direnv_error}")

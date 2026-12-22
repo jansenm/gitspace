@@ -2,7 +2,7 @@ defmodule Gitspace.CLI.Push do
   @moduledoc false
 
   alias Gitspace.{Checkouts, Error, Targets, Workspaces}
-  alias Gitspace.CLI.Helpers
+  alias Gitspace.CLI.{Helpers, Output}
   alias Gitspace.Git.Publish
 
   def run(_global, args) do
@@ -268,22 +268,27 @@ defmodule Gitspace.CLI.Push do
 
   defp render(%{entries: entries}) do
     Enum.each(entries, fn entry ->
-      IO.puts("#{entry.handle}  #{entry.path}")
+      fields =
+        Output.optional_field("branch", Map.get(entry, :branch)) ++
+          Output.optional_field("remote", remote_label(entry)) ++
+          [{"result", result_text(entry)}] ++
+          Output.optional_field("note", Map.get(entry, :note)) ++
+          Output.optional_field("hint", Map.get(entry, :hint)) ++
+          Output.optional_field("note", dirty_note(entry))
 
-      if entry[:branch], do: IO.puts("  branch:   #{entry.branch}")
-      if entry[:remote], do: IO.puts("  remote:   #{entry.remote} (#{entry.upstream})")
-      IO.puts("  result:   #{result_text(entry)}")
-      if entry[:note], do: IO.puts("  note:     #{entry.note}")
-      if entry[:hint], do: IO.puts("  hint:     #{entry.hint}")
-
-      if dirty?(entry) do
-        IO.puts(
-          "  note:     #{entry.dirty} modified and #{entry.untracked} untracked files are not pushed"
-        )
-      end
-
+      IO.puts(Output.block("#{entry.handle}  #{entry.path}", fields))
       IO.puts("")
     end)
+  end
+
+  defp remote_label(entry) do
+    if entry[:remote], do: "#{entry.remote} (#{entry.upstream})"
+  end
+
+  defp dirty_note(entry) do
+    if dirty?(entry) do
+      "#{entry.dirty} modified and #{entry.untracked} untracked files are not pushed"
+    end
   end
 
   defp result_text(%{status: :pushed, commits: commits} = entry),

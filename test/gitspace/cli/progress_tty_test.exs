@@ -25,7 +25,7 @@ defmodule Gitspace.CLI.ProgressTtyTest do
     {rebase_output, rebase_status} = run_pty(script, ["rebase", "--all"], config)
     assert rebase_status == 0, rebase_output
     assert rebase_output =~ "rebasing 1/1 demo ... ok"
-    assert rebase_output =~ "result:   up to date"
+    assert rebase_output =~ ~r/result:\s+up to date/
   end
 
   test "redirected output stays free of progress lines", %{config: config} do
@@ -37,7 +37,7 @@ defmodule Gitspace.CLI.ProgressTtyTest do
     {rebase_output, rebase_status} = run_script(["rebase", "--all"], config)
     assert rebase_status == 0, rebase_output
     refute rebase_output =~ "rebasing"
-    assert rebase_output =~ "result:   up to date"
+    assert rebase_output =~ ~r/result:\s+up to date/
   end
 
   defp run_pty(script, args, config) do
