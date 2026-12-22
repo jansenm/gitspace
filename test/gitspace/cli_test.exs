@@ -633,6 +633,51 @@ defmodule Gitspace.CLITest do
     assert status =~ "(detached #{short})"
   end
 
+  test "status uses a shared live checkout table across workspace, project and repo targets", %{
+    path: path
+  } do
+    File.write!(Path.join(path, "README.md"), "# changed\n")
+    File.write!(Path.join(path, "untracked.txt"), "new\n")
+
+    for target <- ["demo@JENKINS-123", "project:demo", "repo:demo"] do
+      {text, 0} = cli(["status", target, "--refresh"])
+      assert text =~ "CHECKOUT"
+      assert text =~ "OWN"
+      assert text =~ "REF"
+      assert text =~ "DIRTY"
+      assert text =~ "AHEAD"
+      assert text =~ "BEHIND"
+      assert text =~ "UNPUSHED"
+      assert text =~ "UNMERGED"
+      assert text =~ "SNOOZED"
+      assert text =~ "STATE"
+    end
+
+    {workspace, 0} = cli(["status", "demo@JENKINS-123", "--refresh"])
+    assert workspace =~ ~r/^demo@JENKINS-123$/m
+    assert workspace =~ ~r/^  project:\s+demo$/m
+    assert workspace =~ ~r/^  topic:\s+JENKINS-123$/m
+    assert workspace =~ ~r/^  members:\s+1 \(1 owned, 0 borrowed\)$/m
+    assert workspace =~ ~r/^  description:\s+move the deploy job$/m
+    assert workspace =~ ~r/^  labels:\s+jira-123$/m
+    assert workspace =~ ~r/^  totals:.*dirty/m
+    assert workspace =~ ~r/^demo@JENKINS-123:demo\s+owned\s+feature_JENKINS-123\s+2\s+-/m
+
+    {checkout, 0} = cli(["status", "demo@JENKINS-123:demo", "--refresh"])
+    assert checkout =~ ~r/^demo · /m
+    assert checkout =~ ~r/^  project:\s+demo$/m
+    assert checkout =~ ~r/^  workspace:\s+demo@JENKINS-123$/m
+    assert checkout =~ ~r/^  repo:\s+demo$/m
+    assert checkout =~ ~r/^  branch:\s+feature_JENKINS-123$/m
+    assert checkout =~ ~r/^  state:\s+/m
+    assert checkout =~ ~r/^  source:\s+managed \(worktree\)$/m
+    assert checkout =~ ~r/^  dirty:\s+1$/m
+    assert checkout =~ ~r/^  untracked:\s+1$/m
+    assert checkout =~ ~r/^  ahead:\s+-$/m
+    assert checkout =~ ~r/^  unpushed:\s+-$/m
+    assert checkout =~ ~r/^  age:\s+/m
+  end
+
   test "ls reports unmerged branch commits and a workspace summary", %{path: path} do
     Fixtures.configure_user(path)
     Fixtures.write(path, "unmerged.txt", "local\n")

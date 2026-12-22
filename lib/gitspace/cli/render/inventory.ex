@@ -261,62 +261,28 @@ defmodule Gitspace.CLI.Render.Inventory do
   end
 
   def render_workspace_status(%{workspace: workspace}) do
-    labels = Common.labels_label(workspace.labels)
+    fields =
+      [
+        {"project", workspace.project || "-"},
+        {"topic", workspace.topic || "-"},
+        {"members", status_members_line(workspace)}
+      ] ++
+        Output.optional_field("description", workspace.description) ++
+        Output.optional_field(
+          "labels",
+          Common.optional_labels(Map.get(workspace, :labels) || [])
+        ) ++
+        Output.optional_field("snoozed", Common.snooze_line(workspace)) ++
+        [{"totals", status_totals_line(workspace)}]
 
-    IO.puts(
-      "#{workspace.name} · #{workspace.description || "(no description)"} · " <>
-        "#{length(workspace.members)} members (#{workspace.owned} owned, #{workspace.borrowed} borrowed)"
-    )
-
-    IO.puts("labels: #{labels}")
-
-    if workspace.snoozed do
-      reason = Common.snooze_reason_suffix(workspace)
-      IO.puts("snoozed: until #{DateTime.to_iso8601(workspace.snoozed_until)}#{reason}")
-    end
-
-    IO.puts(
-      "totals: dirty #{total(workspace.dirty)} · ahead #{total(workspace.ahead)} · " <>
-        "behind #{total(workspace.behind)} · unpushed #{total(workspace.unpushed)} · " <>
-        "unmerged #{total(workspace.branch_commits)}"
-    )
-
+    IO.puts(Output.block(workspace.name, fields))
+    IO.puts("")
+    render_status_checkout_table(workspace.members)
     IO.puts("")
 
-    Output.table(
-      [
-        "MEMBER",
-        "OWN",
-        "REF",
-        "DIRTY",
-        "AHEAD",
-        "BEHIND",
-        "UNPUSHED",
-        "UNMERGED",
-        "SNOOZED",
-        "STATE"
-      ],
-      Enum.map(workspace.members, fn member ->
-        [
-          member.handle,
-          member.ownership,
-          ref_label(member),
-          brief_stat(member, :dirty, false),
-          brief_stat(member, :ahead, false),
-          brief_stat(member, :behind, false),
-          brief_stat(member, :unpushed, false),
-          brief_stat(member, :branch_commits, false),
-          snooze_label(member),
-          member.state
-        ]
-      end)
-    )
-
     if workspace.reasons == [] do
-      IO.puts("")
       IO.puts("clean")
     else
-      IO.puts("")
       IO.puts("! #{Enum.join(workspace.reasons, ", ")}")
     end
 
@@ -328,11 +294,51 @@ defmodule Gitspace.CLI.Render.Inventory do
     |> Enum.filter(&interesting_detail?/1)
     |> Enum.each(fn row ->
       IO.puts("")
-      IO.puts(checkout_label(row))
-      IO.puts("  path:      #{row.path}")
+      IO.puts(Output.block(checkout_label(row), [{"path", row.path || "-"}]))
       render_changes(Map.get(row, :changes), Map.get(row, :changes_error))
       render_diff(Map.get(row, :diff), Map.get(row, :diff_error))
     end)
+  end
+
+  defp status_members_line(workspace) do
+    "#{length(workspace.members)} (#{workspace.owned} owned, #{workspace.borrowed} borrowed)"
+  end
+
+  defp status_totals_line(workspace) do
+    "dirty #{total(workspace.dirty)} · ahead #{total(workspace.ahead)} · " <>
+      "behind #{total(workspace.behind)} · unpushed #{total(workspace.unpushed)} · " <>
+      "unmerged #{total(workspace.branch_commits)}"
+  end
+
+  defp render_status_checkout_table(rows) do
+    Output.table(
+      [
+        "CHECKOUT",
+        "OWN",
+        "REF",
+        "DIRTY",
+        "AHEAD",
+        "BEHIND",
+        "UNPUSHED",
+        "UNMERGED",
+        "SNOOZED",
+        "STATE"
+      ],
+      Enum.map(rows, fn row ->
+        [
+          checkout_label(row),
+          Map.get(row, :ownership) || "-",
+          ref_label(row),
+          combined_dirty_stat(row, false),
+          brief_stat(row, :ahead, false),
+          brief_stat(row, :behind, false),
+          brief_stat(row, :unpushed, false),
+          brief_stat(row, :branch_commits, false),
+          snooze_label(row),
+          Map.get(row, :state) || "-"
+        ]
+      end)
+    )
   end
 
   def interesting_detail?(row) do
@@ -353,37 +359,35 @@ defmodule Gitspace.CLI.Render.Inventory do
   end
 
   def render_checkout_status(%{checkout: checkout} = data) do
-    IO.puts("#{checkout.repo} · #{checkout.path}")
-    IO.puts("  project:   #{checkout.project || "-"}")
-    IO.puts("  workspace: #{checkout.workspace || "-"}")
-    IO.puts("  repo:      #{checkout.repo}")
-    IO.puts("  branch:    #{ref_label(checkout)}")
-    IO.puts("  head:      #{short_sha(checkout.head_sha)}")
+    fields =
+      [
+        {"project", checkout.project || "-"},
+        {"workspace", checkout.workspace || "-"},
+        {"repo", checkout.repo || "-"},
+        {"branch", ref_label(checkout)},
+        {"head", short_sha(checkout.head_sha)},
+        {"state", status_state(checkout)},
+        {"source", source_label(checkout) || "-"},
+        {"dirty", brief_stat(checkout, :dirty, false)},
+        {"untracked", brief_stat(checkout, :untracked, false)},
+        {"ahead", brief_stat(checkout, :ahead, false)},
+        {"behind", brief_stat(checkout, :behind, false)},
+        {"unpushed", brief_stat(checkout, :unpushed, false)},
+        {"unmerged", brief_stat(checkout, :branch_commits, false)},
+        {"age", Map.get(checkout, :age) || "-"}
+      ] ++
+        Output.optional_field("snoozed", Common.snooze_line(checkout)) ++
+        Output.optional_field("operation", operation_line(checkout)) ++
+        Output.optional_field("risk", risk_line(checkout))
 
-    if checkout.snoozed do
-      reason = Common.snooze_reason_suffix(checkout)
-      IO.puts("  snoozed:   until #{DateTime.to_iso8601(checkout.snoozed_until)}#{reason}")
-    end
-
-    IO.puts("  state:     #{checkout.state}#{if checkout.stale, do: " (status stale)", else: ""}")
-    IO.puts("  source:    #{checkout.source} (#{checkout.kind_name})")
-    IO.puts("  dirty:     #{stat(checkout, :dirty)}")
-    IO.puts("  ahead:     #{stat(checkout, :ahead)}")
-    IO.puts("  behind:    #{stat(checkout, :behind)}")
-    IO.puts("  unpushed:  #{stat(checkout, :unpushed)}")
-    IO.puts("  unmerged:  #{stat(checkout, :branch_commits)}")
-    IO.puts("  age:       #{checkout.age}")
-
-    if checkout.operation do
-      IO.puts("  operation: #{Operation.describe(checkout.operation)}")
-    end
-
-    if checkout.risk.reasons != [] do
-      IO.puts("  risk:      #{Enum.join(checkout.risk.reasons, ", ")}")
-    end
-
+    IO.puts(Output.block("#{checkout.repo} · #{checkout.path}", fields))
     render_changes(Map.get(data, :changes), Map.get(data, :changes_error))
     render_diff(Map.get(data, :diff), Map.get(data, :diff_error))
+  end
+
+  defp status_state(checkout) do
+    state = checkout.state || "-"
+    if Map.get(checkout, :stale), do: "#{state} (status stale)", else: state
   end
 
   def render_changes(nil, nil), do: :ok
@@ -431,8 +435,12 @@ defmodule Gitspace.CLI.Render.Inventory do
   end
 
   def render_repo_status(%{repo: repo, checkouts: rows}) do
-    IO.puts("repository #{repo}")
-    render_ls(%{checkouts: rows}, false)
+    IO.puts(
+      Output.block("repository #{repo}", [{"checkouts", Output.format_value(length(rows))}])
+    )
+
+    IO.puts("")
+    render_status_checkout_table(rows)
     render_checkout_details(rows)
   end
 
@@ -512,10 +520,9 @@ defmodule Gitspace.CLI.Render.Inventory do
   end
 
   def render_project_status(%{project: project, checkouts: rows}) do
-    IO.puts("project #{project.name}")
-    IO.puts("  path: #{project.path}")
+    IO.puts(Output.block(project.name, [{"path", project.path || "-"}]))
     IO.puts("")
-    render_ls(%{checkouts: rows}, false)
+    render_status_checkout_table(rows)
     render_checkout_details(rows)
   end
 

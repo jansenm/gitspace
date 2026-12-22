@@ -36,7 +36,7 @@ Further documentation:
 or redirect stdout). Those exceptions return a usage error (exit 2) when combined with
 `--json` and are listed by `gitspace help` and `gitspace help <command>`.
 
-577 checks (573 tests, 4 properties) in ~158 s.
+578 checks (574 tests, 4 properties) in ~159 s.
 
 ## Commands
 
@@ -961,7 +961,10 @@ falls back to git and the compiled beam time.
   complete, and `project show` renders the same project view as `show project:<name>`.
 - `gitspace status <target>` is the live state: dirty and untracked files, ahead/behind,
   unpushed commits, an operation in progress, risk, age, and with `--long`/`--diff` the files
-  and patch.
+  and patch. Workspace, project and repo targets use the same checkout table
+  (`CHECKOUT`, `OWN`, `REF`, `DIRTY`, `AHEAD`, `BEHIND`, `UNPUSHED`, `UNMERGED`, `SNOOZED`,
+  `STATE`); a single checkout uses a block with separate `dirty` and `untracked` fields.
+  Zero counters render as `-`.
 - `gitspace ls` is the plural checkout inventory. `gitspace` is the inbox. There is no
   `status` without a target. Detached checkouts show `(detached <sha>)` so the commit is
   visible without entering the repository; the JSON row includes the full `head_sha`.
