@@ -461,12 +461,12 @@ defmodule Gitspace.CLI.Project do
       level >= 2 ->
         projects
         |> Enum.map(&complete_block/1)
-        |> print_blocks()
+        |> Output.print_blocks()
 
       level == 1 ->
         projects
         |> Enum.map(&overview_block/1)
-        |> print_blocks()
+        |> Output.print_blocks()
 
       true ->
         Output.table(
@@ -476,26 +476,22 @@ defmodule Gitspace.CLI.Project do
     end
   end
 
-  defp print_blocks([]), do: IO.puts("(none)")
-  defp print_blocks(blocks), do: IO.puts(Enum.join(blocks, "\n\n"))
-
   defp overview_block(project) do
     fields =
       [{"path", project.path}] ++
-        optional_field("description", project.description) ++
-        [{"repos", {:repos, project.repos}}] ++
-        optional_field("config repo", project.config_repo && repo_label(project.config_repo)) ++
-        optional_field("branch template", project.branch_template) ++
-        optional_field("default ref", project.default_ref) ++
-        optional_field("source", if(project.source != "explicit", do: project.source)) ++
+        Output.optional_field("description", project.description) ++
+        [{"repos", {:wrap, repo_tokens(project.repos)}}] ++
+        Output.optional_field(
+          "config repo",
+          project.config_repo && repo_label(project.config_repo)
+        ) ++
+        Output.optional_field("branch template", project.branch_template) ++
+        Output.optional_field("default ref", project.default_ref) ++
+        Output.optional_field("source", if(project.source != "explicit", do: project.source)) ++
         [{"workspaces", Integer.to_string(project.workspaces)}]
 
-    render_block(project.name, fields, Output.columns())
+    Output.block(project.name, fields, columns: Output.columns())
   end
-
-  defp optional_field(_label, nil), do: []
-  defp optional_field(_label, ""), do: []
-  defp optional_field(label, value), do: [{label, value}]
 
   defp complete_block(project) do
     fields = [
@@ -509,34 +505,7 @@ defmodule Gitspace.CLI.Project do
       {"workspaces", complete_workspaces_section(project.workspace_names)}
     ]
 
-    render_block(project.name, fields, Output.columns())
-  end
-
-  defp render_block(title, fields, columns) do
-    label_width = fields |> Enum.map(fn {label, _value} -> String.length(label) end) |> Enum.max()
-
-    rendered =
-      Enum.flat_map(fields, fn {label, value} ->
-        case value do
-          {:repos, repos} ->
-            lines = wrap_repo_list(repos, max(columns - (label_width + 4), 10))
-            render_field(label, label_width, lines)
-
-          {:nested, lines} ->
-            ["  #{label}:"] ++ Enum.map(lines, fn line -> "    " <> line end)
-
-          value when is_binary(value) ->
-            render_field(label, label_width, String.split(value, "\n"))
-        end
-      end)
-
-    Enum.join([title | rendered], "\n")
-  end
-
-  defp render_field(label, label_width, [first | rest]) do
-    prefix = "  " <> String.pad_trailing(label <> ":", label_width + 1) <> " "
-    continuation = String.duplicate(" ", label_width + 4)
-    [prefix <> first | Enum.map(rest, &(continuation <> &1))]
+    Output.block(project.name, fields, columns: Output.columns())
   end
 
   defp complete_repo_section(nil), do: "-"
@@ -578,37 +547,16 @@ defmodule Gitspace.CLI.Project do
   defp repo_label(%{slug: slug}) when is_binary(slug), do: slug
   defp repo_label(%{remote_key: key}), do: key
 
-  defp wrap_repo_list([], _width), do: ["-"]
+  defp repo_tokens([]), do: ["-"]
 
-  defp wrap_repo_list(repos, width) do
-    labels = Enum.map(repos, &repo_label/1)
-    last = length(labels) - 1
+  defp repo_tokens(repos) do
+    last = length(repos) - 1
 
-    tokens =
-      labels
-      |> Enum.with_index()
-      |> Enum.map(fn {label, index} -> if index < last, do: label <> ",", else: label end)
-
-    wrap_tokens(tokens, max(width, 10))
-  end
-
-  defp wrap_tokens(tokens, width) do
-    {lines, current} =
-      Enum.reduce(tokens, {[], nil}, fn token, {lines, current} ->
-        cond do
-          is_nil(current) ->
-            {lines, token}
-
-          String.length(current) + 1 + String.length(token) <= width ->
-            {lines, current <> " " <> token}
-
-          true ->
-            {[current | lines], token}
-        end
-      end)
-
-    Enum.reverse([current | lines])
-    |> Enum.reject(&is_nil/1)
+    repos
+    |> Enum.with_index()
+    |> Enum.map(fn {repo, index} ->
+      if index < last, do: repo_label(repo) <> ",", else: repo_label(repo)
+    end)
   end
 
   defp render_show(project) do

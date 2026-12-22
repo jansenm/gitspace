@@ -364,12 +364,12 @@ defmodule Gitspace.CLI.Repo do
       2 ->
         repositories
         |> Enum.map(&repo_block(&1, 2))
-        |> print_blocks()
+        |> Output.print_blocks()
 
       1 ->
         repositories
         |> Enum.map(&repo_block(&1, 1))
-        |> print_blocks()
+        |> Output.print_blocks()
 
       _ ->
         render_list_table(repositories, color)
@@ -416,14 +416,14 @@ defmodule Gitspace.CLI.Repo do
         {"state", Map.get(repo, :state)},
         {"checkouts", counter(Map.get(repo, :checkouts))}
       ] ++
-        optional_field("projects", optional_projects(repo[:projects])) ++
-        optional_field("default branch", Map.get(repo, :default_branch)) ++
-        optional_field("changes", changes_line(repo)) ++
-        optional_field("stale", if(Map.get(repo, :stale), do: "yes")) ++
-        optional_field("last fetched", format_datetime(Map.get(repo, :last_fetched_at))) ++
-        optional_field("last fetch error", Map.get(repo, :last_fetch_error))
+        Output.optional_field("projects", optional_projects(repo[:projects])) ++
+        Output.optional_field("default branch", Map.get(repo, :default_branch)) ++
+        Output.optional_field("changes", changes_line(repo)) ++
+        Output.optional_field("stale", if(Map.get(repo, :stale), do: "yes")) ++
+        Output.optional_field("last fetched", format_datetime(Map.get(repo, :last_fetched_at))) ++
+        Output.optional_field("last fetch error", Map.get(repo, :last_fetch_error))
 
-    render_block(repo.slug, fields)
+    Output.block(repo.slug, fields)
   end
 
   defp repo_block(repo, 2) do
@@ -454,7 +454,7 @@ defmodule Gitspace.CLI.Repo do
       {"updated", format_datetime(Map.get(repo, :updated_at))}
     ]
 
-    render_block(repo.slug, fields)
+    Output.block(repo.slug, fields)
   end
 
   defp optional_projects([]), do: nil
@@ -465,30 +465,6 @@ defmodule Gitspace.CLI.Repo do
 
   defp optional_string(value) when is_binary(value) and value != "", do: value
   defp optional_string(_value), do: "-"
-
-  defp render_block(title, fields) do
-    label_width = fields |> Enum.map(fn {label, _value} -> String.length(label) end) |> Enum.max()
-
-    rendered =
-      Enum.flat_map(fields, fn {label, value} ->
-        render_field(label, label_width, String.split(to_string(value), "\n"))
-      end)
-
-    Enum.join([title | rendered], "\n")
-  end
-
-  defp render_field(label, label_width, [first | rest]) do
-    prefix = "  " <> String.pad_trailing(label <> ":", label_width + 1) <> " "
-    continuation = String.duplicate(" ", label_width + 4)
-    [prefix <> first | Enum.map(rest, &(continuation <> &1))]
-  end
-
-  defp print_blocks([]), do: IO.puts("(none)")
-  defp print_blocks(blocks), do: IO.puts(Enum.join(blocks, "\n\n"))
-
-  defp optional_field(_label, nil), do: []
-  defp optional_field(_label, ""), do: []
-  defp optional_field(label, value), do: [{label, value}]
 
   defp changes_line(repo) do
     if Map.get(repo, :stale) do

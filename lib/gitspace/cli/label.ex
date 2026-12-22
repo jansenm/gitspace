@@ -86,7 +86,7 @@ defmodule Gitspace.CLI.Label do
     case level do
       2 ->
         IO.puts(
-          render_block(data.workspace, [
+          Output.block(data.workspace, [
             {"workspace", data.workspace},
             {"labels", labels_label(data.labels)},
             {"description", data.description || "-"},
@@ -97,9 +97,9 @@ defmodule Gitspace.CLI.Label do
       1 ->
         fields =
           [{"labels", labels_label(data.labels)}] ++
-            optional_field("description", data.description)
+            Output.optional_field("description", data.description)
 
-        IO.puts(render_block(data.workspace, fields))
+        IO.puts(Output.block(data.workspace, fields))
 
       _ ->
         Output.table(
@@ -111,27 +111,6 @@ defmodule Gitspace.CLI.Label do
 
   defp labels_label([]), do: "-"
   defp labels_label(labels), do: Enum.join(labels, ", ")
-
-  defp optional_field(_label, nil), do: []
-  defp optional_field(_label, ""), do: []
-  defp optional_field(label, value), do: [{label, value}]
-
-  defp render_block(title, fields) do
-    label_width = fields |> Enum.map(fn {label, _value} -> String.length(label) end) |> Enum.max()
-
-    rendered =
-      Enum.flat_map(fields, fn {label, value} ->
-        render_field(label, label_width, String.split(to_string(value), "\n"))
-      end)
-
-    Enum.join([title | rendered], "\n")
-  end
-
-  defp render_field(label, label_width, [first | rest]) do
-    prefix = "  " <> String.pad_trailing(label <> ":", label_width + 1) <> " "
-    continuation = String.duplicate(" ", label_width + 4)
-    [prefix <> first | Enum.map(rest, &(continuation <> &1))]
-  end
 
   defp render_help(%{help: help}), do: IO.puts(help)
 

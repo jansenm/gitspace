@@ -100,12 +100,12 @@ defmodule Gitspace.CLI.Keep do
       2 ->
         entries
         |> Enum.map(&entry_block(&1, 2))
-        |> print_blocks()
+        |> Output.print_blocks()
 
       1 ->
         entries
         |> Enum.map(&entry_block(&1, 1))
-        |> print_blocks()
+        |> Output.print_blocks()
 
       _ ->
         render_list_table(entries)
@@ -127,10 +127,10 @@ defmodule Gitspace.CLI.Keep do
         {"repo", entry.repo},
         {"kind", entry.kind}
       ] ++
-        optional_field("age", if(is_integer(entry.age_days), do: age(entry.age_days))) ++
+        Output.optional_field("age", if(is_integer(entry.age_days), do: age(entry.age_days))) ++
         [{"state", state(entry)}]
 
-    render_block(entry.ref || "-", fields)
+    Output.block(entry.ref || "-", fields)
   end
 
   defp entry_block(entry, 2) do
@@ -145,7 +145,7 @@ defmodule Gitspace.CLI.Keep do
       {"redundant", yes_no(entry.redundant)}
     ]
 
-    render_block(entry.ref || "-", fields)
+    Output.block(entry.ref || "-", fields)
   end
 
   defp state(%{redundant: true}), do: "redundant"
@@ -157,30 +157,6 @@ defmodule Gitspace.CLI.Keep do
   defp format_datetime(%DateTime{} = value), do: DateTime.to_iso8601(value)
   defp format_datetime(%NaiveDateTime{} = value), do: NaiveDateTime.to_iso8601(value)
   defp format_datetime(_value), do: "-"
-
-  defp render_block(title, fields) do
-    label_width = fields |> Enum.map(fn {label, _value} -> String.length(label) end) |> Enum.max()
-
-    rendered =
-      Enum.flat_map(fields, fn {label, value} ->
-        render_field(label, label_width, String.split(to_string(value), "\n"))
-      end)
-
-    Enum.join([title | rendered], "\n")
-  end
-
-  defp render_field(label, label_width, [first | rest]) do
-    prefix = "  " <> String.pad_trailing(label <> ":", label_width + 1) <> " "
-    continuation = String.duplicate(" ", label_width + 4)
-    [prefix <> first | Enum.map(rest, &(continuation <> &1))]
-  end
-
-  defp print_blocks([]), do: IO.puts("(none)")
-  defp print_blocks(blocks), do: IO.puts(Enum.join(blocks, "\n\n"))
-
-  defp optional_field(_label, nil), do: []
-  defp optional_field(_label, ""), do: []
-  defp optional_field(label, value), do: [{label, value}]
 
   defp render_prune(%{dry_run: true} = result) do
     IO.puts("would prune #{length(result.pruned)} keep ref(s)")

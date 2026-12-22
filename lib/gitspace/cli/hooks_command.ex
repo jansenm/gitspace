@@ -131,12 +131,12 @@ defmodule Gitspace.CLI.HooksCommand do
       2 ->
         hooks
         |> Enum.map(&hook_block(&1, 2))
-        |> print_blocks()
+        |> Output.print_blocks()
 
       1 ->
         hooks
         |> Enum.map(&hook_block(&1, 1))
-        |> print_blocks()
+        |> Output.print_blocks()
 
       _ ->
         render_list_table(hooks)
@@ -154,14 +154,14 @@ defmodule Gitspace.CLI.HooksCommand do
 
   defp hook_block(hook, 1) do
     fields =
-      optional_field("origin", if(hook.origin == "config", do: hook.origin)) ++
+      Output.optional_field("origin", if(hook.origin == "config", do: hook.origin)) ++
         [
           {"path", hook.path || "-"},
           {"trust", trust_label(hook)}
         ] ++
-        optional_field("policy", blocked_policy(hook))
+        Output.optional_field("policy", blocked_policy(hook))
 
-    render_block("#{hook.member} #{hook.kind}", fields)
+    Output.block("#{hook.member} #{hook.kind}", fields)
   end
 
   defp hook_block(hook, 2) do
@@ -182,7 +182,7 @@ defmodule Gitspace.CLI.HooksCommand do
       {"policy reason", hook.policy_reason || "-"}
     ]
 
-    render_block("#{hook.member} #{hook.kind}", fields)
+    Output.block("#{hook.member} #{hook.kind}", fields)
   end
 
   defp trust_label(%{executable: false}), do: "not executable"
@@ -203,30 +203,6 @@ defmodule Gitspace.CLI.HooksCommand do
 
   defp yes_no(true), do: "yes"
   defp yes_no(_value), do: "no"
-
-  defp render_block(title, fields) do
-    label_width = fields |> Enum.map(fn {label, _value} -> String.length(label) end) |> Enum.max()
-
-    rendered =
-      Enum.flat_map(fields, fn {label, value} ->
-        render_field(label, label_width, String.split(to_string(value), "\n"))
-      end)
-
-    Enum.join([title | rendered], "\n")
-  end
-
-  defp render_field(label, label_width, [first | rest]) do
-    prefix = "  " <> String.pad_trailing(label <> ":", label_width + 1) <> " "
-    continuation = String.duplicate(" ", label_width + 4)
-    [prefix <> first | Enum.map(rest, &(continuation <> &1))]
-  end
-
-  defp print_blocks([]), do: IO.puts("(none)")
-  defp print_blocks(blocks), do: IO.puts(Enum.join(blocks, "\n\n"))
-
-  defp optional_field(_label, nil), do: []
-  defp optional_field(_label, ""), do: []
-  defp optional_field(label, value), do: [{label, value}]
 
   defp render_allow(%{hooks: []}) do
     IO.puts("no hooks to trust")

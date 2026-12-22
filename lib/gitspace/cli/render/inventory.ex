@@ -95,12 +95,12 @@ defmodule Gitspace.CLI.Render.Inventory do
       2 ->
         rows
         |> Enum.map(&checkout_block(&1, 2))
-        |> print_blocks()
+        |> Output.print_blocks()
 
       1 ->
         rows
         |> Enum.map(&checkout_block(&1, 1))
-        |> print_blocks()
+        |> Output.print_blocks()
 
       _ ->
         render_ls_table(rows, color)
@@ -142,14 +142,14 @@ defmodule Gitspace.CLI.Render.Inventory do
         {"path", row.path},
         {"branch", ref_label(row)}
       ] ++
-        optional_field("changes", changes_line(row)) ++
-        optional_field("age", Map.get(row, :age)) ++
-        optional_field("snoozed", snooze_line(row)) ++
-        optional_field("operation", operation_line(row)) ++
-        optional_field("risk", risk_line(row)) ++
-        optional_field("stale", if(Map.get(row, :stale), do: "yes"))
+        Output.optional_field("changes", changes_line(row)) ++
+        Output.optional_field("age", Map.get(row, :age)) ++
+        Output.optional_field("snoozed", snooze_line(row)) ++
+        Output.optional_field("operation", operation_line(row)) ++
+        Output.optional_field("risk", risk_line(row)) ++
+        Output.optional_field("stale", if(Map.get(row, :stale), do: "yes"))
 
-    render_block(checkout_label(row), fields)
+    Output.block(checkout_label(row), fields)
   end
 
   defp checkout_block(row, 2) do
@@ -187,29 +187,8 @@ defmodule Gitspace.CLI.Render.Inventory do
       {"last status", format_datetime(Map.get(row, :last_status_at))}
     ]
 
-    render_block(checkout_label(row), fields)
+    Output.block(checkout_label(row), fields)
   end
-
-  defp render_block(title, fields) do
-    label_width = fields |> Enum.map(fn {label, _value} -> String.length(label) end) |> Enum.max()
-    rendered = Enum.flat_map(fields, &render_field(&1, label_width))
-    Enum.join([title | rendered], "\n")
-  end
-
-  defp render_field({label, value}, label_width) do
-    lines = String.split(to_string(value), "\n")
-    [first | rest] = lines
-    prefix = "  " <> String.pad_trailing(label <> ":", label_width + 1) <> " "
-    continuation = String.duplicate(" ", label_width + 4)
-    [prefix <> first | Enum.map(rest, &(continuation <> &1))]
-  end
-
-  defp print_blocks([]), do: IO.puts("(none)")
-  defp print_blocks(blocks), do: IO.puts(Enum.join(blocks, "\n\n"))
-
-  defp optional_field(_label, nil), do: []
-  defp optional_field(_label, ""), do: []
-  defp optional_field(label, value), do: [{label, value}]
 
   defp changes_line(row) do
     fields = [
@@ -273,12 +252,12 @@ defmodule Gitspace.CLI.Render.Inventory do
       2 ->
         rows
         |> Enum.map(&summary_block(&1, 2))
-        |> print_blocks()
+        |> Output.print_blocks()
 
       1 ->
         rows
         |> Enum.map(&summary_block(&1, 1))
-        |> print_blocks()
+        |> Output.print_blocks()
 
       _ ->
         Output.table(
@@ -300,11 +279,11 @@ defmodule Gitspace.CLI.Render.Inventory do
   defp summary_block(row, 1) do
     fields =
       [{"members", members_line(row)}] ++
-        optional_field("changes", summary_changes_line(row)) ++
-        optional_field("snoozed", summary_snooze_line(row)) ++
-        optional_field("stale", if(Map.get(row, :stale), do: "yes"))
+        Output.optional_field("changes", summary_changes_line(row)) ++
+        Output.optional_field("snoozed", summary_snooze_line(row)) ++
+        Output.optional_field("stale", if(Map.get(row, :stale), do: "yes"))
 
-    render_block(row.workspace, fields)
+    Output.block(row.workspace, fields)
   end
 
   defp summary_block(row, 2) do
@@ -326,7 +305,7 @@ defmodule Gitspace.CLI.Render.Inventory do
       {"snoozed", summary_snooze_line(row) || "-"}
     ]
 
-    render_block(row.workspace, fields)
+    Output.block(row.workspace, fields)
   end
 
   defp members_line(row) do

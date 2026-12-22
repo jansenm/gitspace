@@ -90,12 +90,12 @@ defmodule Gitspace.CLI.Render.Workspace do
       2 ->
         workspaces
         |> Enum.map(&workspace_block(&1, 2))
-        |> print_blocks()
+        |> Output.print_blocks()
 
       1 ->
         workspaces
         |> Enum.map(&workspace_block(&1, 1))
-        |> print_blocks()
+        |> Output.print_blocks()
 
       _ ->
         render_list_table(workspaces, color)
@@ -133,14 +133,14 @@ defmodule Gitspace.CLI.Render.Workspace do
   defp workspace_block(workspace, 1) do
     fields =
       [{"path", workspace.path || "-"}] ++
-        optional_field("description", workspace.description) ++
+        Output.optional_field("description", workspace.description) ++
         [{"members", members_line(workspace)}] ++
-        optional_field("labels", optional_labels(workspace.labels)) ++
-        optional_field("changes", changes_line(workspace)) ++
-        optional_field("snoozed", snooze_line(workspace)) ++
-        optional_field("stale", if(Map.get(workspace, :stale), do: "yes"))
+        Output.optional_field("labels", optional_labels(workspace.labels)) ++
+        Output.optional_field("changes", changes_line(workspace)) ++
+        Output.optional_field("snoozed", snooze_line(workspace)) ++
+        Output.optional_field("stale", if(Map.get(workspace, :stale), do: "yes"))
 
-    render_block(workspace.name, fields)
+    Output.block(workspace.name, fields)
   end
 
   defp workspace_block(workspace, 2) do
@@ -166,38 +166,8 @@ defmodule Gitspace.CLI.Render.Workspace do
       {"members", members_section(Map.get(workspace, :member_details, []))}
     ]
 
-    render_block(workspace.name, fields)
+    Output.block(workspace.name, fields)
   end
-
-  defp render_block(title, fields) do
-    label_width = fields |> Enum.map(fn {label, _value} -> String.length(label) end) |> Enum.max()
-
-    rendered =
-      Enum.flat_map(fields, fn {label, value} ->
-        case value do
-          {:nested, lines} ->
-            ["  #{label}:"] ++ Enum.map(lines, fn line -> "    " <> line end)
-
-          value when is_binary(value) ->
-            render_field(label, label_width, String.split(value, "\n"))
-        end
-      end)
-
-    Enum.join([title | rendered], "\n")
-  end
-
-  defp render_field(label, label_width, [first | rest]) do
-    prefix = "  " <> String.pad_trailing(label <> ":", label_width + 1) <> " "
-    continuation = String.duplicate(" ", label_width + 4)
-    [prefix <> first | Enum.map(rest, &(continuation <> &1))]
-  end
-
-  defp print_blocks([]), do: IO.puts("(none)")
-  defp print_blocks(blocks), do: IO.puts(Enum.join(blocks, "\n\n"))
-
-  defp optional_field(_label, nil), do: []
-  defp optional_field(_label, ""), do: []
-  defp optional_field(label, value), do: [{label, value}]
 
   defp labels_label([]), do: "-"
   defp labels_label(labels), do: Enum.join(labels, ", ")

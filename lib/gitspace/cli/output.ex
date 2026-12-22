@@ -211,6 +211,46 @@ defmodule Gitspace.CLI.Output do
     :ok
   end
 
+  @doc """
+  Formats a labelled block of fields.
+
+  Fields are rendered as aligned `label: value` lines under `title`. Multi-line
+  values are indented to align with the first line. Field values may also be
+  `{:nested, lines}` for an indented sub-section or `{:wrap, tokens}` for a
+  comma-separated list wrapped to the remaining terminal width.
+  """
+  @spec block(String.t(), [{String.t(), term()}], keyword()) :: String.t()
+  def block(title, fields, opts \\ [])
+
+  def block(title, [], _opts), do: title
+
+  def block(title, fields, opts) do
+    label_width =
+      fields
+      |> Enum.map(fn {label, _value} -> String.length(label) end)
+      |> Enum.max()
+
+    max_columns = Keyword.get(opts, :columns)
+
+    rendered =
+      Enum.flat_map(fields, fn {label, value} ->
+        render_block_value(label, label_width, value, max_columns)
+      end)
+
+    Enum.join([title | rendered], "\n")
+  end
+
+  @doc "Prints rendered blocks separated by blank lines, or `(none)` when empty."
+  @spec print_blocks([String.t()]) :: :ok
+  def print_blocks([]), do: IO.puts("(none)")
+  def print_blocks(blocks), do: IO.puts(Enum.join(blocks, "\n\n"))
+
+  @doc "Returns a field entry unless the value is unset."
+  @spec optional_field(String.t(), term()) :: [{String.t(), term()}]
+  def optional_field(_label, nil), do: []
+  def optional_field(_label, ""), do: []
+  def optional_field(label, value), do: [{label, value}]
+
   @spec format_value(term()) :: String.t()
   def format_value(nil), do: "-"
   def format_value(true), do: "yes"
@@ -255,6 +295,44 @@ defmodule Gitspace.CLI.Output do
 
   def json_safe(value) do
     raise ArgumentError, "unsupported value in JSON output: #{inspect(value)}"
+  end
+
+  defp render_block_value(label, _label_width, {:nested, lines}, _max_columns) do
+    ["  #{label}:"] ++ Enum.map(lines, fn line -> "    " <> line end)
+  end
+
+  defp render_block_value(label, label_width, {:wrap, tokens}, max_columns) do
+    width = max((max_columns || columns()) - (label_width + 4), 10)
+    render_field(label, label_width, wrap_tokens(tokens, width))
+  end
+
+  defp render_block_value(label, label_width, value, _max_columns) do
+    render_field(label, label_width, String.split(to_string(value), "\n"))
+  end
+
+  defp render_field(label, label_width, [first | rest]) do
+    prefix = "  " <> String.pad_trailing(label <> ":", label_width + 1) <> " "
+    continuation = String.duplicate(" ", label_width + 4)
+    [prefix <> first | Enum.map(rest, &(continuation <> &1))]
+  end
+
+  defp wrap_tokens(tokens, width) do
+    {lines, current} =
+      Enum.reduce(tokens, {[], nil}, fn token, {lines, current} ->
+        cond do
+          is_nil(current) ->
+            {lines, token}
+
+          String.length(current) + 1 + String.length(token) <= width ->
+            {lines, current <> " " <> token}
+
+          true ->
+            {[current | lines], token}
+        end
+      end)
+
+    Enum.reverse([current | lines])
+    |> Enum.reject(&is_nil/1)
   end
 
   defp display_width(value) do

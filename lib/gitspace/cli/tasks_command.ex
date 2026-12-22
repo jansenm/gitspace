@@ -202,12 +202,12 @@ defmodule Gitspace.CLI.TasksCommand do
       2 ->
         tasks
         |> Enum.map(&task_block(&1, 2))
-        |> print_blocks()
+        |> Output.print_blocks()
 
       1 ->
         tasks
         |> Enum.map(&task_block(&1, 1))
-        |> print_blocks()
+        |> Output.print_blocks()
 
       _ ->
         render_list_table(tasks)
@@ -230,13 +230,13 @@ defmodule Gitspace.CLI.TasksCommand do
         {"path", task.path || "-"},
         {"trust", trust_label(task)}
       ] ++
-        optional_field("origin", if(task.origin == "config", do: task.origin)) ++
-        optional_field("command", if(task.source == "toml", do: task.command)) ++
-        optional_field("description", task.description) ++
-        optional_field("wants", deps_label(task.wants)) ++
-        optional_field("needs", deps_label(task.needs))
+        Output.optional_field("origin", if(task.origin == "config", do: task.origin)) ++
+        Output.optional_field("command", if(task.source == "toml", do: task.command)) ++
+        Output.optional_field("description", task.description) ++
+        Output.optional_field("wants", deps_label(task.wants)) ++
+        Output.optional_field("needs", deps_label(task.needs))
 
-    render_block("#{task.member}:#{task.name}", fields)
+    Output.block("#{task.member}:#{task.name}", fields)
   end
 
   defp task_block(task, 2) do
@@ -260,7 +260,7 @@ defmodule Gitspace.CLI.TasksCommand do
       {"executable", yes_no(task.executable)}
     ]
 
-    render_block("#{task.member}:#{task.name}", fields)
+    Output.block("#{task.member}:#{task.name}", fields)
   end
 
   defp trust_label(%{executable: false}), do: "not executable"
@@ -275,30 +275,6 @@ defmodule Gitspace.CLI.TasksCommand do
 
   defp yes_no(true), do: "yes"
   defp yes_no(_value), do: "no"
-
-  defp render_block(title, fields) do
-    label_width = fields |> Enum.map(fn {label, _value} -> String.length(label) end) |> Enum.max()
-
-    rendered =
-      Enum.flat_map(fields, fn {label, value} ->
-        render_field(label, label_width, String.split(to_string(value), "\n"))
-      end)
-
-    Enum.join([title | rendered], "\n")
-  end
-
-  defp render_field(label, label_width, [first | rest]) do
-    prefix = "  " <> String.pad_trailing(label <> ":", label_width + 1) <> " "
-    continuation = String.duplicate(" ", label_width + 4)
-    [prefix <> first | Enum.map(rest, &(continuation <> &1))]
-  end
-
-  defp print_blocks([]), do: IO.puts("(none)")
-  defp print_blocks(blocks), do: IO.puts(Enum.join(blocks, "\n\n"))
-
-  defp optional_field(_label, nil), do: []
-  defp optional_field(_label, ""), do: []
-  defp optional_field(label, value), do: [{label, value}]
 
   defp render_init(data) do
     action = if data.dry_run, do: "would write", else: "wrote"
