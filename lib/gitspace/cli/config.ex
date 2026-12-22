@@ -12,8 +12,8 @@ defmodule Gitspace.CLI.Config do
 
   def run(global, args) do
     case args do
-      [] -> list([])
-      ["list" | rest] -> list(rest)
+      [] -> list(global, [])
+      ["list" | rest] -> list(global, rest)
       ["get" | rest] -> get(rest)
       ["set" | rest] -> set(rest)
       ["export" | rest] -> export_bundle(global, rest)
@@ -23,17 +23,20 @@ defmodule Gitspace.CLI.Config do
     end
   end
 
-  defp list(args) do
-    with {:ok, _opts, rest} <- Helpers.parse(args, Helpers.global_strict()),
+  defp list(global, args) do
+    with {:ok, opts, rest} <-
+           Helpers.parse(args, [verbose: :boolean] ++ Helpers.global_strict()),
          :ok <- Helpers.no_extra_args(rest),
          {:ok, config} <- load_any() do
+      level = Helpers.verbosity_level(global, opts)
+
       {:ok,
        %{
          config_path: Config.config_path(),
          configured: not is_nil(config.projects_root),
          values: values(config),
          sources: sources(config)
-       }, &render_list/1}
+       }, &render_list(&1, level)}
     end
   end
 
@@ -443,15 +446,58 @@ defmodule Gitspace.CLI.Config do
     end
   end
 
-  defp render_list(data) do
-    IO.puts("config:     #{data.config_path}")
-    IO.puts("configured: #{if data.configured, do: "yes", else: "no"}")
+  defp render_list(data, level) do
+    records =
+      Enum.map(@keys, fn key ->
+        %{
+          key: key,
+          value: Map.get(data.values, key),
+          source: Map.get(data.sources, key)
+        }
+      end)
 
-    Enum.each(@keys, fn key ->
-      value = Map.get(data.values, key)
-      source = Map.get(data.sources, key)
-      IO.puts("#{String.pad_trailing(key, 22)} #{Output.format_value(value)}  (#{source})")
-    end)
+    case level do
+      2 ->
+        IO.puts(config_header(data))
+        IO.puts("")
+
+        records
+        |> Enum.map(&config_block(&1, data.config_path))
+        |> Output.print_blocks()
+
+      1 ->
+        IO.puts(config_header(data))
+        IO.puts("")
+
+        Output.table(
+          ["KEY", "VALUE", "SOURCE"],
+          Enum.map(records, fn record ->
+            [record.key, Output.format_value(record.value), record.source || "-"]
+          end)
+        )
+
+      _ ->
+        Output.table(
+          ["KEY", "VALUE"],
+          Enum.map(records, fn record -> [record.key, Output.format_value(record.value)] end)
+        )
+    end
+  end
+
+  defp config_header(data) do
+    Output.block("config", [
+      {"path", data.config_path},
+      {"configured", if(data.configured, do: "yes", else: "no")}
+    ])
+  end
+
+  defp config_block(record, config_path) do
+    Output.block(record.key, [
+      {"key", record.key},
+      {"value", Output.format_value(record.value)},
+      {"source", record.source || "-"},
+      {"config path", config_path}
+    ])
   end
 
   defp render_get(%{key: key, value: value}) do
@@ -526,11 +572,17 @@ defmodule Gitspace.CLI.Config do
     """
     USAGE
       gitspace config                 show effective configuration
-      gitspace config list
+      gitspace config list [--verbose|-v|-vv]
       gitspace config get <key>
       gitspace config set <key> <value> [--force]
       gitspace config export [--output FILE]
       gitspace config import <FILE|-> [--dry-run] [--no-fetch] [--yes]
+
+    LISTING
+      `config` and `config list` print the effective settings as a KEY/VALUE
+      table. -v/--verbose adds the config path, configured state and SOURCE
+      column; -vv prints one complete key/value/source/config-path record per
+      setting. JSON always contains the complete values and sources maps.
 
     EXPORT AND IMPORT
       A bundle contains projects and their remote-backed repositories only.

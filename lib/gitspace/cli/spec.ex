@@ -1134,8 +1134,8 @@ defmodule Gitspace.CLI.Spec do
           name: "list",
           aliases: [],
           summary: "show effective configuration",
-          usage: ["gitspace config list"],
-          flags: [],
+          usage: ["gitspace config list [--verbose|-v|-vv]"],
+          flags: [verbose: :boolean],
           subcommands: [],
           hidden: false
         },

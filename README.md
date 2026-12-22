@@ -36,7 +36,7 @@ Further documentation:
 or redirect stdout). Those exceptions return a usage error (exit 2) when combined with
 `--json` and are listed by `gitspace help` and `gitspace help <command>`.
 
-579 checks (575 tests, 4 properties) in ~160 s.
+580 checks (576 tests, 4 properties) in ~159 s.
 
 ## Commands
 
@@ -90,11 +90,12 @@ Configuration is TOML at `$XDG_CONFIG_HOME/gitspace/config.toml` (or `GITSPACE_C
 `<data>/index.sqlite3`; mirrors live under `<data>/repos/<sha256>.git`, with the readable
 `<data>/repos/remotes.txt` index beside them.
 
-`gitspace config` shows the effective values and whether each comes from the file, the
-environment or a default. `config set` rewrites the file only; an environment override still
-wins at runtime and is reported after the write. Fetch pruning is on by default; set
-`fetch.prune = false` (or `gitspace config set fetch.prune false`) to keep stale remote-tracking
-refs.
+`gitspace config` shows the effective values as a compact `KEY`/`VALUE` table. `-v` adds the
+config path, configured state and `SOURCE` column; `-vv` prints one complete record per
+setting, and JSON always contains the complete values and sources maps. `config set` rewrites
+the file only; an environment override still wins at runtime and is reported after the write.
+Fetch pruning is on by default; set `fetch.prune = false` (or `gitspace config set
+fetch.prune false`) to keep stale remote-tracking refs.
 
 Hooks, tasks, `exec`, `run` and `shell` inherit the full process environment by default, on
 top of the resolved dotenv layers and `GITSPACE_*` context. To stop automatically passing

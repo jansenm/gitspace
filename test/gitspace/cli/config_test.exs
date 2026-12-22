@@ -236,6 +236,36 @@ defmodule Gitspace.CLI.ConfigTest do
     assert data["sources"]["projects.root"] == "unset"
   end
 
+  test "config list has compact, -v and -vv views and complete JSON", %{config: config} do
+    {plain, 0} = cli(["config", "list"])
+    assert plain =~ ~r/^KEY\s+VALUE\s*$/m
+    assert plain =~ ~r/^paths\.data\s+#{Regex.escape(config.data_dir)}\s*$/m
+    refute plain =~ "SOURCE"
+    refute plain =~ config.path
+
+    {verbose, 0} = cli(["config", "list", "-v"])
+    assert verbose =~ ~r/^config$/m
+    assert verbose =~ ~r/^  path:\s+#{Regex.escape(Config.config_path())}$/m
+    assert verbose =~ ~r/^  configured:\s+yes$/m
+    assert verbose =~ ~r/^KEY\s+VALUE\s+SOURCE\s*$/m
+    assert verbose =~ ~r/^paths\.data\s+/m
+
+    {complete, 0} = cli(["config", "list", "-vv"])
+    assert complete =~ ~r/^paths\.data$/m
+    assert complete =~ ~r/^  key:\s+paths\.data$/m
+    assert complete =~ ~r/^  value:\s+/m
+    assert complete =~ ~r/^  source:\s+/m
+    assert complete =~ ~r/^  config path:\s+#{Regex.escape(Config.config_path())}$/m
+
+    {json, 0} = cli(["config", "list", "--json"])
+    {verbose_json, 0} = cli(["config", "list", "-v", "--json"])
+    {complete_json, 0} = cli(["config", "list", "-vv", "--json"])
+    data = Jason.decode!(json)["data"]
+    assert data == Jason.decode!(verbose_json)["data"]
+    assert data == Jason.decode!(complete_json)["data"]
+    refute Map.has_key?(data, "verbose")
+  end
+
   test "config --help shows the command surface", _context do
     {output, 0} = cli(["config", "--help"])
     assert output =~ "gitspace config set <key> <value>"

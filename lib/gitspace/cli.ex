@@ -381,6 +381,9 @@ defmodule Gitspace.CLI do
               false
           end
 
+      "config" ->
+        subcommand(args) in [nil, "list"]
+
       "doctor" ->
         tokens =
           args

@@ -865,8 +865,15 @@ also prune orphaned anchors.
 .B gitspace setup [\-\-data DIR] [\-\-projects DIR]
 Write the initial configuration.
 .TP
-.B gitspace config list
-Show the effective configuration.
+.B gitspace config list [\-\-verbose|\-v|\-vv]
+Show the effective configuration as a KEY/VALUE table. With
+.B \-v
+or
+.BR \-\-verbose ,
+include the config path, configured state and SOURCE column; with
+.B \-vv
+print one complete key/value/source/config-path record per setting. JSON
+always contains the complete values and sources maps.
 .TP
 .B gitspace config get KEY
 Read one setting.
