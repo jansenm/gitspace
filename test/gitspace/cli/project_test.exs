@@ -53,7 +53,9 @@ defmodule Gitspace.CLI.ProjectTest do
 
     {listed, 0} = cli(["project", "ls", "--json"])
     assert [project] = Jason.decode!(listed)["data"]["projects"]
-    assert project["members"] == 2
+    assert Enum.map(project["repos"], & &1["slug"]) == ["a", "b"]
+    refute Map.has_key?(project, "members")
+    assert project["workspace_names"] == []
 
     {shown, 0} = cli(["project", "show", "vemags-project", "--json"])
     assert Jason.decode!(shown)["data"]["description"] == "VEMAGS services"
@@ -67,7 +69,7 @@ defmodule Gitspace.CLI.ProjectTest do
     assert length(Jason.decode!(shown)["data"]["members"]) == 2
   end
 
-  test "project ls --verbose shows repositories and project configuration" do
+  test "project ls prints a table and -v a compact wrapped overview", %{config: config} do
     {_created, 0} =
       cli([
         "project",
@@ -77,6 +79,8 @@ defmodule Gitspace.CLI.ProjectTest do
         "a",
         "--repo",
         "b",
+        "--repo",
+        "vemags",
         "--config-repo",
         "c",
         "--description",
@@ -88,31 +92,116 @@ defmodule Gitspace.CLI.ProjectTest do
         "--json"
       ])
 
-    {listed, 0} = cli(["project", "ls", "--verbose"])
-    refute listed =~ "DIRTY"
-    refute listed =~ "UNMERGED"
-    assert listed =~ "REPOS"
-    assert listed =~ "CONFIG"
-    assert listed =~ "TEMPLATE"
-    assert listed =~ "DEFAULT"
-    assert listed =~ "DESCRIPTION"
-    assert listed =~ "SOURCE"
-    assert listed =~ "a, b"
-    assert listed =~ "feature/{topic}"
-    assert listed =~ "origin/main"
-    assert listed =~ "VEMAGS services"
-    assert listed =~ "explicit"
+    {_workspace, 0} =
+      cli(["workspace", "new", "verbose-project@dev", "--own", "a", "--own", "b", "--json"])
 
-    {json, 0} = cli(["project", "ls", "--verbose", "--json"])
+    {_minimal, 0} = cli(["project", "new", "minimal-project", "--repo", "a", "--json"])
+
+    {plain, 0} = cli(["project", "ls"])
+    assert plain =~ "NAME"
+    assert plain =~ "WORKSPACES"
+    assert plain =~ "PATH"
+    refute plain =~ "MEMBERS"
+    refute plain =~ "DIRTY"
+    assert plain =~ "verbose-project"
+    assert plain =~ "minimal-project"
+
+    previous_columns = System.get_env("COLUMNS")
+    System.put_env("COLUMNS", "30")
+
+    on_exit(fn ->
+      if previous_columns do
+        System.put_env("COLUMNS", previous_columns)
+      else
+        System.delete_env("COLUMNS")
+      end
+    end)
+
+    {overview, 0} = cli(["project", "ls", "-v"])
+    {leading, 0} = cli(["-v", "project", "ls"])
+    assert leading =~ "verbose-project\n"
+    assert leading =~ "repos:"
+    assert overview =~ "verbose-project\n"
+    assert overview =~ "  path:"
+    assert overview =~ "  description:     VEMAGS services"
+    assert overview =~ "  repos:           a, b,"
+    assert overview =~ "  config repo:     c"
+    assert overview =~ "  branch template: feature/{topic}"
+    assert overview =~ "  default ref:     origin/main"
+    assert overview =~ "  workspaces:      1"
+    assert overview =~ String.duplicate(" ", 19) <> "vemags"
+    refute overview =~ "source:"
+    refute overview =~ "verbose-project@dev"
+
+    [minimal | _] =
+      overview |> String.split("\n\n") |> Enum.filter(&String.starts_with?(&1, "minimal-project"))
+
+    assert minimal =~ ~r/  repos:\s+a/
+    refute minimal =~ "description:"
+    refute minimal =~ "config repo:"
+    refute minimal =~ "branch template:"
+    refute minimal =~ "default ref:"
+    refute minimal =~ "source:"
+    assert minimal =~ ~r/  workspaces:\s+0/
+
+    {:ok, repo_a} = Repos.get(config, "a")
+    {:ok, repo_b} = Repos.get(config, "b")
+    {:ok, repo_c} = Repos.get(config, "c")
+
+    {complete, 0} = cli(["project", "ls", "-vv"])
+    assert complete =~ "source:"
+    assert complete =~ "explicit"
+    assert complete =~ "config repo:"
+    assert complete =~ "    c  #{repo_c.remote_url}"
+    assert complete =~ "repos:"
+
+    assert Enum.any?(
+             String.split(complete, "\n"),
+             &(String.contains?(&1, repo_a.remote_url) and String.trim_leading(&1) =~ ~r/^a\s/)
+           )
+
+    assert Enum.any?(
+             String.split(complete, "\n"),
+             &(String.contains?(&1, repo_b.remote_url) and String.trim_leading(&1) =~ ~r/^b\s/)
+           )
+
+    assert complete =~ "branch template: feature/{topic}"
+    assert complete =~ "default ref:     origin/main"
+    assert complete =~ "workspaces:"
+    assert complete =~ "    verbose-project@dev"
+    refute complete =~ "workspaces:      1"
+
+    [minimal_complete | _] =
+      complete |> String.split("\n\n") |> Enum.filter(&String.starts_with?(&1, "minimal-project"))
+
+    assert minimal_complete =~ ~r/description:\s+-/
+    assert minimal_complete =~ ~r/config repo:\s+-/
+    assert minimal_complete =~ ~r/branch template:\s+-/
+    assert minimal_complete =~ ~r/default ref:\s+-/
+    assert minimal_complete =~ ~r/workspaces:\s+-/
+
+    {json, 0} = cli(["project", "ls", "--json"])
     data = Jason.decode!(json)["data"]
-    assert data["verbose"] == true
+    assert data["verbose"] == false
+    assert data["verbose_level"] == 0
     project = Enum.find(data["projects"], &(&1["name"] == "verbose-project"))
-    assert Enum.map(project["repos"], & &1["slug"]) == ["a", "b"]
+    assert Enum.map(project["repos"], & &1["slug"]) == ["a", "b", "vemags"]
     assert project["config_repo"]["slug"] == "c"
+    assert project["config_repo"]["remote_url"] == repo_c.remote_url
     assert project["branch_template"] == "feature/{topic}"
     assert project["default_ref"] == "origin/main"
+    assert project["workspace_names"] == ["verbose-project@dev"]
+    assert project["workspaces"] == 1
+    refute Map.has_key?(project, "members")
     refute Map.has_key?(project, "dirty")
     refute Map.has_key?(project, "stale")
+
+    {json_verbose, 0} = cli(["project", "ls", "-vv", "--json"])
+    verbose_data = Jason.decode!(json_verbose)["data"]
+    assert verbose_data["verbose_level"] == 2
+    verbose_project = Enum.find(verbose_data["projects"], &(&1["name"] == "verbose-project"))
+    assert verbose_project["repo_count"] == nil
+    assert Enum.map(verbose_project["repos"], & &1["slug"]) == ["a", "b", "vemags"]
   end
 
   test "co checks out a project topic and --only narrows it", %{config: config} do

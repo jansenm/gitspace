@@ -125,6 +125,21 @@ defmodule Gitspace.CLI.Output do
     colorize(to_string(value), tone, color)
   end
 
+  @doc "Terminal width for wrapping human output."
+  @spec columns(pos_integer()) :: pos_integer()
+  def columns(default \\ 80) do
+    case Integer.parse(EnvSource.get("COLUMNS") || "") do
+      {columns, _} when columns > 0 ->
+        columns
+
+      _ ->
+        case :io.columns() do
+          {:ok, columns} when is_integer(columns) and columns > 0 -> columns
+          _ -> default
+        end
+    end
+  end
+
   @spec tty?() :: boolean()
   def tty? do
     if EnvSource.get("GITSPACE_NO_PROMPT") in ["1", "true", "yes"] do

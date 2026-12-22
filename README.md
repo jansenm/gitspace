@@ -28,7 +28,7 @@ Further documentation:
 | Inventory | `gitspace`, `ls`, `show`, `status`, `path`, `env`, `shell`, `direnv`, `log` |
 | Publishing | `push`, `rebase`, `base` |
 | Recovery | `doctor reindex` — rediscover mirrors from disk, rebuild workspaces from markers; `workspace rm` with trash archives, keep refs and branch safety |
-| Machine surface | `--json` envelope on almost every command, exit codes 0–7, `--verbose` prints git argv; contract in `docs/json-contract.md` |
+| Machine surface | `--json` envelope on almost every command, exit codes 0–7, `--verbose`/`-v` prints git argv; contract in `docs/json-contract.md` |
 
 `--json` emits the standard envelope on every command except `shell`, `env --shell`
 (which stream or print shell code; use `exec --json` / `env --values --json`) and
@@ -36,7 +36,7 @@ Further documentation:
 or redirect stdout). Those exceptions return a usage error (exit 2) when combined with
 `--json` and are listed by `gitspace help` and `gitspace help <command>`.
 
-564 checks (560 tests, 4 properties) in ~171 s.
+564 checks (560 tests, 4 properties) in ~206 s.
 
 ## Commands
 
@@ -137,9 +137,16 @@ gitspace project new vemags --repo api --repo web --description "VEMAGS services
 gitspace project add vemags legacy
 gitspace show project:vemags
 gitspace project ls
-gitspace project ls --verbose    # repos, config repo, template, default, description, source
+gitspace project ls -v           # compact block view with repositories
+gitspace project ls -vv          # complete definition with URLs and workspaces
 gitspace project remove vemags legacy
 ```
+
+`project ls` is a compact table (`NAME`, `WORKSPACES`, `PATH`). `-v`/`--verbose` prints
+one block per project with a wrapped comma-separated repo list and only set optional fields;
+`-vv` prints the complete definition: all fields (unset as `-`), one repo per line with its
+clone URL, the config repository with URL, and workspace names. `--json` contains all fields
+independent of verbosity.
 
 By default a project lives at `projects.root/<name>`. `--at` names the project directory
 itself, used verbatim and required to end with the project name:
@@ -350,7 +357,7 @@ All owned checkouts remain direct children of the topic workspace:
 The same remote written in another URL form (`git@…`, `https://…`, with or without `.git`) is
 matched by its canonical address and is not duplicated, even after its fetch URL was changed.
 Default ports are omitted; other ports remain part of the address. `gitspace repo ls` is compact
-by default and shows the remote behind each repository; `--verbose` adds the mirror hash and
+by default and shows the remote behind each repository; `--verbose`/`-v` adds the mirror hash and
 path.
 
 ## Browsing branches
@@ -822,7 +829,7 @@ and mirror details so a normal table stays readable.
 
 ```sh
 gitspace ls
-gitspace ls --verbose      # adds HASH and MIRROR
+gitspace ls --verbose      # adds HASH and MIRROR (-v is an alias)
 gitspace ls --project P    # one project
 gitspace ls --topic T      # one topic across projects
 gitspace ls --refresh      # recompute git status, no fetch
@@ -889,7 +896,7 @@ Long local operations report progress inline only when stdout is a terminal:
 `gitspace show <target> --refresh`, `gitspace fetch`, `gitspace repo fetch --all`,
 `gitspace rebase`, and `gitspace doctor fix`/`doctor reindex`. With `--json` or redirected
 stdout (file or pipe), stdout stays free of progress lines and remains a single document in
-JSON mode; hook output, `--verbose` git argv, and diagnostic/warning messages may still
+JSON mode; hook output, `--verbose`/`-v` git argv, and diagnostic/warning messages may still
 appear on stderr.
 
 `gitspace doctor debug` prints the version, source branch, commit, build timestamp and
@@ -946,7 +953,8 @@ gitspace status vemags@JENKINS-123:api -v --diff-lines 0
 
 `--long`/`-l` lists file entries; `--diff`/`-v` adds the patch and implies `--long`. Diffs
 are capped at 200 lines per side per checkout by default, and `--diff-lines 0` removes the
-cap.
+cap. `status` keeps the git-style `-l`/`-v` meanings; use `--verbose` for global verbose
+output (Git argv and stack traces).
 
 ## Publishing
 

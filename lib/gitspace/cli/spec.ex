@@ -30,7 +30,7 @@ defmodule Gitspace.CLI.Spec do
           hidden: boolean()
         }
 
-  @global_flags ~w(--json --no-color --verbose --yes --include-snoozed --help --version -h)
+  @global_flags ~w(--json --no-color --verbose -v -vv --yes --include-snoozed --help --version -h)
 
   @json_exceptions [
     %{
@@ -646,7 +646,7 @@ defmodule Gitspace.CLI.Spec do
           name: "ls",
           aliases: [],
           summary: "list projects",
-          usage: ["gitspace project ls [--verbose] [--json]"],
+          usage: ["gitspace project ls [-v|-vv|--verbose] [--json]"],
           flags: [verbose: :boolean],
           subcommands: [],
           hidden: false

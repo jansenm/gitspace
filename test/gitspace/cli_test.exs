@@ -268,6 +268,14 @@ defmodule Gitspace.CLITest do
     assert verbose =~ repo.bare_path
     assert verbose =~ String.slice(hash, 0, 12)
     refute verbose =~ "PATH"
+
+    {short, 0} = cli(["ls", "-v"])
+    assert short =~ "HASH"
+    assert short =~ "MIRROR"
+
+    {leading, 0} = cli(["-v", "ls"])
+    assert leading =~ "HASH"
+    assert leading =~ "MIRROR"
   end
 
   test "MACH-2 unknown target is exit 3 with a stable code" do
@@ -1321,7 +1329,7 @@ defmodule Gitspace.CLITest do
     {help, 0} = cli(["repo"])
     assert help =~ "gitspace repo add"
     assert help =~ "gitspace repo rm"
-    assert help =~ "gitspace repo ls [--verbose]"
+    assert help =~ "gitspace repo ls [--verbose|-v]"
 
     {output, 0} = cli(["repo", "ls"])
     assert output =~ "REMOTE"
@@ -1335,6 +1343,11 @@ defmodule Gitspace.CLITest do
     assert verbose =~ "HASH"
     assert verbose =~ "MIRROR"
     assert verbose =~ repo.bare_path
+
+    {short, 0} = cli(["repo", "ls", "-v"])
+    assert short =~ "HASH"
+    assert short =~ "MIRROR"
+    assert short =~ repo.bare_path
   end
 
   test "repo add reads remote URLs from an existing checkout", %{source: source} do

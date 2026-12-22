@@ -77,8 +77,8 @@ defmodule Gitspace.CLI.Project do
           %{
             name: project.name,
             path: project.path,
-            members: length(project.members),
             workspaces: length(project_workspaces),
+            workspace_names: project_workspaces |> Enum.map(& &1.name) |> Enum.sort(),
             source: project.source,
             description: project.description,
             repos: Enum.map(project.members, &project_ref(repos, &1)),
@@ -88,13 +88,25 @@ defmodule Gitspace.CLI.Project do
           }
         end)
 
-      verbose = !!Map.get(global, :verbose, false) or !!opts[:verbose]
+      level = verbosity_level(global, opts)
 
-      {:ok, %{projects: projects, verbose: verbose}, &render_list/1}
+      {:ok, %{projects: projects, verbose: level > 0, verbose_level: level}, &render_list/1}
     end
   end
 
   defp list_strict, do: [verbose: :boolean] ++ Helpers.global_strict()
+
+  defp verbosity_level(global, opts) do
+    global_level =
+      cond do
+        is_integer(Map.get(global, :verbose_level)) -> Map.get(global, :verbose_level)
+        Map.get(global, :verbose) -> 1
+        true -> 0
+      end
+
+    local_level = if opts[:verbose], do: 1, else: 0
+    min(max(global_level, local_level), 2)
+  end
 
   defp show(global, args) do
     with {:ok, opts, rest} <- Helpers.parse(args, [refresh: :boolean] ++ Helpers.global_strict()),
@@ -455,51 +467,160 @@ defmodule Gitspace.CLI.Project do
   defp project_arg(_rest, _config, usage),
     do: {:error, Error.new(:usage, "usage: #{usage}")}
 
-  defp render_list(%{projects: projects} = data) do
-    verbose = Map.get(data, :verbose, false)
+  defp render_list(%{projects: projects, verbose_level: level}) do
+    cond do
+      level >= 2 ->
+        projects
+        |> Enum.map(&complete_block/1)
+        |> print_blocks()
 
-    headers =
-      ["NAME", "MEMBERS", "WORKSPACES"] ++
-        if(verbose,
-          do: ["REPOS", "CONFIG", "TEMPLATE", "DEFAULT", "DESCRIPTION", "SOURCE"],
-          else: []
-        ) ++
-        ["PATH"]
+      level == 1 ->
+        projects
+        |> Enum.map(&overview_block/1)
+        |> print_blocks()
 
-    rows =
-      Enum.map(projects, fn project ->
-        base = [project.name, project.members, project.workspaces]
-
-        verbose_cells =
-          if verbose do
-            [
-              repos_label(project.repos),
-              config_repo_label(project.config_repo),
-              project.branch_template,
-              project.default_ref,
-              project.description,
-              project.source
-            ]
-          else
-            []
-          end
-
-        base ++ verbose_cells ++ [project.path]
-      end)
-
-    Output.table(headers, rows)
+      true ->
+        Output.table(
+          ["NAME", "WORKSPACES", "PATH"],
+          Enum.map(projects, &[&1.name, &1.workspaces, &1.path])
+        )
+    end
   end
 
-  defp repos_label([]), do: "-"
+  defp print_blocks([]), do: IO.puts("(none)")
+  defp print_blocks(blocks), do: IO.puts(Enum.join(blocks, "\n\n"))
 
-  defp repos_label(repos), do: Enum.map_join(repos, ", ", &repo_label/1)
+  defp overview_block(project) do
+    fields =
+      [{"path", project.path}] ++
+        optional_field("description", project.description) ++
+        [{"repos", {:repos, project.repos}}] ++
+        optional_field("config repo", project.config_repo && repo_label(project.config_repo)) ++
+        optional_field("branch template", project.branch_template) ++
+        optional_field("default ref", project.default_ref) ++
+        optional_field("source", if(project.source != "explicit", do: project.source)) ++
+        [{"workspaces", Integer.to_string(project.workspaces)}]
+
+    render_block(project.name, fields, Output.columns())
+  end
+
+  defp optional_field(_label, nil), do: []
+  defp optional_field(_label, ""), do: []
+  defp optional_field(label, value), do: [{label, value}]
+
+  defp complete_block(project) do
+    fields = [
+      {"path", project.path},
+      {"description", project.description || "-"},
+      {"source", project.source},
+      {"config repo", complete_repo_section(project.config_repo)},
+      {"repos", complete_repo_section(project.repos)},
+      {"branch template", project.branch_template || "-"},
+      {"default ref", project.default_ref || "-"},
+      {"workspaces", complete_workspaces_section(project.workspace_names)}
+    ]
+
+    render_block(project.name, fields, Output.columns())
+  end
+
+  defp render_block(title, fields, columns) do
+    label_width = fields |> Enum.map(fn {label, _value} -> String.length(label) end) |> Enum.max()
+
+    rendered =
+      Enum.flat_map(fields, fn {label, value} ->
+        case value do
+          {:repos, repos} ->
+            lines = wrap_repo_list(repos, max(columns - (label_width + 4), 10))
+            render_field(label, label_width, lines)
+
+          {:nested, lines} ->
+            ["  #{label}:"] ++ Enum.map(lines, fn line -> "    " <> line end)
+
+          value when is_binary(value) ->
+            render_field(label, label_width, String.split(value, "\n"))
+        end
+      end)
+
+    Enum.join([title | rendered], "\n")
+  end
+
+  defp render_field(label, label_width, [first | rest]) do
+    prefix = "  " <> String.pad_trailing(label <> ":", label_width + 1) <> " "
+    continuation = String.duplicate(" ", label_width + 4)
+    [prefix <> first | Enum.map(rest, &(continuation <> &1))]
+  end
+
+  defp complete_repo_section(nil), do: "-"
+  defp complete_repo_section([]), do: "-"
+
+  defp complete_repo_section(repos) when is_list(repos) do
+    {:nested, repo_detail_lines(repos)}
+  end
+
+  defp complete_repo_section(repo) when is_map(repo) do
+    complete_repo_section([repo])
+  end
+
+  defp repo_detail_lines(repos) do
+    width =
+      repos
+      |> Enum.map(&repo_name/1)
+      |> Enum.map(&String.length/1)
+      |> Enum.max(fn -> 0 end)
+
+    Enum.map(repos, fn repo ->
+      String.pad_trailing(repo_name(repo), width) <> "  " <> repo_location(repo)
+    end)
+  end
+
+  defp complete_workspaces_section([]), do: "-"
+  defp complete_workspaces_section(names), do: {:nested, names}
+
+  defp repo_name(%{slug: slug}) when is_binary(slug), do: slug
+  defp repo_name(%{remote_key: key}) when is_binary(key), do: key
+  defp repo_name(_repo), do: "-"
+
+  defp repo_location(%{missing: true}), do: "(missing)"
+  defp repo_location(%{remote_url: url}) when is_binary(url) and url != "", do: url
+  defp repo_location(%{remote_url: ""}), do: "(local)"
+  defp repo_location(_repo), do: "(no remote)"
 
   defp repo_label(%{missing: true, remote_key: key}), do: "#{key} (missing)"
   defp repo_label(%{slug: slug}) when is_binary(slug), do: slug
   defp repo_label(%{remote_key: key}), do: key
 
-  defp config_repo_label(nil), do: "-"
-  defp config_repo_label(ref), do: repo_label(ref)
+  defp wrap_repo_list([], _width), do: ["-"]
+
+  defp wrap_repo_list(repos, width) do
+    labels = Enum.map(repos, &repo_label/1)
+    last = length(labels) - 1
+
+    tokens =
+      labels
+      |> Enum.with_index()
+      |> Enum.map(fn {label, index} -> if index < last, do: label <> ",", else: label end)
+
+    wrap_tokens(tokens, max(width, 10))
+  end
+
+  defp wrap_tokens(tokens, width) do
+    {lines, current} =
+      Enum.reduce(tokens, {[], nil}, fn token, {lines, current} ->
+        cond do
+          is_nil(current) ->
+            {lines, token}
+
+          String.length(current) + 1 + String.length(token) <= width ->
+            {lines, current <> " " <> token}
+
+          true ->
+            {[current | lines], token}
+        end
+      end)
+
+    Enum.reverse([current | lines])
+    |> Enum.reject(&is_nil/1)
+  end
 
   defp render_show(project) do
     IO.puts("#{project.name}")
@@ -589,7 +710,7 @@ defmodule Gitspace.CLI.Project do
                                 [--default-ref REF] [--config-repo <repo>] [--json]
       gitspace project config-repo [<project>] [--clear]
       gitspace project config-repo <project> <repo>
-      gitspace project ls [--verbose] [--json]
+      gitspace project ls [-v|-vv|--verbose] [--json]
       gitspace project show [<name>] [--refresh] [--json]
       gitspace project edit [<name>] [--description D] [--clear-description] [--json]
       gitspace project add <name> <repo>...
@@ -615,10 +736,14 @@ defmodule Gitspace.CLI.Project do
     MEMBERSHIP
       A project is a named set of registered repositories. `add` and `remove`
       change future checkouts only; existing workspaces are never moved.
-      `project ls --verbose` adds comma-separated member repositories, the
-      config repository, branch template, default ref, description and source
-      to the table. `project ls` describes definitions only; live checkout
-      status lives in `gitspace ls`, `workspace ls` and `status`.
+      `project ls` prints a compact table (name, workspace count, path).
+      `-v`/`--verbose` prints one block per project with wrapped repositories,
+      config repository, branch template, default ref, description (when set),
+      implicit source and workspace count. `-vv` prints the complete definition:
+      every field including unset values as `-`, one repository per line with
+      its clone URL, config repository with URL, and workspace names.
+      `project ls` describes definitions only; live checkout status lives in
+      `gitspace ls`, `workspace ls` and `status`.
 
     CONFIG REPO
       A project can reference one dedicated repository as its versioned

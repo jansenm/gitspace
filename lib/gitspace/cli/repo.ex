@@ -439,7 +439,7 @@ defmodule Gitspace.CLI.Repo do
       gitspace repo import <path> [--name N] [--no-link]
       gitspace repo branches <repo> [--match GLOB|--regex RE] [--tags]
       gitspace repo add <url-or-path> [--name N] [--remote NAME] [--project P] [--no-fetch]
-      gitspace repo ls [--verbose] [--refresh]
+      gitspace repo ls [--verbose|-v] [--refresh]
       gitspace repo fetch [<repo>|--all] [--prune|--no-prune] [--tags|--no-tags] [--force]
       gitspace repo rm <repo> [--force] [--dry-run] [--yes]
       gitspace repo alias <repo> <name>
@@ -447,7 +447,7 @@ defmodule Gitspace.CLI.Repo do
 
     LISTING
       `repo ls` is compact by default: slug, projects, remote, state, default
-      branch and checkout count. `--verbose` adds the mirror hash and path;
+      branch and checkout count. `--verbose` (or `-v`) adds the mirror hash and path;
       `--refresh` recomputes cached checkout status before showing the counts.
 
     FETCH

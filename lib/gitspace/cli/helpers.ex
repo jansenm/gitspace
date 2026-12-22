@@ -55,6 +55,7 @@ defmodule Gitspace.CLI.Helpers do
   @spec parse([String.t()], keyword(), keyword()) ::
           {:ok, keyword(), [String.t()]} | {:error, Error.t()}
   def parse(args, strict, aliases \\ []) do
+    aliases = verbose_alias(strict, aliases)
     {opts, rest, invalid} = OptionParser.parse(args, strict: strict, aliases: aliases)
 
     case invalid do
@@ -63,6 +64,14 @@ defmodule Gitspace.CLI.Helpers do
 
       [{flag, _value} | _] ->
         {:error, Error.new(:usage, "unknown option: #{flag}", hint: "run `gitspace help`")}
+    end
+  end
+
+  defp verbose_alias(strict, aliases) do
+    if Keyword.has_key?(strict, :verbose) and not Keyword.has_key?(aliases, :v) do
+      Keyword.put(aliases, :v, :verbose)
+    else
+      aliases
     end
   end
 

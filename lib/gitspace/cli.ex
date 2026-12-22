@@ -30,7 +30,7 @@ defmodule Gitspace.CLI do
     Workspace
   }
 
-  @global_flags ~w(--json --no-color --verbose --yes --include-snoozed --help --version -h)
+  @global_flags ~w(--json --no-color --verbose -v -vv --yes --include-snoozed --help --version -h)
 
   def main(args) do
     args = Enum.map(args, &to_string/1)
@@ -328,13 +328,42 @@ defmodule Gitspace.CLI do
   end
 
   defp global(args) do
+    level = verbosity_level(args)
+
     %{
       json: "--json" in args,
       no_color: "--no-color" in args,
-      verbose: "--verbose" in args,
+      verbose: level > 0,
+      verbose_level: level,
       yes: "--yes" in args,
       include_snoozed: "--include-snoozed" in args
     }
+  end
+
+  defp verbosity_level(args) do
+    args = Enum.take_while(args, &(&1 != "--"))
+    status? = status_command?(args)
+
+    Enum.reduce(args, 0, fn arg, level ->
+      cond do
+        arg == "--verbose" ->
+          min(level + 1, 2)
+
+        not status? and Regex.match?(~r/^-v+$/, arg) ->
+          min(level + String.length(arg) - 1, 2)
+
+        true ->
+          level
+      end
+    end)
+  end
+
+  defp status_command?(args) do
+    case command_name(args) do
+      "status" -> true
+      "workspace" -> subcommand(args) == "status"
+      _ -> false
+    end
   end
 
   defp command_name(args) do
@@ -430,12 +459,12 @@ defmodule Gitspace.CLI do
           gitspace ls [--repo R] [--workspace W] [--project P] [--topic T]
                       [--label L] [--state S] [--kind worktree|clone]
                       [--source managed|external] [--all] [--snoozed]
-                      [--summary] [--refresh] [--verbose] [--paths]
+                      [--summary] [--refresh] [--verbose|-v] [--paths]
 
         --all includes checkouts in snoozed workspaces; --snoozed shows only
         those. The default hides snoozed workspaces. --summary prints one
         cumulative row per workspace instead of one row per checkout.
-        --verbose adds HASH and MIRROR to the table.
+        --verbose (or -v) adds HASH and MIRROR to the table.
         --refresh recomputes the cached git status of the listed checkouts
         (no fetch).
         --paths prints one checkout path per line, for fzf.
@@ -455,7 +484,8 @@ defmodule Gitspace.CLI do
 
         --long lists the changed and untracked paths. --diff adds the staged and
         unstaged patch and implies --long. -l and -v are short for --long and
-        --diff. With a workspace, project or repo target every checkout is
+        --diff. --verbose is still available for global verbose output.
+        With a workspace, project or repo target every checkout is
         inspected; clean checkouts are omitted from the detail sections.
 
         Detached checkouts show `(detached <sha>)` in the ref column.

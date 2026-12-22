@@ -1,4 +1,4 @@
-.TH GITSPACE 1 "2026-12-18" "gitspace 0.11.0-dev" "User Commands"
+.TH GITSPACE 1 "2026-12-22" "gitspace 0.11.0-dev" "User Commands"
 .SH NAME
 gitspace \- workspaces for git checkouts
 .SH SYNOPSIS
@@ -147,6 +147,13 @@ lists changed and untracked paths;
 .B \-\-diff
 adds the staged and unstaged patch and implies
 .BR \-\-long .
+.B \-l
+and
+.B \-v
+are short for
+.B \-\-long
+and
+.BR \-\-diff .
 .B \-\-diff\-lines
 limits the patch. With a workspace, project or repository target, every
 checkout is inspected and clean checkouts are omitted from the detail sections.
@@ -483,11 +490,20 @@ and
 .B \-\-default-ref
 set the derivation defaults.
 .TP
-.B gitspace project ls [\-\-verbose] [\-\-json]
-List project definitions. With
+.B gitspace project ls [\-v|\-vv|\-\-verbose] [\-\-json]
+List project definitions. The default is a table with name, workspace count
+and path. With
+.B \-v
+or
 .BR \-\-verbose ,
-also show comma-separated member repositories, the config repository, branch
-template, default ref, description and source.
+print one block per project with a wrapped comma-separated repository list,
+the config repository, branch template, default ref, description and source
+when set, and the workspace count. With
+.B \-vv ,
+print the complete definition: every field including unset values as
+.BR - ,
+one repository per line with its clone URL, the config repository with URL,
+and workspace names. JSON output always contains the full definition.
 .TP
 .B gitspace project config-repo [PROJECT] [\-\-clear]
 .B gitspace project config-repo PROJECT REPO
@@ -819,8 +835,24 @@ the latter emits the raw versioned bundle JSON instead.
 .B \-\-no-color
 Disable colored human output.
 .TP
-.B \-\-verbose
+.B \-\-verbose, \-v
 Print git argv and add extra metadata where supported.
+.B \-vv
+selects the complete view where a command supports verbosity levels
+(currently
+.BR "project ls" ).
+.B status
+keeps its git-style short flags:
+.B \-l
+is
+.B \-\-long
+and
+.B \-v
+is
+.BR \-\-diff ;
+use
+.B \-\-verbose
+for global verbose output there.
 .TP
 .B \-\-yes
 Answer confirmation prompts. Required for destructive or partial operations
