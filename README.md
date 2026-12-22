@@ -591,7 +591,8 @@ gitspace hooks revoke demo@4711
 and policy state; a member target filters to that member's hooks. `-v`/`--verbose` adds
 the definition path, an explicit config origin and the reason when policy blocks automatic
 execution; `-vv` prints the complete record including identity, checkout/source paths,
-directory and full hash. JSON always includes the complete record plus `verbose_level`.
+directory and full hash. JSON always includes the complete record; verbosity flags only affect
+text output.
 
 `hooks allow` shows each hook's kind, path and full directory hash (including a
 `changed from …` warning when a previous hash is stored) before asking for
@@ -681,7 +682,7 @@ gitspace tasks revoke vemags@4711
 `-v`/`--verbose` adds the definition path, an explicit config origin, the effective TOML
 command, description and dependencies; `-vv` prints the complete record including identity,
 checkout/source paths, script, full hash, raw trust and executability. JSON always includes
-the complete record plus `verbose_level`.
+the complete record; verbosity flags only affect text output.
 
 `tasks allow` lists each task with member, source (`script` or `toml`), path and
 full directory hash (plus a `changed from …` warning for a previous hash)

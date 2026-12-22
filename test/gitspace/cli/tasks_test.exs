@@ -329,7 +329,8 @@ defmodule Gitspace.CLI.TasksTest do
     {json, 0} = cli(["tasks", "ls", "vemags@dev", "--json"])
     data = Jason.decode!(json)["data"]
     assert data["workspace"] == "vemags@dev"
-    assert data["verbose_level"] == 0
+    refute Map.has_key?(data, "verbose")
+    refute Map.has_key?(data, "verbose_level")
     task_a = Enum.find(data["tasks"], &(&1["member"] == "a"))
     task_b = Enum.find(data["tasks"], &(&1["member"] == "b"))
 

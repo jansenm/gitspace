@@ -48,13 +48,7 @@ defmodule Gitspace.CLI.HooksCommand do
 
       level = Helpers.verbosity_level(global, opts)
 
-      {:ok,
-       %{
-         workspace: workspace.name,
-         hooks: rows,
-         verbose: level > 0,
-         verbose_level: level
-       }, &render_list/1}
+      {:ok, %{workspace: workspace.name, hooks: rows}, &render_list(&1, level)}
     end
   end
 
@@ -126,14 +120,14 @@ defmodule Gitspace.CLI.HooksCommand do
     {:error, Error.new(:usage, "usage: gitspace hooks ls|allow|revoke [target]")}
   end
 
-  defp render_list(%{hooks: []}) do
+  defp render_list(%{hooks: []}, _level) do
     IO.puts("no hooks")
   end
 
-  defp render_list(%{workspace: workspace, hooks: hooks} = data) do
+  defp render_list(%{workspace: workspace, hooks: hooks}, level) do
     IO.puts(workspace)
 
-    case list_level(data) do
+    case level do
       2 ->
         hooks
         |> Enum.map(&hook_block(&1, 2))
@@ -146,14 +140,6 @@ defmodule Gitspace.CLI.HooksCommand do
 
       _ ->
         render_list_table(hooks)
-    end
-  end
-
-  defp list_level(data) do
-    cond do
-      is_integer(Map.get(data, :verbose_level)) -> Map.get(data, :verbose_level)
-      Map.get(data, :verbose) -> 1
-      true -> 0
     end
   end
 

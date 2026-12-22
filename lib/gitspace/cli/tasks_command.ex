@@ -25,13 +25,8 @@ defmodule Gitspace.CLI.TasksCommand do
          {:ok, %{workspace: workspace, tasks: tasks}} <- Tasks.discover(config, target) do
       level = Helpers.verbosity_level(global, opts)
 
-      {:ok,
-       %{
-         workspace: workspace.name,
-         tasks: Enum.map(tasks, &task_map/1),
-         verbose: level > 0,
-         verbose_level: level
-       }, &render_list/1}
+      {:ok, %{workspace: workspace.name, tasks: Enum.map(tasks, &task_map/1)},
+       &render_list(&1, level)}
     end
   end
 
@@ -196,14 +191,14 @@ defmodule Gitspace.CLI.TasksCommand do
     }
   end
 
-  defp render_list(%{tasks: []}) do
+  defp render_list(%{tasks: []}, _level) do
     IO.puts("no tasks")
   end
 
-  defp render_list(%{workspace: workspace, tasks: tasks} = data) do
+  defp render_list(%{workspace: workspace, tasks: tasks}, level) do
     IO.puts(workspace)
 
-    case list_level(data) do
+    case level do
       2 ->
         tasks
         |> Enum.map(&task_block(&1, 2))
@@ -216,14 +211,6 @@ defmodule Gitspace.CLI.TasksCommand do
 
       _ ->
         render_list_table(tasks)
-    end
-  end
-
-  defp list_level(data) do
-    cond do
-      is_integer(Map.get(data, :verbose_level)) -> Map.get(data, :verbose_level)
-      Map.get(data, :verbose) -> 1
-      true -> 0
     end
   end
 

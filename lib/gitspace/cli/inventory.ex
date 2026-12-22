@@ -58,20 +58,14 @@ defmodule Gitspace.CLI.Inventory do
         )
 
       level = Helpers.verbosity_level(global, opts)
-      verbose = level > 0
       color = !global.no_color and Output.stdout_tty?()
 
       if opts[:summary] do
-        {:ok, %{workspaces: summarize_workspaces(rows), verbose: verbose},
+        {:ok, %{workspaces: summarize_workspaces(rows)},
          &Render.Inventory.render_ls_summary(&1, color)}
       else
-        {:ok,
-         %{
-           checkouts: rows,
-           verbose: verbose,
-           verbose_level: level,
-           paths: !!opts[:paths]
-         }, &Render.Inventory.render_ls(&1, color)}
+        {:ok, %{checkouts: rows, paths: !!opts[:paths]},
+         &Render.Inventory.render_ls(&1, color, level)}
       end
     end
   end

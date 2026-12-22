@@ -84,12 +84,14 @@ defmodule Gitspace.CLI.Render.Inventory do
     IO.puts("next: gitspace ls · gitspace doctor")
   end
 
-  def render_ls(%{paths: true, checkouts: rows}, _color) do
+  def render_ls(data, color, level \\ 0)
+
+  def render_ls(%{paths: true, checkouts: rows}, _color, _level) do
     Enum.each(rows, &IO.puts(&1.path))
   end
 
-  def render_ls(%{checkouts: rows} = data, color) do
-    case ls_level(data) do
+  def render_ls(%{checkouts: rows}, color, level) do
+    case level do
       2 ->
         rows
         |> Enum.map(&checkout_block(&1, 2))
@@ -102,14 +104,6 @@ defmodule Gitspace.CLI.Render.Inventory do
 
       _ ->
         render_ls_table(rows, color)
-    end
-  end
-
-  defp ls_level(data) do
-    cond do
-      is_integer(Map.get(data, :verbose_level)) -> Map.get(data, :verbose_level)
-      Map.get(data, :verbose) -> 1
-      true -> 0
     end
   end
 
@@ -468,7 +462,7 @@ defmodule Gitspace.CLI.Render.Inventory do
 
   def render_repo_status(%{repo: repo, checkouts: rows}) do
     IO.puts("repository #{repo}")
-    render_ls(%{checkouts: rows, verbose: false}, false)
+    render_ls(%{checkouts: rows}, false)
     render_checkout_details(rows)
   end
 
@@ -555,7 +549,7 @@ defmodule Gitspace.CLI.Render.Inventory do
     IO.puts("project #{project.name}")
     IO.puts("  path: #{project.path}")
     IO.puts("")
-    render_ls(%{checkouts: rows, verbose: false}, false)
+    render_ls(%{checkouts: rows}, false)
     render_checkout_details(rows)
   end
 

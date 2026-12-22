@@ -296,13 +296,8 @@ defmodule Gitspace.CLI.Workspace do
 
       color = !Map.get(global, :no_color, false) and Output.tty?()
 
-      {:ok,
-       %{
-         workspaces: workspaces,
-         paths: !!opts[:paths],
-         verbose: level > 0,
-         verbose_level: level
-       }, &Render.Workspace.render_list(&1, color)}
+      {:ok, %{workspaces: workspaces, paths: !!opts[:paths]},
+       &Render.Workspace.render_list(&1, color, level)}
     end
   end
 

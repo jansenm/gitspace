@@ -939,7 +939,8 @@ defmodule Gitspace.CLI.WorkspaceTest do
 
     {json, 0} = cli(["workspace", "ls", "--json"])
     data = Jason.decode!(json)["data"]
-    assert data["verbose_level"] == 0
+    refute Map.has_key?(data, "verbose")
+    refute Map.has_key?(data, "verbose_level")
     workspace = Enum.find(data["workspaces"], &(&1["name"] == "a@view"))
     assert workspace["dirty"] == 2
     assert workspace["untracked"] == 1

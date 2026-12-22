@@ -55,6 +55,9 @@ JSON output keeps stdout a single document; diagnostics, hook output and
 - `ls`/`status` checkout objects use `head_sha`, `branch`, `detached`, `path`;
   command summaries such as `co`, `push` and `rebase` use `head` for the same
   commit id when they describe a created/updated worktree.
+- `-v`/`--verbose`/`-vv` only change text rendering. JSON always carries
+  complete records and never includes renderer metadata such as `verbose` or
+  `verbose_level`.
 - `json_safe/1` converts known structs (DateTime, NaiveDateTime) and maps/lists/
   tuples; PIDs, references, functions and other unsupported runtime values raise
   instead of silently becoming `null`.
@@ -94,8 +97,8 @@ JSON output keeps stdout a single document; diagnostics, hook output and
 | `scan` | `entries` (`path`, `kind`, `repo`, `branch`, …) |
 | `link` / `unlink` | checkout metadata (`path`, `repo`, `kind`, `source`, …) |
 | `setup` | `config`, `created`, `warnings` |
-| `hooks` | `workspace`, `hooks` (`identity`, `repo`, `member`, `kind`, `origin`, `checkout`, `source_checkout`, `path`, `dir`, `hash`, `trusted`, `executable`, `policy`, `policy_reason`), `verbose_level` |
-| `tasks` | `workspace`, `tasks` (`identity`, `repo`, `member`, `name`, `origin`, `source`, `checkout`, `source_checkout`, `path`, `script`, `command`, `description`, `hash`, `trusted`, `executable`, `wants`, `needs`), `verbose_level` |
+| `hooks` | `workspace`, `hooks` (`identity`, `repo`, `member`, `kind`, `origin`, `checkout`, `source_checkout`, `path`, `dir`, `hash`, `trusted`, `executable`, `policy`, `policy_reason`) |
+| `tasks` | `workspace`, `tasks` (`identity`, `repo`, `member`, `name`, `origin`, `source`, `checkout`, `source_checkout`, `path`, `script`, `command`, `description`, `hash`, `trusted`, `executable`, `wants`, `needs`) |
 | `config` | `config_path`, `configured`, `values`, `sources`, `key`, `value`, `env_override`, bundle/import summaries |
 | `completion` | shell script text (stdout, not JSON envelope) |
 

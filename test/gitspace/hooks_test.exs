@@ -268,7 +268,8 @@ defmodule Gitspace.HooksTest do
     {output, 0} = cli(["hooks", "ls", "demo@dev", "--json"])
     data = Jason.decode!(output)["data"]
     assert data["workspace"] == "demo@dev"
-    assert data["verbose_level"] == 0
+    refute Map.has_key?(data, "verbose")
+    refute Map.has_key?(data, "verbose_level")
     hooks = data["hooks"]
     setup = Enum.find(hooks, &(&1["kind"] == "setup"))
     assert setup["repo"] == "demo"

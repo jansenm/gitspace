@@ -90,7 +90,7 @@ defmodule Gitspace.CLI.Project do
 
       level = Helpers.verbosity_level(global, opts)
 
-      {:ok, %{projects: projects, verbose: level > 0, verbose_level: level}, &render_list/1}
+      {:ok, %{projects: projects}, &render_list(&1, level)}
     end
   end
 
@@ -455,7 +455,7 @@ defmodule Gitspace.CLI.Project do
   defp project_arg(_rest, _config, usage),
     do: {:error, Error.new(:usage, "usage: #{usage}")}
 
-  defp render_list(%{projects: projects, verbose_level: level}) do
+  defp render_list(%{projects: projects}, level) do
     cond do
       level >= 2 ->
         projects

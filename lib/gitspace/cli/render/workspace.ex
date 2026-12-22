@@ -77,14 +77,16 @@ defmodule Gitspace.CLI.Render.Workspace do
     IO.puts("  marker:      #{result.marker_path}")
   end
 
-  def render_list(%{paths: true, workspaces: workspaces}, _color) do
+  def render_list(data, color, level \\ 0)
+
+  def render_list(%{paths: true, workspaces: workspaces}, _color, _level) do
     Enum.each(workspaces, fn workspace ->
       if workspace.path, do: IO.puts(workspace.path)
     end)
   end
 
-  def render_list(%{workspaces: workspaces} = data, color) do
-    case list_level(data) do
+  def render_list(%{workspaces: workspaces}, color, level) do
+    case level do
       2 ->
         workspaces
         |> Enum.map(&workspace_block(&1, 2))
@@ -97,14 +99,6 @@ defmodule Gitspace.CLI.Render.Workspace do
 
       _ ->
         render_list_table(workspaces, color)
-    end
-  end
-
-  defp list_level(data) do
-    cond do
-      is_integer(Map.get(data, :verbose_level)) -> Map.get(data, :verbose_level)
-      Map.get(data, :verbose) -> 1
-      true -> 0
     end
   end
 

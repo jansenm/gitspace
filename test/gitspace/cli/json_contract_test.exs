@@ -33,7 +33,7 @@ defmodule Gitspace.CLI.JsonContractTest do
   test "success envelopes follow the documented schema for read commands" do
     cases = [
       {["--json"], ~w(counts needs working snoozed include_snoozed refresh)},
-      {["ls", "--json"], ~w(checkouts verbose paths)},
+      {["ls", "--json"], ~w(checkouts paths)},
       {["workspace", "ls", "--json"], ~w(workspaces)},
       {["project", "ls", "--json"], ~w(projects)},
       {["repo", "ls", "--json"], ~w(repositories)},
@@ -43,8 +43,8 @@ defmodule Gitspace.CLI.JsonContractTest do
       {["log", "demo@dev", "--json"], ~w(target directions limit entries)},
       {["doctor", "--json"], ~w(checks fixes reindex summary ready)},
       {["config", "list", "--json"], ~w(config_path configured values sources)},
-      {["hooks", "ls", "demo@dev", "--json"], ~w(workspace hooks verbose_level)},
-      {["tasks", "ls", "demo@dev", "--json"], ~w(workspace tasks verbose_level)},
+      {["hooks", "ls", "demo@dev", "--json"], ~w(workspace hooks)},
+      {["tasks", "ls", "demo@dev", "--json"], ~w(workspace tasks)},
       {
         ["env", "demo@dev", "--json"],
         ~w(mode path context entries files layers watch warnings)
@@ -61,6 +61,12 @@ defmodule Gitspace.CLI.JsonContractTest do
         assert Map.has_key?(decoded["data"], field),
                "#{inspect(args)} is missing data.#{field}"
       end
+
+      refute Map.has_key?(decoded["data"], "verbose"),
+             "#{inspect(args)} should not expose renderer metadata in JSON"
+
+      refute Map.has_key?(decoded["data"], "verbose_level"),
+             "#{inspect(args)} should not expose renderer metadata in JSON"
     end
   end
 

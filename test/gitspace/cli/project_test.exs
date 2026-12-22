@@ -182,8 +182,8 @@ defmodule Gitspace.CLI.ProjectTest do
 
     {json, 0} = cli(["project", "ls", "--json"])
     data = Jason.decode!(json)["data"]
-    assert data["verbose"] == false
-    assert data["verbose_level"] == 0
+    refute Map.has_key?(data, "verbose")
+    refute Map.has_key?(data, "verbose_level")
     project = Enum.find(data["projects"], &(&1["name"] == "verbose-project"))
     assert Enum.map(project["repos"], & &1["slug"]) == ["a", "b", "vemags"]
     assert project["config_repo"]["slug"] == "c"
@@ -198,7 +198,7 @@ defmodule Gitspace.CLI.ProjectTest do
 
     {json_verbose, 0} = cli(["project", "ls", "-vv", "--json"])
     verbose_data = Jason.decode!(json_verbose)["data"]
-    assert verbose_data["verbose_level"] == 2
+    assert verbose_data == data
     verbose_project = Enum.find(verbose_data["projects"], &(&1["name"] == "verbose-project"))
     assert verbose_project["repo_count"] == nil
     assert Enum.map(verbose_project["repos"], & &1["slug"]) == ["a", "b", "vemags"]

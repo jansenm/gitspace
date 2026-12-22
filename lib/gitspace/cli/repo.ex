@@ -193,11 +193,9 @@ defmodule Gitspace.CLI.Repo do
         end)
 
       level = Helpers.verbosity_level(global, opts)
-      verbose = level > 0
       color = !Map.get(global, :no_color, false) and Output.stdout_tty?()
 
-      {:ok, %{repositories: repositories, verbose: verbose, verbose_level: level},
-       &render_list(&1, color)}
+      {:ok, %{repositories: repositories}, &render_list(&1, color, level)}
     end
   end
 
@@ -361,8 +359,8 @@ defmodule Gitspace.CLI.Repo do
     IO.puts("  checkout:  #{data.checkout}")
   end
 
-  defp render_list(%{repositories: repositories} = data, color) do
-    case list_level(data) do
+  defp render_list(%{repositories: repositories}, color, level) do
+    case level do
       2 ->
         repositories
         |> Enum.map(&repo_block(&1, 2))
@@ -375,14 +373,6 @@ defmodule Gitspace.CLI.Repo do
 
       _ ->
         render_list_table(repositories, color)
-    end
-  end
-
-  defp list_level(data) do
-    cond do
-      is_integer(Map.get(data, :verbose_level)) -> Map.get(data, :verbose_level)
-      Map.get(data, :verbose) -> 1
-      true -> 0
     end
   end
 
