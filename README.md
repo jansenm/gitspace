@@ -36,7 +36,7 @@ Further documentation:
 or redirect stdout). Those exceptions return a usage error (exit 2) when combined with
 `--json` and are listed by `gitspace help` and `gitspace help <command>`.
 
-580 checks (576 tests, 4 properties) in ~159 s.
+581 checks (577 tests, 4 properties) in ~185 s.
 
 ## Commands
 
@@ -386,6 +386,14 @@ block per branch with kind, short commit, date, subject and note, and `-vv` adds
 raw default/checked-out fields and complete record. JSON always contains complete branch
 records regardless of verbosity. `--match` and `--regex` are mutually exclusive and filter by
 branch name. Filters apply to local and remote branches as well as tags.
+
+## Scanning
+
+`gitspace scan [PATH...]` discovers existing clones, worktrees and bare repositories without
+changing them. The default table shows `KIND`, `REPO`, `BRANCH`, `INDEXED` and `PATH`; `-v`
+prints one block per repository with kind, repository, branch, short head, indexed state and
+remote URL, and `-vv` prints the complete record including repo key/slug and full head. JSON
+always contains complete entry records.
 
 ## Environment and shells
 

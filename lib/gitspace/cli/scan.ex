@@ -3,8 +3,9 @@ defmodule Gitspace.CLI.Scan do
 
   alias Gitspace.{Error, Scan}
   alias Gitspace.CLI.{Helpers, Output}
+  alias Gitspace.CLI.Render.Common
 
-  def scan(_global, args) do
+  def scan(global, args) do
     with {:ok, opts, paths} <- Helpers.parse(args, strict_scan()),
          {:ok, config} <- Helpers.load_config(),
          :ok <- Helpers.start_index(config),
@@ -13,7 +14,9 @@ defmodule Gitspace.CLI.Scan do
              max_depth: opts[:max_depth] || 6,
              exclude: List.wrap(opts[:exclude] || [])
            ) do
-      {:ok, %{entries: entries}, &render_scan/1}
+      level = Helpers.verbosity_level(global, opts)
+
+      {:ok, %{entries: entries}, &render_scan(&1, level)}
     end
   end
 
@@ -43,7 +46,7 @@ defmodule Gitspace.CLI.Scan do
   end
 
   defp strict_scan,
-    do: [max_depth: :integer, exclude: :keep] ++ Helpers.global_strict()
+    do: [max_depth: :integer, exclude: :keep, verbose: :boolean] ++ Helpers.global_strict()
 
   defp strict_link, do: [repo: :string] ++ Helpers.global_strict()
 
@@ -62,20 +65,66 @@ defmodule Gitspace.CLI.Scan do
     }
   end
 
-  defp render_scan(%{entries: entries}) do
+  defp render_scan(%{entries: entries}, level) do
+    Output.render_list(level, entries,
+      table: &render_scan_table/1,
+      overview: &scan_block(&1, 1),
+      complete: &scan_block(&1, 2)
+    )
+  end
+
+  defp render_scan_table(entries) do
     Output.table(
       ["KIND", "REPO", "BRANCH", "INDEXED", "PATH"],
       Enum.map(entries, fn entry ->
         [
-          entry.kind,
-          entry.indexed_repo || entry.repo_slug,
-          entry.branch || "(detached)",
+          entry.kind || "-",
+          entry.indexed_repo || entry.repo_slug || "-",
+          scan_branch(entry),
           if(entry.indexed, do: "yes", else: "no"),
-          entry.path
+          entry.path || "-"
         ]
       end)
     )
   end
+
+  defp scan_block(entry, 1) do
+    fields =
+      [
+        {"kind", entry.kind || "-"},
+        {"repo", entry.indexed_repo || entry.repo_slug || "-"},
+        {"branch", scan_branch(entry)},
+        {"head", Common.short_hash(entry.head)},
+        {"indexed", if(entry.indexed, do: "yes", else: "no")}
+      ] ++
+        Output.optional_field("remote", entry.remote_url)
+
+    Output.block(entry.path || "-", fields)
+  end
+
+  defp scan_block(entry, 2) do
+    fields = [
+      {"path", entry.path || "-"},
+      {"kind", entry.kind || "-"},
+      {"branch", entry.branch || "-"},
+      {"detached", if(entry.detached, do: "yes", else: "no")},
+      {"head", entry.head || "-"},
+      {"remote URL", entry.remote_url || "-"},
+      {"repo key", entry.repo_key || "-"},
+      {"repo slug", entry.repo_slug || "-"},
+      {"indexed", if(entry.indexed, do: "yes", else: "no")},
+      {"indexed repo", entry.indexed_repo || "-"}
+    ]
+
+    Output.block(entry.path || "-", fields)
+  end
+
+  defp scan_branch(%{branch: branch}) when is_binary(branch), do: branch
+
+  defp scan_branch(%{head: head}) when is_binary(head),
+    do: "(detached #{String.slice(head, 0, 7)})"
+
+  defp scan_branch(_entry), do: "(detached)"
 
   defp render_link(data) do
     action = if data.reused, do: "already indexed", else: "linked"

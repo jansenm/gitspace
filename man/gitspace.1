@@ -900,8 +900,16 @@ registers repositories without fetching; without a terminal
 .B \-\-yes
 is required.
 .TP
-.B gitspace scan [PATH...] [\-\-max-depth N] [\-\-exclude GLOB]
-Report existing clones and worktrees without changing anything.
+.B gitspace scan [PATH...] [\-\-max-depth N] [\-\-exclude GLOB] [\-\-verbose|\-v|\-vv]
+Report existing clones and worktrees without changing anything. The default
+table shows KIND, REPO, BRANCH, INDEXED and PATH. With
+.B \-v
+or
+.BR \-\-verbose ,
+print one block per repository with kind, repository, branch, short head,
+indexed state and remote URL; with
+.B \-vv
+print the complete record. JSON always contains the complete entry records.
 .TP
 .B gitspace link PATH [\-\-repo NAME]
 Index an existing checkout as an external checkout.

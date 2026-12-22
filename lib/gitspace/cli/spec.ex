@@ -993,8 +993,11 @@ defmodule Gitspace.CLI.Spec do
       aliases: [],
       group: :maintain,
       summary: "discover existing clones and worktrees",
-      usage: ["gitspace scan [path...] [--max-depth N] [--exclude GLOB]"],
-      flags: [max_depth: :integer, exclude: :keep],
+      usage: [
+        "gitspace scan [path...] [--max-depth N] [--exclude GLOB]",
+        "              [--verbose|-v|-vv]"
+      ],
+      flags: [max_depth: :integer, exclude: :keep, verbose: :boolean],
       subcommands: [],
       hidden: false
     },

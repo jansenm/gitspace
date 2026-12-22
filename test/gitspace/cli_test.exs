@@ -460,6 +460,63 @@ defmodule Gitspace.CLITest do
     assert workspace["labels"] == ["jira-123"]
   end
 
+  test "scan has compact, -v and -vv views and complete JSON", %{path: path} do
+    scan_root = Path.dirname(path)
+
+    {plain, 0} = cli(["scan", scan_root])
+    assert plain =~ "KIND"
+    assert plain =~ "REPO"
+    assert plain =~ "BRANCH"
+    assert plain =~ "INDEXED"
+    assert plain =~ "PATH"
+    assert plain =~ ~r/worktree\s+\S+\s+feature_JENKINS-123\s+yes/m
+    refute plain =~ "remote URL"
+
+    {verbose, 0} = cli(["scan", scan_root, "-v"])
+    assert verbose =~ ~r/^#{Regex.escape(path)}$/m
+    assert verbose =~ ~r/^  kind:\s+worktree$/m
+    assert verbose =~ ~r/^  repo:\s+\S+$/m
+    assert verbose =~ ~r/^  branch:\s+feature_JENKINS-123$/m
+    assert verbose =~ ~r/^  head:\s+[0-9a-f]+$/m
+    assert verbose =~ ~r/^  indexed:\s+yes$/m
+    refute verbose =~ "repo key:"
+    refute verbose =~ "detached:"
+
+    {complete, 0} = cli(["scan", scan_root, "-vv"])
+    assert complete =~ ~r/^  path:\s+#{Regex.escape(path)}$/m
+    assert complete =~ ~r/^  detached:\s+no$/m
+    assert complete =~ ~r/^  remote URL:/m
+    assert complete =~ ~r/^  repo key:\s+/m
+    assert complete =~ ~r/^  repo slug:\s+\S+$/m
+    assert complete =~ ~r/^  indexed repo:/m
+
+    {json, 0} = cli(["scan", scan_root, "--json"])
+    {verbose_json, 0} = cli(["scan", scan_root, "-v", "--json"])
+    {complete_json, 0} = cli(["scan", scan_root, "-vv", "--json"])
+    data = Jason.decode!(json)["data"]
+
+    assert Enum.any?(
+             data["entries"],
+             &(&1["path"] == path and &1["branch"] == "feature_JENKINS-123")
+           )
+
+    assert data == Jason.decode!(verbose_json)["data"]
+    assert data == Jason.decode!(complete_json)["data"]
+    refute Map.has_key?(data, "verbose")
+
+    {{code, stderr}, stdout} =
+      ExUnit.CaptureIO.with_io(fn ->
+        ExUnit.CaptureIO.with_io(:stderr, fn ->
+          Gitspace.CLI.run(["scan", scan_root, "-v"])
+        end)
+      end)
+
+    assert code == 0
+    refute stderr =~ "git"
+    refute stderr =~ "$ ("
+    assert stdout =~ "kind:"
+  end
+
   test "doctor reports a clean environment as JSON" do
     {output, 0} = cli(["doctor", "--json"])
     data = Jason.decode!(output)["data"]

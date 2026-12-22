@@ -361,7 +361,7 @@ defmodule Gitspace.CLI do
   # output (for example while --refresh computes status).
   defp view_verbose_command?(args) do
     case command_name(args) do
-      command when command in ~w(ls show) ->
+      command when command in ~w(ls show scan) ->
         true
 
       command when command in ~w(project workspace repo hooks tasks) ->
@@ -898,7 +898,13 @@ defmodule Gitspace.CLI do
       "scan" ->
         """
         USAGE
-          gitspace scan [path...] [--max-depth N] [--exclude GLOB]
+          gitspace scan [path...] [--max-depth N] [--exclude GLOB] [--verbose|-v|-vv]
+
+        Reports existing clones, worktrees and bare repositories without changing
+        anything. The default table shows KIND, REPO, BRANCH, INDEXED and PATH.
+        -v/--verbose prints one block per repository with kind, repository, branch,
+        short head, indexed state and remote URL; -vv prints the complete record.
+        JSON always contains the complete entry records.
         """
 
       "link" ->
