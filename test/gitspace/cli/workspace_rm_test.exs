@@ -65,6 +65,21 @@ defmodule Gitspace.CLI.WorkspaceRmTest do
     end
   end
 
+  test "workspace rm works when the workspace directory is already gone", %{config: config} do
+    {:ok, workspace} = Workspaces.get(config, "vemags@dev")
+    workspace_dir = Path.dirname(workspace.marker_path)
+    File.rm_rf!(workspace_dir)
+    refute File.dir?(workspace_dir)
+
+    {output, 0} = cli(["workspace", "rm", "vemags@dev", "--yes", "--json"])
+    data = Jason.decode!(output)["data"]
+
+    assert data["tombstoned"]
+    assert data["failures"] == []
+    assert {:error, _} = Workspaces.get(config, "vemags@dev")
+    assert Workspaces.list(config) == []
+  end
+
   test "archives the workspace marker in trash before tombstoning", %{config: config} do
     {:ok, workspace} = Workspaces.get(config, "vemags@dev")
     workspace_dir = Path.dirname(workspace.marker_path)
