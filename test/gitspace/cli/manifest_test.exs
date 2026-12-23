@@ -104,7 +104,8 @@ defmodule Gitspace.CLI.ManifestTest do
     {_, 0} = cli(["workspace", "new", "borrow", "--borrow", "a@main", "--json"])
 
     {output, 0} = cli(["workspace", "manifest", "a@borrow", "--json"])
-    [member] = Jason.decode!(output)["data"]["members"]
+    data = Jason.decode!(output)["data"]
+    [member] = data["members"]
 
     assert member["ownership"] == "borrowed"
     assert member["rel_path"] == nil
@@ -117,6 +118,63 @@ defmodule Gitspace.CLI.ManifestTest do
     assert member["ref"] == "main"
     assert File.dir?(member["git_dir"])
     assert File.dir?(member["git_common_dir"])
+
+    assert data["shape"] == [
+             %{
+               "name" => "a",
+               "repo_identity" => Repos.get!(config, "a").remote_key,
+               "ownership" => "borrowed",
+               "role" => nil,
+               "location" => Path.expand(member["path"])
+             }
+           ]
+  end
+
+  test "missing or invalid marker falls back to indexed branch metadata", %{} do
+    {_, 0} = cli(["workspace", "new", "marker", "--own", "a@main", "--json"])
+    {output, 0} = cli(["workspace", "manifest", "a@marker", "--json"])
+    data = Jason.decode!(output)["data"]
+    root = data["path"]
+    [member] = data["members"]
+
+    assert member["ref"] == "main"
+    assert member["base"] == "origin/main"
+
+    marker = Path.join(root, ".gitspace.json")
+    File.write!(marker, "not json\n")
+
+    {invalid, 0} = cli(["workspace", "manifest", "a@marker", "--json"])
+    invalid_member = hd(Jason.decode!(invalid)["data"]["members"])
+    assert invalid_member["ref"] == invalid_member["branch"]
+    assert invalid_member["base"] == "origin/main"
+
+    File.rm!(marker)
+
+    {missing, 0} = cli(["workspace", "manifest", "a@marker", "--json"])
+    missing_member = hd(Jason.decode!(missing)["data"]["members"])
+    assert missing_member["ref"] == missing_member["branch"]
+    assert missing_member["base"] == "origin/main"
+  end
+
+  test "broken .git metadata and missing checkouts report not_found" do
+    {_, 0} = cli(["workspace", "new", "broken", "--own", "a@main", "--json"])
+    {output, 0} = cli(["workspace", "manifest", "a@broken", "--json"])
+    root = Jason.decode!(output)["data"]["path"]
+    member = Path.join(root, "a")
+
+    File.write!(Path.join(member, ".git"), "not a gitfile\n")
+
+    {broken, 3} = cli(["workspace", "manifest", "a@broken", "--json"])
+    error = Jason.decode!(broken)["error"]
+    assert error["code"] == "not_found"
+    assert error["hint"] =~ "gitspace doctor reindex"
+
+    File.rm_rf!(member)
+
+    {missing, 3} = cli(["workspace", "manifest", "a@broken", "--json"])
+    error = Jason.decode!(missing)["error"]
+    assert error["code"] == "not_found"
+    assert error["hint"] =~ "gitspace doctor reindex"
   end
 
   test "target resolution matches show and status, including omitted target" do
@@ -167,16 +225,18 @@ defmodule Gitspace.CLI.ManifestTest do
   test "manifest -v stays a view flag while --trace still traces git" do
     {_, 0} = cli(["workspace", "new", "demo", "--own", "a", "--json"])
 
-    {{code, stderr}, _stdout} =
-      ExUnit.CaptureIO.with_io(fn ->
-        ExUnit.CaptureIO.with_io(:stderr, fn ->
-          Gitspace.CLI.run(["workspace", "manifest", "a@demo", "-v", "--json"])
+    for flag <- ["-v", "--verbose"] do
+      {{code, stderr}, _stdout} =
+        ExUnit.CaptureIO.with_io(fn ->
+          ExUnit.CaptureIO.with_io(:stderr, fn ->
+            Gitspace.CLI.run(["workspace", "manifest", "a@demo", flag, "--json"])
+          end)
         end)
-      end)
 
-    assert code == 0
-    refute stderr =~ "$ ("
-    refute stderr =~ "git"
+      assert code == 0
+      refute stderr =~ "$ ("
+      refute stderr =~ "git"
+    end
 
     {{code, stderr}, _stdout} =
       ExUnit.CaptureIO.with_io(fn ->
