@@ -116,6 +116,7 @@ defmodule Gitspace.Inventory do
       members
       |> Enum.flat_map(& &1.risk.reasons)
       |> Enum.uniq()
+      |> maybe_add_workspace_missing(workspace)
 
     {project, topic} = Workspaces.parts(workspace)
     snoozed = Workspaces.snoozed?(workspace)
@@ -149,6 +150,22 @@ defmodule Gitspace.Inventory do
         |> Enum.reject(&is_nil/1)
         |> Enum.max_by(&DateTime.to_unix/1, fn -> nil end)
     }
+  end
+
+  # A workspace directory can vanish without gitspace (rm -rf); warn in the
+  # inbox even while the cached checkout status still looks healthy.
+  defp maybe_add_workspace_missing(reasons, workspace) do
+    case Map.get(workspace, :marker_path) do
+      marker when is_binary(marker) and marker != "" ->
+        if File.dir?(Path.dirname(marker)) do
+          reasons
+        else
+          Enum.uniq(reasons ++ ["workspace directory missing"])
+        end
+
+      _ ->
+        reasons
+    end
   end
 
   @spec checkout_row(Config.t(), Checkout.t(), map() | nil, map()) :: map()

@@ -1,7 +1,7 @@
 defmodule Gitspace.InventoryTest do
   use Gitspace.IndexCase, async: false
 
-  alias Gitspace.{Checkouts, Fixtures, Inventory, Repos}
+  alias Gitspace.{Checkouts, Create, Fixtures, Inventory, Repos}
 
   defp orphan_checkout!(config, repo, state) do
     path = Path.join([config.projects_root, "loose", repo.slug])
@@ -67,5 +67,19 @@ defmodule Gitspace.InventoryTest do
     assert [%{kind: :checkout, id: id, risk: %{at_risk: true}}] = inbox.needs
     assert id == checkout.id
     assert inbox.working == []
+  end
+
+  test "inbox warns when a workspace directory is missing", %{config: config} do
+    source = Fixtures.source_repo!()
+    {:ok, _repo} = Repos.add(config, Fixtures.repo_url(source), name: "demo")
+    assert {:ok, workspace} = Create.co(config, "demo", "main")
+
+    File.rm_rf!(workspace.path)
+
+    inbox = Inventory.inbox(config)
+
+    assert Enum.any?(inbox.needs, fn row ->
+             row.kind == :workspace and "workspace directory missing" in row.reasons
+           end)
   end
 end
