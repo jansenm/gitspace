@@ -91,7 +91,7 @@ JSON output keeps stdout a single document; diagnostics, hook output and
 | `push` | `entries` (`handle`, `path`, `repo`, `ownership`, `status`, `remote`, `branch`, `upstream`, `commits`, `reason`, `hint`, `note`, `force`) |
 | `rebase` | `mode`, `fetched`, `entries` (`handle`, `path`, `repo`, `ownership`, `status`, `branch`, `upstream`, `old_head`, `new_head`, `commits`, `files`, `hint`) |
 | `base` | `entries` (`handle`, `repo`, `path`, `branch`, `base`, `source`) |
-| `workspace` | subcommands: create/update result (`marker_path`, `members`, …), `workspaces`, env entries/path (`kind`, `path`, `values`), labels, lifecycle summaries |
+| `workspace` | subcommands: create/update result (`marker_path`, `members`, …), `workspaces`, `manifest` (`workspace`, `project`, `topic`, `path`, `marker_path`, `labels`, `description`, `members`, `shape`), env entries/path (`kind`, `path`, `values`), labels, lifecycle summaries |
 | `project` | `projects` / `project`, `repos`, `workspace_names`, `config_repo`, `branch_template`, `default_ref`, env/secret `entries`, `path`, `kind`, `values` |
 | `repo` | `repos` / `repo`, `checkouts`, `branches`, fetch/add/remove summaries |
 | `doctor` | check/fix/reindex/debug/keep reports (`ok`, `checks`, `issues`, `applied`, `reindex`, …) |
@@ -106,3 +106,37 @@ JSON output keeps stdout a single document; diagnostics, hook output and
 `config export` writes the raw bundle (`schema_version`, `app`, `exported_at`,
 `projects`, `repos`, `skipped`) and `config import` returns a summary with
 `repos`, `projects`, `warnings`, `env_files`, `secret_examples`, `created_repos`.
+
+## Workspace manifest
+
+`gitspace workspace manifest [TARGET] --json` describes one workspace from the
+normal index/read model. It uses the same target resolution and errors as
+`show`, `status` and `ls` (workspace name, topic, `project/topic`, path or
+omitted for the current directory; ambiguity is an error). It does not mutate
+workspaces, markers or checkouts. Without a target, the workspace containing
+the current directory is used. A missing or empty index reports a normal
+`not_found` error with a `gitspace doctor reindex` hint.
+
+`data` fields:
+
+- `workspace`, `project`, `topic`, `path`, `marker_path`, `labels`, `description`
+- `members`: list of `name`, `repo`, `remote_key`, `ownership`, `role`,
+  `rel_path`, `path`, `branch`, `ref`, `base`, `head_sha`, `git_dir`,
+  `git_common_dir`
+- `shape`: deterministically sorted list of member shape records
+
+`members` is sorted by name/repo. `labels` is sorted. Owned members carry
+`rel_path` relative to the workspace root and their absolute `path`; borrowed
+members carry their absolute `path` and `rel_path: null`. Branch, head, labels,
+role and `remote_key` come from the index read model; `ref` and the recorded
+`base` come from the existing workspace marker and branch config. `git_dir` and
+`git_common_dir` are resolved from the checkout's `.git` file or directory and
+`commondir`.
+
+`shape` records are `{name, repo_identity, ownership, role, location}` where
+`repo_identity` is `remote_key` (falling back to the repository slug) and
+`location` is the owned `rel_path` or the normalized absolute borrowed path.
+Comparing shapes for move/fork compatibility is the consumer's job; gitspace
+only emits the deterministic shape. On `-v`/`--verbose`/`-vv` the command stays
+a list-like view and does not turn git tracing on; `--trace`/`--trace-git`
+still prints git argv on stderr.

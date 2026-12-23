@@ -65,7 +65,8 @@ defmodule Gitspace.CLI.Spec do
     "push" => "push <target>...",
     "rebase" => "rebase [target...]",
     "base" => "base <target> [<ref>]",
-    "workspace" => "workspace new|add|env|label|setup|destroy|ls|edit|snooze|unsnooze|rm",
+    "workspace" =>
+      "workspace new|add|env|label|manifest|setup|destroy|ls|edit|snooze|unsnooze|rm",
     "project" => "project new|env|secret|ls|edit|add|remove|rm",
     "repo" => "repo init|import|add|ls|branches|fetch|rm|alias|set-url",
     "doctor" => "doctor check|fix|reindex|debug|keep",
@@ -513,6 +514,15 @@ defmodule Gitspace.CLI.Spec do
             refresh: :boolean,
             verbose: :boolean
           ],
+          subcommands: [],
+          hidden: false
+        },
+        %{
+          name: "manifest",
+          aliases: [],
+          summary: "print the indexed workspace manifest",
+          usage: ["gitspace workspace manifest [TARGET] [--json]"],
+          flags: [],
           subcommands: [],
           hidden: false
         },

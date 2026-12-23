@@ -368,7 +368,8 @@ defmodule Gitspace.CLI do
         subcommand(args) == "ls" or
           case command do
             "workspace" ->
-              match?([parent, "ls" | _] when parent in ["env", "label"], command_tokens(args))
+              subcommand(args) == "manifest" or
+                match?([parent, "ls" | _] when parent in ["env", "label"], command_tokens(args))
 
             "project" ->
               subcommand(args) == "show" or

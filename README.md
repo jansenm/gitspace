@@ -19,7 +19,7 @@ Further documentation:
 
 | Area | Commands |
 |---|---|
-| Creation | `checkout` (`co`), `workspace new|add|setup|destroy|label|edit|snooze|unsnooze|rm`, `workspace env edit|ls|path`, `project new|edit|add|remove|rm|ls`, `project env|secret edit|ls|path`, `repo init|import|add` |
+| Creation | `checkout` (`co`), `workspace new|add|setup|destroy|label|edit|snooze|unsnooze|rm`, `workspace manifest`, `workspace env edit|ls|path`, `project new|edit|add|remove|rm|ls`, `project env|secret edit|ls|path`, `repo init|import|add` |
 | Work and automation | `exec`, `run`, `tasks init|ls|allow|revoke`, `hooks ls|allow|revoke`, `config list|get|set|export|import` |
 | Setup and health | `setup`, `doctor check|fix|reindex|debug`, `doctor keep ls|prune` |
 | Completion | `completion bash|zsh|fish` |
@@ -36,7 +36,7 @@ Further documentation:
 or redirect stdout). Those exceptions return a usage error (exit 2) when combined with
 `--json` and are listed by `gitspace help` and `gitspace help <command>`.
 
-585 checks (581 tests, 4 properties) in ~176 s.
+591 checks (587 tests, 4 properties) in ~173 s.
 
 ## Commands
 
@@ -277,6 +277,27 @@ command completes the workspace. `--fetch` is opt-in and only runs when a reques
 missing. Warm mirrors work offline.
 
 The marker lives at `<project.path>/<topic>/.gitspace.json`, outside every member checkout.
+
+### Workspace manifest for external tools
+
+`gitspace workspace manifest [TARGET] --json` describes one workspace for
+machine consumers such as the coding agent. It uses the normal index/read model
+and the same target resolution and errors as `show`, `status` and `ls`; it
+never mutates workspaces, markers or checkouts.
+
+```sh
+gitspace workspace manifest demo@4711 --json
+gitspace workspace manifest . --json
+```
+
+The data contains workspace, project, topic, path, marker path, labels,
+description, members and a deterministic sorted `shape`. Owned member paths are
+reported as `rel_path` relative to the workspace root; borrowed members report
+their absolute path and `rel_path: null`. `git_dir` and `git_common_dir` are
+resolved from each checkout's `.git` file or directory and `commondir`.
+Branch, head, labels, role and `remote_key` come from the index; `ref` and the
+recorded `base` come from the existing marker and branch config. If the index is
+missing or empty, the error points to `gitspace doctor reindex`.
 
 ## Repository aliases, mirrors and collisions
 

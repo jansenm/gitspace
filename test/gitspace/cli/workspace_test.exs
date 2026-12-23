@@ -1225,7 +1225,7 @@ defmodule Gitspace.CLI.WorkspaceTest do
   test "help covers co and workspace" do
     {top, 0} = cli(["--help"])
     assert top =~ "checkout <project>[@<ref>]"
-    assert top =~ "workspace new|add|env|label|setup|destroy|ls|edit|snooze|unsnooze|rm"
+    assert top =~ "workspace new|add|env|label|manifest|setup|destroy|ls|edit|snooze|unsnooze|rm"
     assert top =~ "doctor check|fix|reindex|debug|keep"
 
     {co, 0} = cli(["co", "--help"])

@@ -60,6 +60,37 @@ defmodule Gitspace.CLI.Render.Workspace do
     IO.puts("unsnoozed #{result.workspace}")
   end
 
+  def render_manifest(data) do
+    fields = [
+      {"project", data.project || "-"},
+      {"topic", data.topic || "-"},
+      {"path", data.path},
+      {"marker", data.marker_path},
+      {"labels", Common.labels_label(data.labels)},
+      {"description", data.description || "-"}
+    ]
+
+    IO.puts(Output.block(data.workspace, fields))
+
+    if data.members != [] do
+      IO.puts("")
+
+      Output.table(
+        ["MEMBER", "OWN", "REPO", "BRANCH", "REF", "PATH"],
+        Enum.map(data.members, fn member ->
+          [
+            member.name || member.repo || "-",
+            member.ownership,
+            member.repo || "-",
+            member.branch || "(detached)",
+            member.ref || "-",
+            member.path
+          ]
+        end)
+      )
+    end
+  end
+
   def render_edit(result) do
     labels = if result.labels == [], do: "(none)", else: Enum.join(result.labels, ", ")
 

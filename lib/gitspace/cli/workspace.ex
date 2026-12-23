@@ -1,7 +1,7 @@
 defmodule Gitspace.CLI.Workspace do
   @moduledoc false
 
-  alias Gitspace.{Create, Env, Error, Hooks, Teardown, Workspaces}
+  alias Gitspace.{Config, Create, Env, Error, Hooks, Manifest, Teardown, Workspaces}
   # CLI adapter for inbox/ls/status; the domain read models are Gitspace.Inventory.
   alias Gitspace.Inventory, as: CoreInventory
 
@@ -27,6 +27,7 @@ defmodule Gitspace.CLI.Workspace do
       ["destroy" | rest] -> lifecycle(global, rest, :destroy)
       ["status" | rest] -> status(global, rest)
       ["ls" | rest] -> list(global, rest)
+      ["manifest" | rest] -> manifest(rest)
       ["edit" | rest] -> edit(global, rest)
       ["snooze" | rest] -> snooze(rest)
       ["unsnooze" | rest] -> unsnooze(rest)
@@ -261,6 +262,29 @@ defmodule Gitspace.CLI.Workspace do
       hint: "fix the reported members and re-run; existing members are untouched",
       details: Map.put(result, :failures, Enum.map(failures, &Map.drop(&1, [:error])))
     )
+  end
+
+  defp manifest(args) do
+    with {:ok, _opts, rest} <- Helpers.parse(args, Helpers.global_strict()),
+         {:ok, target} <-
+           Helpers.single_target(rest, "gitspace workspace manifest [TARGET] [--json]"),
+         {:ok, config} <- Helpers.load_config(),
+         :ok <- require_index(config),
+         :ok <- Helpers.start_index(config),
+         {:ok, data} <- Manifest.build(config, target) do
+      {:ok, data, &Render.Workspace.render_manifest/1}
+    end
+  end
+
+  defp require_index(config) do
+    if File.regular?(Config.db_path(config)) do
+      :ok
+    else
+      {:error,
+       Error.new(:not_found, "gitspace index is not initialized",
+         hint: "run `gitspace doctor reindex`"
+       )}
+    end
   end
 
   defp list(global, args) do
@@ -835,6 +859,7 @@ defmodule Gitspace.CLI.Workspace do
       gitspace workspace unsnooze <workspace>
       gitspace workspace ls [--project P] [--label L] [--all] [--snoozed]
                             [--refresh] [--verbose|-v|-vv] [--paths] [--json]
+      gitspace workspace manifest [TARGET] [--json]
       gitspace workspace label add|rm|set <workspace> ...
       gitspace workspace label ls <workspace> [--verbose|-v|-vv]
       gitspace workspace env edit|ls|path [<workspace>] [--local]
@@ -900,6 +925,14 @@ defmodule Gitspace.CLI.Workspace do
       branch). Zero counts render as a dash; stale or missing status renders
       as `?`. Counters use the cached status; add `--refresh` (or run
       `gitspace ls --refresh`) to update it before printing.
+
+    MANIFEST
+      `workspace manifest` prints a machine-readable view of one workspace from
+      the normal index/read model, using the same target resolution as show and
+      status. It never mutates workspaces, markers or checkouts. Owned paths
+      are relative to the workspace root; borrowed paths are absolute. Git
+      directories are resolved from each checkout's .git file or directory and
+      commondir. A missing or empty index points to `gitspace doctor reindex`.
 
     MEMBER DIRECTORIES
       Top-level by default. Use --as repo=name to choose a member directory.

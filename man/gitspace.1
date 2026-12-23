@@ -512,6 +512,35 @@ Both use the cached status; pass
 .BR "gitspace ls \-\-refresh" )
 to update it before printing.
 .TP
+.B gitspace workspace manifest [TARGET] [\-\-json]
+Print a machine-readable view of one workspace from the normal index/read
+model. TARGET accepts the same workspace names, topics, project/topic
+selectors and paths as
+.BR show ,
+.B status
+and
+.BR "workspace ls" ;
+ambiguity is an error, and omitting TARGET uses the workspace containing the
+current directory. The command never mutates workspaces, markers or
+checkouts.
+.sp
+The JSON data contains workspace, project, topic, path, marker_path, labels,
+description, members and a deterministically sorted shape. Each member has
+name, repo, remote_key, ownership, role, rel_path, path, branch, ref, base,
+head_sha, git_dir and git_common_dir. Owned members report rel_path relative
+to the workspace root; borrowed members report their absolute path and a null
+rel_path. Branch, head, labels, role and remote_key come from the index;
+ref and the recorded branch base come from the existing marker and branch
+config. git_dir and git_common_dir are resolved from the checkout's .git
+file or directory and commondir. A missing or empty index reports a normal
+error with a
+.B "gitspace doctor reindex"
+hint. With
+.B \-v
+or
+.BR \-\-verbose ,
+the command stays a list-like view and does not enable git tracing.
+.TP
 .B gitspace workspace rm WORKSPACE[:MEMBER] [\-\-force] [\-\-delete-branch] [\-\-destroy|\-\-no\-destroy] [\-\-dry\-run] [\-\-yes] [\-\-json]
 Remove a workspace or one member. For a full workspace removal,
 .B \-\-destroy
