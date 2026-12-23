@@ -110,12 +110,13 @@ JSON output keeps stdout a single document; diagnostics, hook output and
 ## Workspace manifest
 
 `gitspace workspace manifest [TARGET] --json` describes one workspace from the
-normal index/read model. It uses the same target resolution and errors as
-`show`, `status` and `ls` (workspace name, topic, `project/topic`, path or
-omitted for the current directory; ambiguity is an error). It does not mutate
-workspaces, markers or checkouts. Without a target, the workspace containing
-the current directory is used. A missing or empty index reports a normal
-`not_found` error with a `gitspace doctor reindex` hint.
+normal index/read model. It uses the same workspace target resolution and
+errors as `show`, `status` and `ls` (workspace name, topic, `project/topic`,
+path or omitted for the current directory; ambiguity is an error). Project
+targets are rejected with a usage error. It does not mutate workspaces,
+markers or checkouts. Without a target, the workspace containing the current
+directory is used. A missing or empty index reports a normal `not_found` error
+with a `gitspace doctor reindex` hint.
 
 `data` fields:
 

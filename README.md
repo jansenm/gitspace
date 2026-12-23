@@ -282,8 +282,9 @@ The marker lives at `<project.path>/<topic>/.gitspace.json`, outside every membe
 
 `gitspace workspace manifest [TARGET] --json` describes one workspace for
 machine consumers such as the coding agent. It uses the normal index/read model
-and the same target resolution and errors as `show`, `status` and `ls`; it
-never mutates workspaces, markers or checkouts.
+and the same workspace target resolution and errors as `show`, `status` and
+`ls`; project targets are rejected with a usage error, as for other workspace
+commands. It never mutates workspaces, markers or checkouts.
 
 ```sh
 gitspace workspace manifest demo@4711 --json

@@ -3,9 +3,11 @@ defmodule Gitspace.Manifest do
   Machine-readable workspace manifest built from the normal index read model.
 
   Targets are resolved with `Gitspace.Targets` like `show`, `status` and `ls`.
-  The only per-checkout filesystem lookup is `.git` (file or directory) and
-  `commondir` for `git_dir`/`git_common_dir`; `ref` and `base` come from the
-  existing workspace marker and the recorded branch base.
+  Member paths, branches, heads, labels, roles and repository identities come
+  from the index read model. Git metadata (`git_dir`/`git_common_dir`) is
+  resolved from each checkout's `.git` (file or directory) and `commondir`;
+  `ref` and the recorded branch `base` come from the existing workspace marker
+  and the recorded branch config (`git config`, so `--trace-git` can trace it).
   """
 
   alias Gitspace.{Config, Error, Index, Marker, Repo, Targets, Workspaces}
@@ -150,11 +152,17 @@ defmodule Gitspace.Manifest do
 
   defp find_marker_member(root, marker_members, member, repo, path) do
     Enum.find(marker_members, &(marker_member_path(root, &1) == path)) ||
-      Enum.find(marker_members, fn marker ->
-        ((marker["ownership"] == member.ownership and
-            repo) && marker["repo"] == repo.slug) and
-          (is_nil(member.name) or marker["name"] == member.name)
-      end)
+      find_matching_marker(marker_members, member, repo)
+  end
+
+  defp find_matching_marker(_marker_members, _member, nil), do: nil
+
+  defp find_matching_marker(marker_members, member, repo) do
+    Enum.find(marker_members, fn marker ->
+      marker["ownership"] == member.ownership and
+        marker["repo"] == repo.slug and
+        (is_nil(member.name) or marker["name"] == member.name)
+    end)
   end
 
   defp marker_member_path(root, marker) do

@@ -520,9 +520,9 @@ selectors and paths as
 .B status
 and
 .BR "workspace ls" ;
-ambiguity is an error, and omitting TARGET uses the workspace containing the
-current directory. The command never mutates workspaces, markers or
-checkouts.
+a project target is rejected with a usage error, ambiguity is an error, and
+omitting TARGET uses the workspace containing the current directory. The
+command never mutates workspaces, markers or checkouts.
 .sp
 The JSON data contains workspace, project, topic, path, marker_path, labels,
 description, members and a deterministically sorted shape. Each member has
