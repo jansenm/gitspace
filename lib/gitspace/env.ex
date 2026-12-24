@@ -524,7 +524,9 @@ defmodule Gitspace.Env do
   @doc false
   @spec process_env() :: %{String.t() => String.t()}
   def process_env do
-    env = EnvSource.all()
+    env =
+      EnvSource.all()
+      |> Map.reject(fn {key, _value} -> burrito_runtime_var?(key) end)
 
     case env["PATH"] do
       nil ->
@@ -539,6 +541,16 @@ defmodule Gitspace.Env do
 
         Map.put(env, "PATH", cleaned)
     end
+  end
+
+  # A Burrito-wrapped gitspace sets these variables for its own embedded
+  # release. They must not leak into tasks/hooks/exec/shell children: a child
+  # `mix` or `elixir` would otherwise try to boot from the extracted gitspace
+  # payload and fail looking for its bootfile.
+  defp burrito_runtime_var?(key) do
+    key in ["__BURRITO", "ROOTDIR", "BINDIR"] or
+      String.starts_with?(key, "__BURRITO_") or
+      String.starts_with?(key, "RELEASE_")
   end
 
   defp interpolation_base(context \\ nil) do

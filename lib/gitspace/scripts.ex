@@ -34,7 +34,10 @@ defmodule Gitspace.Scripts do
 
       base =
         if config.env_inherit_process do
-          EnvSource.all()
+          all = EnvSource.all()
+          cleaned = Env.process_env()
+          removed = Map.new(Map.keys(all) -- Map.keys(cleaned), fn key -> {key, nil} end)
+          Map.merge(removed, cleaned)
         else
           # System.cmd/Port merge the provided env over the inherited one;
           # explicit nil values unset all parent variables.

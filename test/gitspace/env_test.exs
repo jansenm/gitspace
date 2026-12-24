@@ -144,19 +144,62 @@ defmodule Gitspace.EnvTest do
     refute "TOKEN" in keys
   end
 
-  test "process_env removes burrito runtime paths from PATH" do
-    previous = System.get_env("PATH")
-    System.put_env("PATH", "/usr/bin:/home/u/.local/share/.burrito/app_erts-1/bin:/bin")
+  test "process_env removes burrito runtime variables and PATH entries" do
+    env = %{
+      "PATH" => "/usr/bin:/home/u/.local/share/.burrito/app_erts-1/bin:/bin",
+      "__BURRITO" => "1",
+      "__BURRITO_BIN_PATH" => "/tmp/gitspace",
+      "RELEASE_ROOT" => "/home/u/.local/share/.burrito/app_erts-1",
+      "RELEASE_SYS_CONFIG" => "/home/u/.local/share/.burrito/app_erts-1/sys",
+      "ROOTDIR" => "/home/u/.local/share/.burrito/app_erts-1",
+      "BINDIR" => "/home/u/.local/share/.burrito/app_erts-1/bin",
+      "KEEP_ME" => "kept"
+    }
 
-    on_exit(fn ->
-      if previous do
-        System.put_env("PATH", previous)
-      else
-        System.delete_env("PATH")
-      end
+    Gitspace.EnvSource.with([env: env], fn ->
+      cleaned = Env.process_env()
+      assert cleaned["PATH"] == "/usr/bin:/bin"
+      assert cleaned["KEEP_ME"] == "kept"
+      refute Map.has_key?(cleaned, "__BURRITO")
+      refute Map.has_key?(cleaned, "__BURRITO_BIN_PATH")
+      refute Map.has_key?(cleaned, "RELEASE_ROOT")
+      refute Map.has_key?(cleaned, "RELEASE_SYS_CONFIG")
+      refute Map.has_key?(cleaned, "ROOTDIR")
+      refute Map.has_key?(cleaned, "BINDIR")
     end)
+  end
 
-    assert Env.process_env()["PATH"] == "/usr/bin:/bin"
+  test "task/child env does not inherit burrito release variables", %{config: config} do
+    env = %{
+      "PATH" => "/usr/bin:/home/u/.local/share/.burrito/app_erts-1/bin:/bin",
+      "__BURRITO" => "1",
+      "RELEASE_ROOT" => "/home/u/.local/share/.burrito/app_erts-1",
+      "ROOTDIR" => "/home/u/.local/share/.burrito/app_erts-1",
+      "BINDIR" => "/home/u/.local/share/.burrito/app_erts-1/bin",
+      "KEEP_ME" => "kept"
+    }
+
+    Gitspace.EnvSource.with([env: env], fn ->
+      assert {:ok, child_env} = Gitspace.Scripts.env(config, "demo@dev:a")
+
+      assert child_env["KEEP_ME"] == "kept"
+      assert child_env["__BURRITO"] == nil
+      assert child_env["RELEASE_ROOT"] == nil
+      assert child_env["ROOTDIR"] == nil
+      assert child_env["BINDIR"] == nil
+      refute String.contains?(child_env["PATH"], "/.burrito/")
+
+      script = "printf '%s|%s|%s' \"${ROOTDIR-unset}\" \"${__BURRITO-unset}\" \"$KEEP_ME\""
+
+      assert {:ok, 0, output} =
+               Gitspace.Scripts.run_command(script, [],
+                 cd: File.cwd!(),
+                 env: child_env,
+                 output: :capture
+               )
+
+      assert String.trim(output) == "unset|unset|kept"
+    end)
   end
 
   test "file entries resolve GITSPACE and shell variables when given context", %{
