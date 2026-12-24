@@ -1,7 +1,7 @@
 defmodule Gitspace.CLI.Project do
   @moduledoc false
 
-  alias Gitspace.{Env, Error, Inventory, Projects, Repo, Workspaces}
+  alias Gitspace.{Env, Error, Inventory, Projects, Repo, Targets, Workspaces}
   alias Gitspace.CLI.{EnvFile, Helpers, Output, Progress}
   alias Gitspace.CLI.Render.Common
   alias Gitspace.CLI.Render.Inventory, as: RenderInventory
@@ -144,7 +144,7 @@ defmodule Gitspace.CLI.Project do
         end
 
       opts[:clear] == true and length(rest) == 1 ->
-        with {:ok, project} <- Projects.get(config, hd(rest)) do
+        with {:ok, project} <- Targets.resolve_project(config, hd(rest)) do
           {:ok, project, :clear}
         end
 
@@ -157,12 +157,12 @@ defmodule Gitspace.CLI.Project do
         end
 
       length(rest) == 1 ->
-        with {:ok, project} <- Projects.get(config, hd(rest)) do
+        with {:ok, project} <- Targets.resolve_project(config, hd(rest)) do
           {:ok, project, :show}
         end
 
       length(rest) == 2 ->
-        with {:ok, project} <- Projects.get(config, hd(rest)) do
+        with {:ok, project} <- Targets.resolve_project(config, hd(rest)) do
           {:ok, project, {:set, Enum.at(rest, 1)}}
         end
 
@@ -317,30 +317,32 @@ defmodule Gitspace.CLI.Project do
 
   defp add(_global, args) do
     with {:ok, _opts, rest} <- Helpers.parse(args, Helpers.global_strict()),
-         {:ok, name, repos} <- name_and_repos(rest, "gitspace project add <name> <repo>..."),
+         {:ok, target, repos} <- name_and_repos(rest, "gitspace project add <name> <repo>..."),
          {:ok, config} <- Helpers.load_config(),
          :ok <- Helpers.start_index(config),
-         {:ok, project} <- Projects.add_members(config, name, repos) do
+         {:ok, project} <- Targets.resolve_project(config, target),
+         {:ok, project} <- Projects.add_members(config, project.name, repos) do
       {:ok, Inventory.show_project(config, project), &render_changed/1}
     end
   end
 
   defp remove(_global, args) do
     with {:ok, _opts, rest} <- Helpers.parse(args, Helpers.global_strict()),
-         {:ok, name, repos} <- name_and_repos(rest, "gitspace project remove <name> <repo>..."),
+         {:ok, target, repos} <- name_and_repos(rest, "gitspace project remove <name> <repo>..."),
          {:ok, config} <- Helpers.load_config(),
          :ok <- Helpers.start_index(config),
-         {:ok, project} <- Projects.remove_members(config, name, repos) do
+         {:ok, project} <- Targets.resolve_project(config, target),
+         {:ok, project} <- Projects.remove_members(config, project.name, repos) do
       {:ok, Inventory.show_project(config, project), &render_changed/1}
     end
   end
 
   defp rm(_global, args) do
     with {:ok, opts, rest} <- Helpers.parse(args, rm_strict()),
-         {:ok, name} <- one_arg(rest, "gitspace project rm <name>"),
+         {:ok, target} <- one_arg(rest, "gitspace project rm <name>"),
          {:ok, config} <- Helpers.load_config(),
          :ok <- Helpers.start_index(config),
-         {:ok, project} <- Projects.get(config, name),
+         {:ok, project} <- Targets.resolve_project(config, target),
          :ok <- maybe_ensure_no_workspaces(config, project, opts[:force]),
          workspaces = Enum.count(Workspaces.list(config), &workspace_in_project?(&1, project)),
          :ok <- Projects.delete(config, project.name) do
@@ -403,11 +405,11 @@ defmodule Gitspace.CLI.Project do
   defp one_arg([arg], _usage), do: {:ok, arg}
   defp one_arg(_rest, usage), do: {:error, Error.new(:usage, "usage: #{usage}")}
 
-  defp project_arg([name], config, _usage), do: Projects.get(config, name)
-  defp project_arg([], config, _usage), do: Projects.current(config)
-
-  defp project_arg(_rest, _config, usage),
-    do: {:error, Error.new(:usage, "usage: #{usage}")}
+  defp project_arg(rest, config, usage) do
+    with {:ok, target} <- Helpers.single_target(rest, usage) do
+      Targets.resolve_project(config, target)
+    end
+  end
 
   defp render_list(%{projects: projects}, level) do
     Output.render_list(level, projects,

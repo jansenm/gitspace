@@ -256,6 +256,61 @@ defmodule Gitspace.TargetsResolutionTest do
     end)
   end
 
+  test "project CLI commands resolve project targets via names, project:, paths and '.'", %{
+    config: config,
+    project_dir: project_dir,
+    ws_root: ws_root,
+    checkout: checkout,
+    subdir: subdir
+  } do
+    for target <- ["demo", "project:demo", project_dir, ws_root, subdir, checkout] do
+      {output, 0} = cli(["project", "show", target, "--json"])
+      assert Jason.decode!(output)["data"]["name"] == "demo"
+    end
+
+    for dir <- [project_dir, ws_root, subdir, checkout] do
+      File.cd!(dir, fn ->
+        {output, 0} = cli(["project", "show", "--json"])
+        assert Jason.decode!(output)["data"]["name"] == "demo"
+      end)
+    end
+
+    {output, 0} = cli(["project", "env", "path", project_dir])
+    assert String.trim(output) != ""
+
+    {output, 0} = cli(["project", "secret", "path", "project:demo"])
+    assert String.trim(output) != ""
+
+    {output, 0} = cli(["project", "config-repo", ws_root, "--json"])
+    assert Jason.decode!(output)["data"]["project"] == "demo"
+
+    {output, 0} = cli(["project", "edit", checkout, "--description", "via path", "--json"])
+    assert Jason.decode!(output)["data"]["description"] == "via path"
+
+    source_b = Fixtures.source_repo!()
+    {:ok, _} = Repos.add(config, Fixtures.repo_url(source_b), name: "b")
+
+    {output, 0} = cli(["project", "add", project_dir, "b", "--json"])
+    assert "b" in Enum.map(Jason.decode!(output)["data"]["members"], & &1["slug"])
+
+    {output, 0} = cli(["project", "remove", "project:demo", "b", "--json"])
+    refute "b" in Enum.map(Jason.decode!(output)["data"]["members"], & &1["slug"])
+
+    for target <- ["demo@dev", "demo/dev", "demo/dev/a", "demo@dev:a", "repo:a"] do
+      {output, 2} = cli(["project", "show", target, "--json"])
+      assert Jason.decode!(output)["error"]["message"] =~ "project target required"
+
+      {output, 2} = cli(["project", "edit", target, "--description", "x", "--json"])
+      assert Jason.decode!(output)["error"]["message"] =~ "project target required"
+
+      {output, 2} = cli(["project", "add", target, "a", "--json"])
+      assert Jason.decode!(output)["error"]["message"] =~ "project target required"
+
+      {output, 2} = cli(["project", "rm", target, "--json"])
+      assert Jason.decode!(output)["error"]["message"] =~ "project target required"
+    end
+  end
+
   test "resolve_project accepts project forms/paths and rejects workspace/member/repo targets", %{
     config: config,
     project_dir: project_dir,
