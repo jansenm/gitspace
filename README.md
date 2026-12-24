@@ -66,8 +66,13 @@ make install DESTDIR=/tmp/stage PREFIX=/usr/local
 `make install` builds the standalone binary automatically when it is missing and installs
 under `$(PREFIX)` (default `$(HOME)/.local`), so no root privileges are needed:
 `~/.local/bin/gitspace`, `~/.local/bin/gsp` and `~/.local/share/man/man1/gitspace.1`.
-`make uninstall` removes exactly those installed files and leaves configuration, mirrors,
-workspaces and trust data untouched. The same four local lifecycle targets are exposed as
+`make uninstall` removes those installed files, and leaves configuration, mirrors,
+workspaces and trust data untouched. `make install` replaces the binary atomically and both
+targets refresh Burrito's extracted payload cache (`scripts/burrito-cache.sh` resolves the
+cache via Burrito's `maintenance directory` and atomically replaces it) so the installed
+wrapper runs the just-built release rather than an older extracted payload. If a gitspace
+process is currently running from that cache (for example `gitspace run install` itself),
+cleanup is deferred until it exits. The same four local lifecycle targets are exposed as
 Gitspace tasks in `.gitspace/tasks.toml` (`gitspace run build|install|clean|uninstall`).
 
 The full reference is in `man/gitspace.1`; `make install` installs it as `gitspace(1)` under

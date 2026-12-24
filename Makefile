@@ -11,6 +11,8 @@ PREFIX          ?= $(HOME)/.local
 BINDIR          ?= $(PREFIX)/bin
 MANPREFIX       ?= $(PREFIX)/share/man
 MANDIR          ?= $(MANPREFIX)/man1
+XDG_DATA_HOME   ?= $(HOME)/.local/share
+BURRITO_CACHE   ?= $(XDG_DATA_HOME)/.burrito
 
 # Benchmark inputs. Leave BENCH_REPO empty for the synthetic fixture.
 BENCH_REPO      ?=
@@ -38,6 +40,8 @@ unexport PREFIX
 unexport BINDIR
 unexport MANPREFIX
 unexport MANDIR
+unexport XDG_DATA_HOME
+unexport BURRITO_CACHE
 
 # Fixed values; not meant to be overridden.
 INSTALL         := install
@@ -164,21 +168,25 @@ ensure-build:
 
 ## install             » install binary, gsp alias and manpage under $(PREFIX) (default $HOME/.local)
 install: ensure-build man
-	$(INSTALL_DIR) $(DESTDIR)$(BINDIR)
-	$(INSTALL_PROGRAM) $(BINARY) $(DESTDIR)$(BINDIR)/gitspace
-	$(LN_S) -f gitspace $(DESTDIR)$(BINDIR)/gsp
-	$(INSTALL_DIR) $(DESTDIR)$(MANDIR)
-	$(INSTALL_DATA) $(MANPAGE) $(DESTDIR)$(MANDIR)/gitspace.1
+	@set -e; \
+	$(INSTALL_DIR) "$(DESTDIR)$(BINDIR)"; \
+	$(INSTALL_PROGRAM) "$(BINARY)" "$(DESTDIR)$(BINDIR)/.gitspace.new"; \
+	mv -f "$(DESTDIR)$(BINDIR)/.gitspace.new" "$(DESTDIR)$(BINDIR)/gitspace"; \
+	$(LN_S) -f gitspace "$(DESTDIR)$(BINDIR)/gsp"; \
+	$(INSTALL_DIR) "$(DESTDIR)$(MANDIR)"; \
+	$(INSTALL_DATA) "$(MANPAGE)" "$(DESTDIR)$(MANDIR)/gitspace.1"; \
+	sh scripts/burrito-cache.sh auto "$(DESTDIR)$(BINDIR)/gitspace" "$(BURRITO_CACHE)" "$(XDG_DATA_HOME)"
 
 ## install-man         » install only the manpage
 install-man: man
 	$(INSTALL_DIR) $(DESTDIR)$(MANDIR)
 	$(INSTALL_DATA) $(MANPAGE) $(DESTDIR)$(MANDIR)/gitspace.1
 
-## uninstall           » remove the installed binary, alias and manpage
+## uninstall           » remove installed binary, alias, manpage and Burrito payload cache
 uninstall:
-	rm -f $(DESTDIR)$(BINDIR)/gitspace $(DESTDIR)$(BINDIR)/gsp
-	rm -f $(DESTDIR)$(MANDIR)/gitspace.1
+	sh scripts/burrito-cache.sh auto "$(DESTDIR)$(BINDIR)/gitspace" "$(BURRITO_CACHE)" "$(XDG_DATA_HOME)"
+	rm -f "$(DESTDIR)$(BINDIR)/gitspace" "$(DESTDIR)$(BINDIR)/gsp"
+	rm -f "$(DESTDIR)$(MANDIR)/gitspace.1"
 
 ##
 ## CLEANING
