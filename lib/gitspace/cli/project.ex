@@ -575,6 +575,12 @@ defmodule Gitspace.CLI.Project do
       By default a project lives at projects.root/<name>. --at names the
       project directory itself; it is used verbatim and must end with <name>.
 
+    TARGET
+      Project commands accept a project name, project:<name>, a project path or
+      `.` inside the project (also from a workspace or member checkout). Explicit
+      workspace, member and repository targets are rejected with "project target
+      required".
+
     MEMBERSHIP
       A project is a named set of registered repositories. `add` and `remove`
       change future checkouts only; existing workspaces are never moved.

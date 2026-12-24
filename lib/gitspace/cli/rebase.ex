@@ -1,7 +1,7 @@
 defmodule Gitspace.CLI.Rebase do
   @moduledoc false
 
-  alias Gitspace.{Checkouts, Error, Projects, RebaseJournal, Repos, Targets, Workspaces}
+  alias Gitspace.{Checkouts, Error, RebaseJournal, Repos, Targets, Workspaces}
   alias Gitspace.CLI.{Helpers, Progress, Render}
   alias Gitspace.Git
   alias Gitspace.Git.{Operation, Rebase, Status}
@@ -218,7 +218,7 @@ defmodule Gitspace.CLI.Rebase do
   end
 
   defp entries_for_project(config, name, mode, include_snoozed?) do
-    with {:ok, project} <- Projects.get(config, name) do
+    with {:ok, project} <- Targets.resolve_project(config, name) do
       workspaces =
         config
         |> Workspaces.list()

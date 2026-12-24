@@ -98,6 +98,26 @@ A layout-shaped target, for example
 .PP
 Repository aliases and unique substrings are accepted where a repository is
 expected. An ambiguous substring is an error.
+.PP
+Path targets are checked in this order: a path inside a checkout (including a
+file or subdirectory, and \(aq.\(aq) resolves to that checkout; a path in a
+workspace root or workspace subdirectory resolves to the workspace; only then
+does a path inside a project resolve to the project. A missing or ambiguous
+target is an error, never a silent empty result.
+.PP
+Workspace commands (env, label, edit, snooze, unsnooze, status, add, setup,
+destroy, manifest) expect a workspace target: a workspace name, topic suffix,
+project/topic, or a path/\(aq.\(aq inside the workspace (a path inside a member
+checkout resolves to the containing workspace). Explicit member targets
+(workspace:member, project/topic/member), project:<name> and repo:<alias> are
+wrong target types and fail with
+.BR "workspace target required" .
+.B workspace rm
+alone also accepts explicit member targets. Project commands (show, edit, env,
+secret, config-repo, add, remove, rm) expect a project target: a project name,
+project:<name>, a project path, or \(aq.\(aq inside the project, workspace or
+member checkout. Explicit workspace, member and repository targets fail with
+.BR "project target required" .
 .SH COMMANDS
 .SS Inspect
 .TP
@@ -112,6 +132,11 @@ member name; checkouts without a workspace come last. Filters:
 .BR \-\-state ,
 .BR \-\-kind ,
 .BR \-\-source .
+.B \-\-workspace
+accepts workspace targets (names, project/topic, paths and \(aq.\(aq) and
+.B \-\-project
+accepts project targets (names, project:<name>, paths and \(aq.\(aq); unknown
+or wrong-type filter targets are errors, not empty results.
 .B \-\-all
 includes checkouts in snoozed workspaces.
 .B \-\-snoozed
@@ -391,6 +416,8 @@ is used.
 .B gitspace workspace destroy [WORKSPACE] [\-\-force]
 Run the destroy hooks for a workspace. The default target is the current
 workspace. This only runs the hooks; it does not remove the workspace.
+Refuses when the current directory is inside the workspace root, a workspace
+subdirectory or a member checkout; \-\-force does not bypass this guard.
 .PP
 Manage workspace labels. Labels are free-form, trimmed and unique. Adding is a
 union; removing removes individual labels; setting replaces the whole set.
@@ -478,7 +505,8 @@ Print the workspace env file path.
 .B gitspace workspace ls [\-\-project P] [\-\-label L] [\-\-all] [\-\-snoozed] [\-\-refresh] [\-\-verbose|\-v|\-vv] [\-\-paths] [\-\-json]
 List workspaces.
 .B \-\-project
-and
+accepts project targets (name, project:<name>, paths and \(aq.\(aq; unknown or
+wrong-type targets are errors) and
 .B \-\-label
 filter;
 .B \-\-all
@@ -514,15 +542,12 @@ to update it before printing.
 .TP
 .B gitspace workspace manifest [TARGET] [\-\-json]
 Print a machine-readable view of one workspace from the normal index/read
-model. TARGET accepts the same workspace names, topics, project/topic
-selectors and paths as
-.BR show ,
-.B status
-and
-.BR "workspace ls" ;
-a project target is rejected with a usage error, ambiguity is an error, and
-omitting TARGET uses the workspace containing the current directory. The
-command never mutates workspaces, markers or checkouts.
+model. TARGET accepts workspace names, topics, project/topic selectors and
+paths/\(aq.\(aq inside the workspace (including a member checkout); explicit
+workspace:member, project and repository targets are rejected with a usage
+error, ambiguity is an error, and omitting TARGET uses the workspace containing
+the current directory. The command never mutates workspaces, markers or
+checkouts.
 .sp
 The JSON data contains workspace, project, topic, path, marker_path, labels,
 description, members and a deterministically sorted shape. Each member has
@@ -542,13 +567,24 @@ or
 the command stays a list-like view and does not enable git tracing.
 .TP
 .B gitspace workspace rm WORKSPACE[:MEMBER] [\-\-force] [\-\-delete-branch] [\-\-destroy|\-\-no\-destroy] [\-\-dry\-run] [\-\-yes] [\-\-json]
-Remove a workspace or one member. For a full workspace removal,
+Remove a workspace or one member. WORKSPACE accepts workspace targets (name,
+topic suffix, project/topic, paths and \(aq.\(aq inside the workspace or a
+member checkout); only explicit member syntax (workspace:member or
+project/topic/member) removes one member. For a full workspace removal,
 .B \-\-destroy
 runs the destroy hooks first and aborts if they fail.
 .B \-\-no\-destroy
 skips the hooks even when
 .B hooks.destroy
-would allow them. Owned members are removed as worktrees;
+would allow them. Removal is refused when the current directory is inside the
+workspace root, a workspace subdirectory or any member checkout; member
+removal is refused when the current directory is inside that member checkout.
+The guard cannot be bypassed with
+.BR \-\-force
+or
+.BR \-\-yes ;
+.B \-\-dry\-run
+is allowed as a preview. Owned members are removed as worktrees;
 borrowed members are unlinked, never deleted. Risky members are refused unless
 .B \-\-force
 archives their work under

@@ -38,7 +38,8 @@ defmodule Gitspace.CLI.Inventory do
          :ok <- Helpers.no_extra_args(rest),
          :ok <- validate_ls_options(opts),
          {:ok, config} <- Helpers.load_config(),
-         :ok <- Helpers.start_index(config) do
+         :ok <- Helpers.start_index(config),
+         {:ok, opts} <- resolve_ls_filters(config, opts) do
       progress = if opts[:refresh], do: Progress.callback(global, "refreshing"), else: nil
 
       rows =
@@ -319,6 +320,39 @@ defmodule Gitspace.CLI.Inventory do
 
   defp one_arg([arg], _usage), do: {:ok, arg}
   defp one_arg(_rest, usage), do: {:error, Error.new(:usage, "usage: #{usage}")}
+
+  defp resolve_ls_filters(config, opts) do
+    with {:ok, opts} <- resolve_workspace_filter(config, opts),
+         {:ok, opts} <- resolve_project_filter(config, opts) do
+      {:ok, opts}
+    end
+  end
+
+  defp resolve_workspace_filter(config, opts) do
+    case opts[:workspace] do
+      nil ->
+        {:ok, opts}
+
+      target ->
+        case Targets.resolve_workspace(config, target) do
+          {:ok, workspace} -> {:ok, Keyword.put(opts, :workspace, workspace.name)}
+          {:error, error} -> {:error, error}
+        end
+    end
+  end
+
+  defp resolve_project_filter(config, opts) do
+    case opts[:project] do
+      nil ->
+        {:ok, opts}
+
+      target ->
+        case Targets.resolve_project(config, target) do
+          {:ok, project} -> {:ok, Keyword.put(opts, :project, project.name)}
+          {:error, error} -> {:error, error}
+        end
+    end
+  end
 
   defp validate_ls_options(opts) do
     if !!opts[:paths] and !!opts[:summary] do

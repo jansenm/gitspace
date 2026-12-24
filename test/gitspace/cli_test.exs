@@ -271,8 +271,10 @@ defmodule Gitspace.CLITest do
     assert [%{"workspace" => "demo@JENKINS-123"}] =
              Jason.decode!(by_topic)["data"]["checkouts"]
 
-    {missing, 0} = cli(["ls", "--project", "nope", "--json"])
-    assert Jason.decode!(missing)["data"]["checkouts"] == []
+    {missing, 3} = cli(["ls", "--project", "nope", "--json"])
+    error = Jason.decode!(missing)["error"]
+    assert error["code"] == "not_found"
+    assert error["message"] =~ "project not found"
 
     {topic_miss, 0} = cli(["ls", "--topic", "nope", "--json"])
     assert Jason.decode!(topic_miss)["data"]["checkouts"] == []
@@ -1165,6 +1167,22 @@ defmodule Gitspace.CLITest do
     handles = flag |> Jason.decode!() |> get_in(["data", "entries"]) |> Enum.map(& &1["handle"])
     assert "demo@JENKINS-123:demo" in handles
     assert "demo@other:demo" in handles
+
+    {project_form, 0} = cli(["rebase", "--project", "project:demo", "--json"])
+
+    project_handles =
+      project_form
+      |> Jason.decode!()
+      |> get_in(["data", "entries"])
+      |> Enum.map(& &1["handle"])
+
+    assert "demo@JENKINS-123:demo" in project_handles
+    assert "demo@other:demo" in project_handles
+
+    {project_path, 0} =
+      cli(["rebase", "--project", Path.join(config.projects_root, "demo"), "--json"])
+
+    assert project_path |> Jason.decode!() |> get_in(["data", "entries"]) |> length() == 2
 
     {conflict, 2} = cli(["rebase", "--all", "project:demo", "--json"])
     assert Jason.decode!(conflict)["error"]["code"] == "usage"

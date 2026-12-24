@@ -124,8 +124,10 @@ defmodule Gitspace.CLI.Label do
       gitspace workspace label set <workspace> [<label>...]
       gitspace workspace label ls <workspace> [--verbose|-v|-vv]
 
-    Labels belong to workspaces. `add` is a union, `rm` removes individual
-    labels, `set` replaces the whole set (without labels it clears them).
+    Labels belong to workspaces; <workspace> accepts workspace targets (names,
+    topic suffixes, project/topic, paths and `.` inside the workspace including a
+    member checkout). `add` is a union, `rm` removes individual labels, `set`
+    replaces the whole set (without labels it clears them).
     The workspace marker is written first, so labels survive an index rebuild.
     `label ls` prints a compact WORKSPACE/LABELS table by default; -v/--verbose
     prints a block with labels and description, and -vv adds the marker path.

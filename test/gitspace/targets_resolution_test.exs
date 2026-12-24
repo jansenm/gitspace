@@ -249,6 +249,68 @@ defmodule Gitspace.TargetsResolutionTest do
     assert Jason.decode!(output)["error"]["message"] =~ "workspace target required"
   end
 
+  test "ls and workspace ls filters resolve workspace/project targets and reject unknown ones", %{
+    config: config,
+    project_dir: project_dir,
+    workspace: workspace,
+    ws_root: ws_root,
+    checkout: checkout,
+    subdir: subdir
+  } do
+    for target <- ["demo@dev", "dev", "demo/dev", ws_root, subdir, checkout] do
+      {output, 0} = cli(["ls", "--workspace", target, "--json"])
+      rows = Jason.decode!(output)["data"]["checkouts"]
+      assert Enum.map(rows, & &1["workspace"]) == [workspace.name]
+    end
+
+    File.cd!(checkout, fn ->
+      {output, 0} = cli(["ls", "--workspace", ".", "--json"])
+
+      assert Jason.decode!(output)["data"]["checkouts"] |> hd() |> Map.get("workspace") ==
+               workspace.name
+    end)
+
+    for target <- ["demo", "project:demo", project_dir] do
+      {output, 0} = cli(["ls", "--project", target, "--json"])
+      rows = Jason.decode!(output)["data"]["checkouts"]
+      assert Enum.map(rows, & &1["workspace"]) == [workspace.name]
+    end
+
+    File.cd!(checkout, fn ->
+      {output, 0} = cli(["ls", "--project", ".", "--json"])
+
+      assert Jason.decode!(output)["data"]["checkouts"] |> hd() |> Map.get("workspace") ==
+               workspace.name
+    end)
+
+    {output, 3} = cli(["ls", "--workspace", "nope", "--json"])
+    assert Jason.decode!(output)["error"]["code"] == "not_found"
+
+    {output, 3} = cli(["ls", "--project", "nope", "--json"])
+    assert Jason.decode!(output)["error"]["code"] == "not_found"
+
+    {output, 2} = cli(["ls", "--workspace", "demo@dev:a", "--json"])
+    assert Jason.decode!(output)["error"]["message"] =~ "workspace target required"
+
+    {output, 2} = cli(["ls", "--project", "demo@dev", "--json"])
+    assert Jason.decode!(output)["error"]["message"] =~ "project target required"
+
+    for target <- ["demo", "project:demo", project_dir] do
+      {output, 0} = cli(["workspace", "ls", "--project", target, "--json"])
+      rows = Jason.decode!(output)["data"]["workspaces"]
+      assert Enum.map(rows, & &1["name"]) == [workspace.name]
+    end
+
+    {output, 3} = cli(["workspace", "ls", "--project", "nope", "--json"])
+    assert Jason.decode!(output)["error"]["code"] == "not_found"
+
+    {output, 2} = cli(["workspace", "ls", "--project", "demo@dev", "--json"])
+    assert Jason.decode!(output)["error"]["message"] =~ "project target required"
+
+    {output, 0} = cli(["repo", "fetch", project_dir, "--json"])
+    assert Jason.decode!(output)["data"]["fetched"] == ["a"]
+  end
+
   test "workspace setup resolves '.' in a member checkout to the workspace", %{checkout: checkout} do
     File.cd!(checkout, fn ->
       {output, 0} = cli(["workspace", "setup", ".", "--json"])

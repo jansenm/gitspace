@@ -293,12 +293,13 @@ defmodule Gitspace.CLI.Workspace do
     with {:ok, opts, rest} <- Helpers.parse(args, ls_strict()),
          :ok <- Helpers.no_extra_args(rest),
          {:ok, config} <- Helpers.load_config(),
-         :ok <- Helpers.start_index(config) do
+         :ok <- Helpers.start_index(config),
+         {:ok, project_filter} <- resolve_project_filter(config, opts[:project]) do
       workspaces =
         config
         |> Workspaces.list()
         |> filter_label(opts[:label])
-        |> filter_project(opts[:project])
+        |> filter_project(project_filter)
         |> filter_snoozed(opts[:snoozed], opts[:all])
 
       refreshed =
@@ -337,6 +338,15 @@ defmodule Gitspace.CLI.Workspace do
       refresh: :boolean,
       verbose: :boolean
     ] ++ Helpers.global_strict()
+  end
+
+  defp resolve_project_filter(_config, nil), do: {:ok, nil}
+
+  defp resolve_project_filter(config, target) do
+    case Targets.resolve_project(config, target) do
+      {:ok, project} -> {:ok, project.name}
+      {:error, error} -> {:error, error}
+    end
   end
 
   defp filter_label(workspaces, nil), do: workspaces
@@ -895,7 +905,12 @@ defmodule Gitspace.CLI.Workspace do
     REMOVAL
       `workspace rm <workspace>` removes every member and tombstones the workspace.
       `workspace rm <workspace>:<member>` removes one membership; removing the last
-      one tombstones the workspace. Borrowed checkouts are unlinked, never deleted.
+      one tombstones the workspace. Only explicit member syntax (`<workspace>:<member>`
+      or `<project>/<topic>/<member>`) removes one member; paths and `.` always target
+      the containing workspace. Removal and `workspace destroy` refuse when the
+      current directory is inside the workspace or a member checkout (member removal:
+      inside that member); --force/--yes do not bypass this. --dry-run previews from
+      anywhere. Borrowed checkouts are unlinked, never deleted.
       Risky owned members are refused unless --force archives their work under
       <data>/trash first. Branches are kept and listed as `branches kept`, in
       --dry-run and after removal. --delete-branch also deletes each owned local
@@ -957,7 +972,13 @@ defmodule Gitspace.CLI.Workspace do
     TARGET
       `vemags@4711` names project and topic; `4711` is a topic whose project is
       inferred from the owned repositories. Topics may contain `/`; `@` is
-      reserved and separates project from topic.
+      reserved and separates project from topic. Workspace commands also accept
+      project/topic, paths and `.` inside the workspace or a member checkout (the
+      containing workspace); explicit member, project and repository targets are
+      rejected with "workspace target required" (workspace rm also accepts explicit
+      member targets). Project commands accept project names, project:<name>,
+      project paths and `.` inside the project/workspace/member; explicit
+      workspace/member/repo targets are rejected with "project target required".
 
     OWNED MEMBERS
       The branch is derived from the topic using the project template (default

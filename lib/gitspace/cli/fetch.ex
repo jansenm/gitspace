@@ -202,21 +202,21 @@ defmodule Gitspace.CLI.Fetch do
 
   defp repo_target(_config, :all), do: {:ok, :all, true}
 
-  defp repo_target(config, "project:" <> name) do
-    with {:ok, project} <- Projects.get(config, name) do
-      {:ok, {:project, project}, true}
-    end
-  end
-
   defp repo_target(config, selector) do
     case Repos.get(config, selector) do
       {:ok, _repo} ->
         {:ok, selector, false}
 
       {:error, _} ->
-        case Projects.get(config, selector) do
-          {:ok, project} -> {:ok, {:project, project}, true}
-          {:error, _} -> {:ok, selector, false}
+        case Targets.resolve_project(config, selector) do
+          {:ok, project} ->
+            {:ok, {:project, project}, true}
+
+          {:error, %Error{code: :usage} = error} ->
+            {:error, error}
+
+          {:error, _} ->
+            {:ok, selector, false}
         end
     end
   end
