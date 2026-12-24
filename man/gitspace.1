@@ -1329,9 +1329,11 @@ commands also set
 .BR GITSPACE_WORKSPACE_PATH ,
 .BR GITSPACE_CONFIG_REPO ,
 .BR GITSPACE_IDENTITY ,
-.B GITSPACE_BASE
+.BR GITSPACE_BASE ,
+.BR GITSPACE_ID ,
+.B GITSPACE_LABELS
 and
-.B GITSPACE_ID
+.B GITSPACE_ROLE
 for the child process. The project and workspace paths are absolute; the
 workspace path is
 .IR <project.path>/<slug(topic)> ,
@@ -1343,6 +1345,13 @@ lives in
 is the absolute path of the workspace's dedicated config-repository checkout
 when the project has one; it is omitted for project targets and workspaces
 without a config-repo member, and can be interpolated in dotenv files.
+.B GITSPACE_LABELS
+is the sorted JSON array string of workspace labels (empty array for a
+workspace without labels; omitted for project targets) and
+.B GITSPACE_ROLE
+is the value of the first sorted
+.I role:<value>
+label, omitted when no non-empty role label exists.
 These names are reserved; dotenv files must not assign them.
 .SH SHELL INTEGRATION
 The path listings are designed to be composed with

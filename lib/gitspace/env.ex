@@ -442,6 +442,8 @@ defmodule Gitspace.Env do
         _ -> nil
       end
 
+    labels = workspace_labels(ctx.workspace)
+
     %{
       "GITSPACE_PROJECT" => project_name,
       "GITSPACE_TOPIC" => topic,
@@ -455,11 +457,42 @@ defmodule Gitspace.Env do
       "GITSPACE_CONFIG_REPO" => config_repo_path(ctx.workspace),
       "GITSPACE_IDENTITY" => repo && repo.remote_key,
       "GITSPACE_BASE" => workspace_base(ctx.workspace),
-      "GITSPACE_ID" => workspace_id(ctx.workspace)
+      "GITSPACE_ID" => workspace_id(ctx.workspace),
+      "GITSPACE_LABELS" => labels && Jason.encode!(labels),
+      "GITSPACE_ROLE" => role_from_labels(labels)
     }
     |> Enum.reject(fn {_key, value} -> is_nil(value) or value == "" end)
     |> Map.new(fn {key, value} -> {key, to_string(value)} end)
   end
+
+  defp workspace_labels(%Workspace{labels: labels}) when is_list(labels) do
+    labels
+    |> Enum.map(fn
+      %{label: label} when is_binary(label) -> label
+      label when is_binary(label) -> label
+      _ -> nil
+    end)
+    |> Enum.reject(&is_nil/1)
+    |> Enum.map(&String.trim/1)
+    |> Enum.reject(&(&1 == ""))
+    |> Enum.uniq()
+    |> Enum.sort()
+  end
+
+  defp workspace_labels(_workspace), do: nil
+
+  # Deterministic role priority: sorted labels, first non-empty role:<value>.
+  # This matches the coding agent's fallback precedence for env-provided labels.
+  defp role_from_labels(labels) when is_list(labels) do
+    Enum.find_value(labels, fn label ->
+      case String.split(label, ":", parts: 2) do
+        ["role", value] when value != "" -> value
+        _ -> nil
+      end
+    end)
+  end
+
+  defp role_from_labels(_labels), do: nil
 
   defp workspace_base(%Workspace{marker_path: marker_path}) when is_binary(marker_path) do
     case Marker.read(Path.dirname(marker_path)) do
@@ -524,7 +557,9 @@ defmodule Gitspace.Env do
           "GITSPACE_CONFIG_REPO",
           "GITSPACE_IDENTITY",
           "GITSPACE_BASE",
-          "GITSPACE_ID"
+          "GITSPACE_ID",
+          "GITSPACE_LABELS",
+          "GITSPACE_ROLE"
         ],
         fn key -> {key, "${#{key}}"} end
       )

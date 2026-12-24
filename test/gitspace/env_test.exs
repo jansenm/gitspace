@@ -1,7 +1,7 @@
 defmodule Gitspace.EnvTest do
   use Gitspace.IndexCase, async: false
 
-  alias Gitspace.{Config, Create, Env, Fixtures, Projects, Repos}
+  alias Gitspace.{Config, Create, Env, Fixtures, Projects, Repos, Workspaces}
 
   setup %{config: config} do
     :ok = Config.save(config)
@@ -73,6 +73,57 @@ defmodule Gitspace.EnvTest do
     assert sources["GITSPACE_MEMBER"] == "gitspace"
 
     assert data.path == Path.join([config.projects_root, "demo", "dev", "a"])
+  end
+
+  test "workspace labels and role are exported deterministically in GITSPACE_LABELS/ROLE", %{
+    config: config
+  } do
+    assert {:ok, _} =
+             Workspaces.label(config, "demo@dev", :set, [
+               "zeta",
+               "role:research",
+               "role:implementation",
+               "alpha"
+             ])
+
+    context = Env.context_vars(config, "demo@dev:a")
+
+    assert context["GITSPACE_LABELS"] ==
+             ~s(["alpha","role:implementation","role:research","zeta"])
+
+    assert context["GITSPACE_ROLE"] == "implementation"
+
+    assert {:ok, data} = Env.resolve(config, "demo@dev:a")
+    values = Map.new(data.entries, &{&1.key, &1.value})
+    assert values["GITSPACE_LABELS"] == context["GITSPACE_LABELS"]
+    assert values["GITSPACE_ROLE"] == "implementation"
+
+    assert {:ok, _} = Workspaces.label(config, "demo@dev", :set, [])
+    context = Env.context_vars(config, "demo@dev")
+    assert context["GITSPACE_LABELS"] == "[]"
+    refute Map.has_key?(context, "GITSPACE_ROLE")
+
+    project_context = Env.context_vars(config, "project:demo")
+    refute Map.has_key?(project_context, "GITSPACE_LABELS")
+    refute Map.has_key?(project_context, "GITSPACE_ROLE")
+  end
+
+  test "role labels interpolate in dotenv values", %{
+    config: config,
+    workspace_path: workspace_path
+  } do
+    assert {:ok, _} =
+             Workspaces.label(config, "demo@dev", :set, ["zeta", "role:implementation", "alpha"])
+
+    File.write!(
+      Path.join(workspace_path, ".env"),
+      "LABELS=${GITSPACE_LABELS}\nROLE=${GITSPACE_ROLE}\n"
+    )
+
+    assert {:ok, data} = Env.resolve(config, "demo@dev:a")
+    values = Map.new(data.entries, &{&1.key, &1.value})
+    assert values["LABELS"] == ~s(["alpha","role:implementation","zeta"])
+    assert values["ROLE"] == "implementation"
   end
 
   test "file layers win over the process environment, and --no-env keeps GITSPACE_* only", %{

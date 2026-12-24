@@ -36,7 +36,7 @@ Further documentation:
 or redirect stdout). Those exceptions return a usage error (exit 2) when combined with
 `--json` and are listed by `gitspace help` and `gitspace help <command>`.
 
-609 checks (605 tests, 4 properties) in ~166 s.
+611 checks (607 tests, 4 properties) in ~207 s.
 
 ## Commands
 
@@ -504,7 +504,7 @@ command's exit status.
 
 `GITSPACE_*` values set for children: `PROJECT`, `TOPIC`, `WORKSPACE`, `MEMBER`,
 `REPO`, `BRANCH`, `PATH`, `PROJECT_PATH`, `WORKSPACE_PATH`, `CONFIG_REPO`,
-`IDENTITY`, `BASE`, `ID`.
+`IDENTITY`, `BASE`, `ID`, `LABELS`, `ROLE`.
 
 `GITSPACE_PROJECT_PATH` and `GITSPACE_WORKSPACE_PATH` are absolute paths. The
 workspace path is `<project.path>/<slug(topic)>`, so a topic `feature/x` lives
@@ -518,6 +518,14 @@ config-repo member. It can be interpolated in dotenv files as
 `GITSPACE_BASE` is the ref the workspace was created from, not the feature
 branch name. `GITSPACE_ID` is a stable short workspace id. Both are generic
 context; gitspace does not interpret them.
+
+`GITSPACE_LABELS` is the workspace label set as a deterministically sorted JSON
+array string (for example `["alpha","role:implementation","zeta"]`);
+it is `[]` for a workspace without labels and omitted for project targets.
+`GITSPACE_ROLE` is derived from the first sorted `role:<value>` label (so with
+multiple role labels the lexicographically first label wins) and omitted when
+there is no non-empty role label. Both are available to hooks, tasks, `exec`,
+`shell` and `${GITSPACE_*}` interpolation.
 
 `config export` includes project `.env` values and secret **keys only**; import
 writes `.env` and `.env.secrets.example` for new projects. Repo files are never

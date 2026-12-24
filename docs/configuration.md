@@ -57,10 +57,13 @@ child environments for resolved targets:
 - `GITSPACE_PROJECT`, `GITSPACE_TOPIC`, `GITSPACE_WORKSPACE`, `GITSPACE_MEMBER`,
   `GITSPACE_REPO`, `GITSPACE_BRANCH`, `GITSPACE_PATH`,
   `GITSPACE_PROJECT_PATH`, `GITSPACE_WORKSPACE_PATH`, `GITSPACE_CONFIG_REPO`,
-  `GITSPACE_IDENTITY`, `GITSPACE_BASE`, `GITSPACE_ID`
+  `GITSPACE_IDENTITY`, `GITSPACE_BASE`, `GITSPACE_ID`, `GITSPACE_LABELS`,
+  `GITSPACE_ROLE`
   (`GITSPACE_CONFIG_REPO` is the absolute checkout path of the workspace's
   dedicated config repository; absent when the project has none or for a
-  project target)
+  project target; `GITSPACE_LABELS` is the sorted JSON array string and
+  `GITSPACE_ROLE` the first sorted `role:<value>` label, both omitted for
+  project targets; labels is `[]` for a workspace without labels)
 - Hooks add `GITSPACE_HOOK`, `GITSPACE_HOOK_REPO`, `GITSPACE_HOOK_PATH`
 - `gitspace exec` adds `GITSPACE_COMMAND`
 
