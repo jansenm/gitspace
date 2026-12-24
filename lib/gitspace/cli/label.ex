@@ -1,7 +1,7 @@
 defmodule Gitspace.CLI.Label do
   @moduledoc false
 
-  alias Gitspace.{Error, Workspaces}
+  alias Gitspace.{Error, Targets, Workspaces}
   alias Gitspace.CLI.{Helpers, Output}
   alias Gitspace.CLI.Render.Common
 
@@ -19,20 +19,20 @@ defmodule Gitspace.CLI.Label do
 
   defp change(action, args) do
     with {:ok, _opts, rest} <- Helpers.parse(args, Helpers.global_strict()),
-         {:ok, workspace, labels} <- target_and_labels(rest, action),
          {:ok, config} <- Helpers.load_config(),
          :ok <- Helpers.start_index(config),
-         {:ok, result} <- Workspaces.label(config, workspace, action, labels) do
+         {:ok, workspace, labels} <- target_and_labels(config, rest, action),
+         {:ok, result} <- Workspaces.label(config, workspace.name, action, labels) do
       {:ok, result, &render_labels/1}
     end
   end
 
   defp list(global, args) do
     with {:ok, opts, rest} <- Helpers.parse(args, Helpers.global_strict()),
-         {:ok, workspace} <- one_arg(rest, "gitspace workspace label ls <workspace>"),
+         {:ok, target} <- one_arg(rest, "gitspace workspace label ls <workspace>"),
          {:ok, config} <- Helpers.load_config(),
          :ok <- Helpers.start_index(config),
-         {:ok, workspace} <- Workspaces.get(config, workspace) do
+         {:ok, workspace} <- Targets.resolve_workspace(config, target) do
       labels = Enum.map(workspace.labels, & &1.label)
       level = Helpers.verbosity_level(global, opts)
 
@@ -46,24 +46,28 @@ defmodule Gitspace.CLI.Label do
     end
   end
 
-  defp target_and_labels([workspace | labels], :set) when workspace != "" do
+  defp target_and_labels(config, [target | labels], :set) when target != "" do
     if Enum.any?(labels, &(&1 == "")) do
       {:error, Error.new(:usage, "labels cannot be empty")}
     else
-      {:ok, workspace, labels}
+      with {:ok, workspace} <- Targets.resolve_workspace(config, target) do
+        {:ok, workspace, labels}
+      end
     end
   end
 
-  defp target_and_labels([workspace | labels], _action)
-       when workspace != "" and labels != [] do
+  defp target_and_labels(config, [target | labels], _action)
+       when target != "" and labels != [] do
     if Enum.any?(labels, &(&1 == "")) do
       {:error, Error.new(:usage, "labels cannot be empty")}
     else
-      {:ok, workspace, labels}
+      with {:ok, workspace} <- Targets.resolve_workspace(config, target) do
+        {:ok, workspace, labels}
+      end
     end
   end
 
-  defp target_and_labels(_rest, _action) do
+  defp target_and_labels(_config, _rest, _action) do
     {:error,
      Error.new(:usage, "usage: gitspace workspace label add|rm <workspace> <label>...",
        details: %{}

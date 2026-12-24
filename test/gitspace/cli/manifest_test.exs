@@ -188,8 +188,11 @@ defmodule Gitspace.CLI.ManifestTest do
     end)
 
     File.cd!(Path.join(root, "a"), fn ->
-      {member_output, 0} = cli(["workspace", "manifest", "a@demo:a", "--json"])
+      {member_output, 0} = cli(["workspace", "manifest", ".", "--json"])
       assert Jason.decode!(member_output)["data"]["path"] == root
+
+      {explicit_member, 2} = cli(["workspace", "manifest", "a@demo:a", "--json"])
+      assert Jason.decode!(explicit_member)["error"]["message"] =~ "workspace target required"
     end)
 
     {project_output, 2} = cli(["workspace", "manifest", "a", "--json"])

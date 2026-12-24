@@ -36,6 +36,88 @@ defmodule Gitspace.CLI.WorkspaceRmTest do
     {:ok, config: config}
   end
 
+  test "workspace rm refuses from inside workspace root, subdirectory or member checkout", %{
+    config: config
+  } do
+    {:ok, workspace} = Workspaces.get(config, "vemags@dev")
+    ws_root = Path.dirname(workspace.marker_path)
+    subdir = Path.join(ws_root, "reviews")
+    File.mkdir_p!(subdir)
+    [member_a | _] = workspace.members
+
+    for dir <- [ws_root, subdir, member_a.checkout.path] do
+      File.cd!(dir, fn ->
+        {output, 5} = cli(["workspace", "rm", "vemags@dev", "--force", "--yes", "--json"])
+        error = Jason.decode!(output)["error"]
+        assert error["code"] == "refused"
+        assert error["message"] =~ "from inside"
+      end)
+
+      assert {:ok, _} = Workspaces.get(config, "vemags@dev")
+    end
+
+    # dry-run is allowed as a preview even from inside the workspace.
+    File.cd!(member_a.checkout.path, fn ->
+      {output, 0} = cli(["workspace", "rm", "vemags@dev", "--dry-run", "--json"])
+      assert length(Jason.decode!(output)["data"]["removed"]) == 2
+    end)
+  end
+
+  test "workspace rm refuses member removal from inside that member checkout", %{config: config} do
+    {:ok, workspace} = Workspaces.get(config, "vemags@dev")
+    member_a = Enum.find(workspace.members, &(&1.name == "a"))
+
+    File.cd!(member_a.checkout.path, fn ->
+      {output, 5} = cli(["workspace", "rm", "vemags@dev:a", "--force", "--yes", "--json"])
+      error = Jason.decode!(output)["error"]
+      assert error["code"] == "refused"
+      assert error["message"] =~ "member a"
+    end)
+
+    assert {:ok, still} = Workspaces.get(config, "vemags@dev")
+    assert Enum.map(still.members, & &1.name) |> Enum.sort() == ["a", "b"]
+  end
+
+  test "workspace rm '.' inside a member resolves the workspace and still refuses via CWD guard",
+       %{
+         config: config
+       } do
+    {:ok, workspace} = Workspaces.get(config, "vemags@dev")
+    member_a = Enum.find(workspace.members, &(&1.name == "a"))
+
+    File.cd!(member_a.checkout.path, fn ->
+      {refused, 5} = cli(["workspace", "rm", ".", "--force", "--yes", "--json"])
+      assert Jason.decode!(refused)["error"]["code"] == "refused"
+      assert Jason.decode!(refused)["error"]["message"] =~ "workspace vemags@dev"
+
+      {dry, 0} = cli(["workspace", "rm", ".", "--dry-run", "--json"])
+      data = Jason.decode!(dry)["data"]
+      assert data["member"] == nil
+      assert Enum.map(data["removed"], & &1["name"]) |> Enum.sort() == ["a", "b"]
+    end)
+
+    assert {:ok, _} = Workspaces.get(config, "vemags@dev")
+  end
+
+  test "workspace destroy refuses from inside workspace or member checkout even with --force", %{
+    config: config
+  } do
+    {:ok, workspace} = Workspaces.get(config, "vemags@dev")
+    ws_root = Path.dirname(workspace.marker_path)
+    member_a = Enum.find(workspace.members, &(&1.name == "a"))
+
+    for dir <- [ws_root, member_a.checkout.path] do
+      File.cd!(dir, fn ->
+        {output, 5} = cli(["workspace", "destroy", ".", "--force", "--json"])
+        error = Jason.decode!(output)["error"]
+        assert error["code"] == "refused"
+        assert error["message"] =~ "refusing to destroy workspace"
+      end)
+
+      assert {:ok, _} = Workspaces.get(config, "vemags@dev")
+    end
+  end
+
   test "rejects combining --destroy and --no-destroy" do
     {output, 2} =
       cli(["workspace", "rm", "vemags@dev", "--destroy", "--no-destroy", "--dry-run", "--json"])

@@ -1,7 +1,7 @@
 defmodule Gitspace.TargetsResolutionTest do
   use Gitspace.IndexCase, async: false
 
-  alias Gitspace.{Config, Fixtures, Projects, Repos, Targets}
+  alias Gitspace.{Config, Env, Fixtures, Projects, Repos, Targets}
 
   setup %{config: config} do
     :ok = Config.save(config)
@@ -179,6 +179,81 @@ defmodule Gitspace.TargetsResolutionTest do
 
     assert {:error, %{code: :not_found}} =
              Targets.resolve_workspace_or_member(config, "demo@dev:nope")
+  end
+
+  test "workspace CLI commands resolve strict workspace targets, including paths and '.'", %{
+    workspace: workspace,
+    ws_root: ws_root,
+    checkout: checkout,
+    subdir: subdir
+  } do
+    {:ok, paths} = Env.workspace_paths(workspace)
+    expected_env = Env.workspace_env_path(paths)
+
+    for target <- ["demo@dev", "dev", "demo/dev", ws_root, subdir, checkout] do
+      {output, 0} = cli(["workspace", "env", "path", target, "--json"])
+      assert Jason.decode!(output)["data"]["path"] == expected_env
+    end
+
+    File.cd!(checkout, fn ->
+      {output, 0} = cli(["workspace", "env", "path", ".", "--json"])
+      assert Jason.decode!(output)["data"]["path"] == expected_env
+    end)
+
+    {output, 0} = cli(["workspace", "label", "add", "demo/dev", "two", "--json"])
+    assert Jason.decode!(output)["data"]["labels"] == ["two"]
+
+    File.cd!(subdir, fn ->
+      {output, 0} = cli(["workspace", "label", "ls", ".", "--json"])
+      assert Jason.decode!(output)["data"]["labels"] == ["two"]
+    end)
+
+    {output, 0} = cli(["workspace", "edit", subdir, "--description", "edited via path", "--json"])
+    assert Jason.decode!(output)["data"]["description"] == "edited via path"
+
+    {output, 0} = cli(["workspace", "snooze", checkout, "--for", "1h", "--json"])
+    assert Jason.decode!(output)["data"]["workspace"] == workspace.name
+
+    {output, 0} = cli(["workspace", "unsnooze", "demo/dev", "--json"])
+    assert Jason.decode!(output)["data"]["workspace"] == workspace.name
+
+    File.cd!(checkout, fn ->
+      {output, 0} = cli(["workspace", "status", ".", "--json"])
+      assert Jason.decode!(output)["data"]["workspace"]["name"] == workspace.name
+    end)
+
+    for target <- ["demo@dev:a", "project:demo", "repo:a"] do
+      {output, 2} = cli(["workspace", "env", "path", target, "--json"])
+      assert Jason.decode!(output)["error"]["message"] =~ "workspace target required"
+
+      {output, 2} = cli(["workspace", "status", target, "--json"])
+      assert Jason.decode!(output)["error"]["message"] =~ "workspace target required"
+    end
+  end
+
+  test "workspace add resolves an existing workspace target to its canonical name", %{
+    config: config,
+    workspace: workspace,
+    ws_root: ws_root
+  } do
+    source_b = Fixtures.source_repo!()
+    {:ok, _} = Repos.add(config, Fixtures.repo_url(source_b), name: "b")
+    {:ok, _} = Projects.add_members(config, "demo", ["b"])
+
+    {output, 0} = cli(["workspace", "add", ws_root, "--own", "b", "--json"])
+    data = Jason.decode!(output)["data"]
+    assert data["workspace"] == workspace.name
+    assert Enum.map(data["members"], & &1["name"]) |> Enum.sort() == ["a", "b"]
+
+    {output, 2} = cli(["workspace", "add", "project:demo", "--own", "b", "--json"])
+    assert Jason.decode!(output)["error"]["message"] =~ "workspace target required"
+  end
+
+  test "workspace setup resolves '.' in a member checkout to the workspace", %{checkout: checkout} do
+    File.cd!(checkout, fn ->
+      {output, 0} = cli(["workspace", "setup", ".", "--json"])
+      assert Jason.decode!(output)["ok"]
+    end)
   end
 
   test "resolve_project accepts project forms/paths and rejects workspace/member/repo targets", %{

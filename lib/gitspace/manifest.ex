@@ -18,8 +18,8 @@ defmodule Gitspace.Manifest do
 
   @spec build(Config.t(), String.t()) :: {:ok, t()} | {:error, Error.t()}
   def build(%Config{} = config, target \\ ".") do
-    case Targets.workspace_context(config, target) do
-      {:ok, {workspace, _member}} ->
+    case Targets.resolve_workspace(config, target) do
+      {:ok, workspace} ->
         from_workspace(workspace)
 
       {:error, %Error{code: :not_found} = error} ->

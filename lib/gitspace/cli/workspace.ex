@@ -1,7 +1,7 @@
 defmodule Gitspace.CLI.Workspace do
   @moduledoc false
 
-  alias Gitspace.{Config, Create, Env, Error, Hooks, Manifest, Teardown, Workspaces}
+  alias Gitspace.{Config, Create, Env, Error, Hooks, Manifest, Targets, Teardown, Workspaces}
   # CLI adapter for inbox/ls/status; the domain read models are Gitspace.Inventory.
   alias Gitspace.Inventory, as: CoreInventory
 
@@ -51,7 +51,7 @@ defmodule Gitspace.CLI.Workspace do
          :ok <- add_members_present(mode, owned, borrowed),
          {:ok, config} <- Helpers.load_config(),
          :ok <- Helpers.start_index(config),
-         :ok <- ensure_add_target(config, mode, name) do
+         {:ok, name} <- resolve_workspace_target(config, mode, name) do
       create_opts =
         [
           branch: opts[:branch],
@@ -105,18 +105,20 @@ defmodule Gitspace.CLI.Workspace do
 
   defp add_members_present(_mode, _owned, _borrowed), do: :ok
 
-  defp ensure_add_target(_config, :new, _name), do: :ok
+  defp resolve_workspace_target(_config, :new, name), do: {:ok, name}
 
-  defp ensure_add_target(config, :add, name) do
-    case Workspaces.get(config, name) do
-      {:ok, _workspace} ->
-        :ok
+  defp resolve_workspace_target(config, :add, name) do
+    case Targets.resolve_workspace(config, name) do
+      {:ok, workspace} ->
+        {:ok, workspace.name}
 
-      {:error, %Error{code: :not_found}} ->
+      {:error, %Error{code: :not_found} = error} ->
         {:error,
-         Error.new(:not_found, "workspace not found: #{name}",
-           hint: "create it with `gitspace workspace new #{name} ...`"
-         )}
+         %{
+           error
+           | message: "workspace not found: #{name}",
+             hint: "create it with `gitspace workspace new #{name} ...`"
+         }}
 
       {:error, error} ->
         {:error, error}
@@ -426,16 +428,17 @@ defmodule Gitspace.CLI.Workspace do
     with :ok <- validate_destroy_flags(args),
          {:ok, opts, rest} <- Helpers.parse(args, rm_strict()),
          {:ok, target} <- one_arg(rest, "gitspace workspace rm <workspace>[:<member>]"),
-         {:ok, workspace_name, member_name} <- split_rm_target(target),
          {:ok, config} <- Helpers.load_config(),
          :ok <- Helpers.start_index(config),
-         {:ok, workspace} <- Workspaces.get(config, workspace_name),
+         {:ok, {workspace, member}} <- Targets.resolve_workspace_or_member(config, target),
+         member_name = member && Targets.member_name(member),
          {:ok, plan} <-
            Teardown.plan(config, workspace,
              member: member_name,
              delete_branch: opts[:delete_branch],
              force: opts[:force]
            ),
+         :ok <- precheck_cwd(workspace, member, opts),
          :ok <- precheck_risky(plan, opts) do
       if opts[:dry_run] do
         case Teardown.execute(config, plan, dry_run: true) do
@@ -494,21 +497,20 @@ defmodule Gitspace.CLI.Workspace do
 
   defp lifecycle(_global, args, kind) do
     with {:ok, opts, rest} <- Helpers.parse(args, [force: :boolean] ++ Helpers.global_strict()),
-         {:ok, target} <- target_or_dot(rest),
+         {:ok, target} <-
+           Helpers.single_target(rest, "gitspace workspace setup|destroy [workspace]"),
          {:ok, config} <- Helpers.load_config(),
          :ok <- Helpers.start_index(config),
+         {:ok, workspace} <- Targets.resolve_workspace(config, target),
+         :ok <- lifecycle_cwd_check(workspace, kind),
          {:ok, summary} <-
-           Hooks.run(config, target, kind, mode: :explicit, force: !!opts[:force]) do
+           Hooks.run(config, workspace.name, kind, mode: :explicit, force: !!opts[:force]) do
       {:ok, summary, &HookOutput.render_explicit/1}
     end
   end
 
-  defp target_or_dot([]), do: {:ok, "."}
-  defp target_or_dot([target]), do: {:ok, target}
-
-  defp target_or_dot(_rest) do
-    {:error, Error.new(:usage, "usage: gitspace workspace setup|destroy [workspace]")}
-  end
+  defp lifecycle_cwd_check(_workspace, :setup), do: :ok
+  defp lifecycle_cwd_check(workspace, :destroy), do: precheck_destroy_cwd(workspace)
 
   defp maybe_destroy(_config, _workspace, member, _opts) when not is_nil(member), do: :ok
 
@@ -556,19 +558,6 @@ defmodule Gitspace.CLI.Workspace do
 
   defp branch_label(%{repo: repo, name: name}), do: "#{repo}:#{name}"
 
-  defp split_rm_target(target) do
-    case String.split(target, ":", parts: 2) do
-      [workspace] when workspace != "" ->
-        {:ok, workspace, nil}
-
-      [workspace, member] when workspace != "" and member != "" ->
-        {:ok, workspace, member}
-
-      _ ->
-        {:error, Error.new(:usage, "usage: gitspace workspace rm <workspace>[:<member>]")}
-    end
-  end
-
   defp precheck_risky(plan, opts) do
     cond do
       !!opts[:dry_run] or !!opts[:force] -> :ok
@@ -576,6 +565,82 @@ defmodule Gitspace.CLI.Workspace do
       true -> {:error, Teardown.risky_error(plan)}
     end
   end
+
+  # CWD protection is intentionally independent of --force/--yes: destroying
+  # the directory you are standing in (or a member checkout containing your
+  # shell) is refused unless this is only a dry-run preview.
+  defp precheck_cwd(workspace, member, opts) do
+    if opts[:dry_run] do
+      :ok
+    else
+      precheck_cwd!(workspace, member)
+    end
+  end
+
+  defp precheck_cwd!(workspace, nil) do
+    if cwd_in_workspace?(workspace) do
+      {:error,
+       Error.new(:refused, "refusing to remove workspace #{workspace.name} from inside it",
+         hint:
+           "run from outside the workspace and its member checkouts, or use --dry-run to preview"
+       )}
+    else
+      :ok
+    end
+  end
+
+  defp precheck_cwd!(workspace, member) do
+    if path_within?(cwd(), member.checkout.path) do
+      {:error,
+       Error.new(
+         :refused,
+         "refusing to remove member #{Targets.member_name(member)} from inside its checkout",
+         hint: "run from outside #{member.checkout.path}, or use --dry-run to preview"
+       )}
+    else
+      _ = workspace
+      :ok
+    end
+  end
+
+  defp precheck_destroy_cwd(workspace) do
+    if cwd_in_workspace?(workspace) do
+      {:error,
+       Error.new(:refused, "refusing to destroy workspace #{workspace.name} from inside it",
+         hint: "run from outside the workspace and its member checkouts"
+       )}
+    else
+      :ok
+    end
+  end
+
+  defp cwd_in_workspace?(workspace) do
+    workspace_root =
+      case workspace.marker_path do
+        path when is_binary(path) -> Path.dirname(path)
+        _ -> nil
+      end
+
+    workspace_hit =
+      is_binary(workspace_root) and path_within?(cwd(), workspace_root)
+
+    member_hit =
+      Enum.any?(workspace.members, fn member ->
+        path_within?(cwd(), member.checkout.path)
+      end)
+
+    workspace_hit or member_hit
+  end
+
+  defp cwd, do: Path.expand(Gitspace.EnvSource.cwd!())
+
+  defp path_within?(path, root) when is_binary(root) do
+    path = Path.expand(path)
+    root = Path.expand(root)
+    path == root or String.starts_with?(path, root <> "/")
+  end
+
+  defp path_within?(_path, _root), do: false
 
   defp rm_partial(failures) do
     names = failures |> Enum.map(& &1.repo) |> Enum.uniq() |> Enum.join(", ")
@@ -662,27 +727,26 @@ defmodule Gitspace.CLI.Workspace do
     end
   end
 
-  defp env_workspace([], config, _usage), do: Workspaces.current(config)
-  defp env_workspace([name], config, _usage), do: Workspaces.get(config, name)
-
-  defp env_workspace(_rest, _config, usage),
-    do: {:error, Error.new(:usage, "usage: #{usage}")}
+  defp env_workspace(rest, config, usage) do
+    with {:ok, target} <- Helpers.single_target(rest, usage),
+         {:ok, workspace} <- Targets.resolve_workspace(config, target) do
+      {:ok, workspace}
+    end
+  end
 
   defp edit(_global, args) do
     with {:ok, opts, rest} <- Helpers.parse(args, edit_strict()),
-         {:ok, name} <- one_arg(rest, "gitspace workspace edit <workspace> [--description D]"),
+         {:ok, target} <- one_arg(rest, "gitspace workspace edit <workspace> [--description D]"),
          {:ok, config} <- Helpers.load_config(),
          :ok <- Helpers.start_index(config),
-         {:ok, result} <- Workspaces.edit(config, name, opts) do
+         {:ok, workspace} <- Targets.resolve_workspace(config, target),
+         {:ok, result} <- Workspaces.edit(config, workspace.name, opts) do
       {:ok, result, &Render.Workspace.render_edit/1}
     end
   end
 
-  defp status(_global, []),
-    do: {:error, Error.new(:usage, "usage: gitspace status <workspace>")}
-
-  defp status(global, [name | rest]) do
-    Inventory.status(global, [name | rest])
+  defp status(global, args) do
+    Inventory.workspace_status(global, args)
   end
 
   defp edit_strict do
@@ -691,22 +755,24 @@ defmodule Gitspace.CLI.Workspace do
 
   defp snooze(args) do
     with {:ok, opts, rest} <- Helpers.parse(args, snooze_strict()),
-         {:ok, name} <-
+         {:ok, target} <-
            one_arg(rest, "gitspace workspace snooze <workspace> [--for 7d|--until DATE]"),
          {:ok, until} <- snooze_until(opts),
          {:ok, config} <- Helpers.load_config(),
          :ok <- Helpers.start_index(config),
-         {:ok, result} <- Workspaces.snooze(config, name, until, reason(opts)) do
+         {:ok, workspace} <- Targets.resolve_workspace(config, target),
+         {:ok, result} <- Workspaces.snooze(config, workspace.name, until, reason(opts)) do
       {:ok, result, &Render.Workspace.render_snooze/1}
     end
   end
 
   defp unsnooze(args) do
     with {:ok, _opts, rest} <- Helpers.parse(args, Helpers.global_strict()),
-         {:ok, name} <- one_arg(rest, "gitspace workspace unsnooze <workspace>"),
+         {:ok, target} <- one_arg(rest, "gitspace workspace unsnooze <workspace>"),
          {:ok, config} <- Helpers.load_config(),
          :ok <- Helpers.start_index(config),
-         {:ok, result} <- Workspaces.unsnooze(config, name) do
+         {:ok, workspace} <- Targets.resolve_workspace(config, target),
+         {:ok, result} <- Workspaces.unsnooze(config, workspace.name) do
       {:ok, result, &Render.Workspace.render_unsnooze/1}
     end
   end

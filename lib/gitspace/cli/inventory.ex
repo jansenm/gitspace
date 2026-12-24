@@ -71,6 +71,26 @@ defmodule Gitspace.CLI.Inventory do
   end
 
   def status(global, args) do
+    do_status(
+      global,
+      args,
+      "gitspace status <target>",
+      "use `gitspace` for the inbox",
+      &Targets.resolve/2
+    )
+  end
+
+  def workspace_status(global, args) do
+    resolver = fn config, target ->
+      with {:ok, workspace} <- Targets.resolve_workspace(config, target) do
+        {:ok, {:workspace, workspace}}
+      end
+    end
+
+    do_status(global, args, "gitspace workspace status <workspace>", nil, resolver)
+  end
+
+  defp do_status(global, args, usage, hint, resolver) do
     with {:ok, opts, rest} <- Helpers.parse(args, status_strict(), l: :long, v: :diff),
          :ok <- validate_status_options(opts),
          {:ok, config} <- Helpers.load_config(),
@@ -80,13 +100,10 @@ defmodule Gitspace.CLI.Inventory do
 
       case rest do
         [target] ->
-          status_target(config, target, opts, progress, color)
+          status_target(config, target, opts, progress, color, resolver)
 
         _ ->
-          {:error,
-           Error.new(:usage, "usage: gitspace status <target>",
-             hint: "use `gitspace` for the inbox"
-           )}
+          {:error, Error.new(:usage, "usage: #{usage}", hint: hint)}
       end
     end
   end
@@ -170,8 +187,8 @@ defmodule Gitspace.CLI.Inventory do
     end
   end
 
-  defp status_target(config, target, opts, progress, color) do
-    with {:ok, resolved} <- Targets.resolve(config, target) do
+  defp status_target(config, target, opts, progress, color, resolver) do
+    with {:ok, resolved} <- resolver.(config, target) do
       resolved_status(config, resolved, opts, progress, color)
     end
   end
