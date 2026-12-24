@@ -14,7 +14,7 @@ defmodule Gitspace.Targets do
 
   import Ecto.Query
 
-  alias Gitspace.{Checkouts, Config, Error, Marker, Projects, Repo, Repos, Workspaces}
+  alias Gitspace.{Checkouts, Config, Error, Projects, Repo, Repos, Workspaces}
   alias Gitspace.Index.{Checkout, Repository, Workspace, WorkspaceMember}
 
   @type resolved ::
@@ -140,6 +140,466 @@ defmodule Gitspace.Targets do
           {:error, Error.new(:usage, "this command needs a workspace target")}
       end
     end
+  end
+
+  @doc """
+  Strict workspace resolution for workspace commands.
+
+  Accepts a workspace name, topic suffix, `project/topic`, or a path/`.` inside
+  the workspace (including a member checkout, which resolves to the containing
+  workspace). Explicit member, project and repository targets are wrong target
+  types and fail with a usage error instead of silently resolving elsewhere.
+  """
+  @spec resolve_workspace(Config.t(), String.t()) :: {:ok, Workspace.t()} | {:error, Error.t()}
+  def resolve_workspace(%Config{} = config, target) do
+    target = String.trim(target)
+
+    cond do
+      target == "" ->
+        workspace_target_error()
+
+      String.starts_with?(target, "project:") ->
+        workspace_target_error()
+
+      String.starts_with?(target, "repo:") ->
+        workspace_target_error()
+
+      String.contains?(target, ":") ->
+        workspace_target_error()
+
+      true ->
+        resolve_workspace_named(config, target)
+    end
+  end
+
+  @doc """
+  Strict workspace-or-member resolution, used by `workspace rm`.
+
+  Explicit member targets (`workspace:member`, `project/topic/member`) return
+  `{workspace, member}`; workspace targets and paths/`.` (even inside a member
+  checkout) return `{workspace, nil}`. Project/repository targets are usage
+  errors; unknown or ambiguous targets are errors.
+  """
+  @spec resolve_workspace_or_member(Config.t(), String.t()) ::
+          {:ok, {Workspace.t(), map() | nil}} | {:error, Error.t()}
+  def resolve_workspace_or_member(%Config{} = config, target) do
+    target = String.trim(target)
+
+    cond do
+      target == "" ->
+        workspace_target_error()
+
+      String.starts_with?(target, "project:") ->
+        workspace_target_error()
+
+      String.starts_with?(target, "repo:") ->
+        workspace_target_error()
+
+      String.contains?(target, ":") ->
+        case resolve_member(config, target) do
+          {:ok, {:member, workspace, member}} -> {:ok, {workspace, member}}
+          {:error, error} -> {:error, error}
+        end
+
+      true ->
+        case slash_rm_target(config, target) do
+          {:ok, workspace, member} ->
+            {:ok, {workspace, member}}
+
+          :none ->
+            case resolve_workspace(config, target) do
+              {:ok, workspace} -> {:ok, {workspace, nil}}
+              {:error, error} -> {:error, error}
+            end
+        end
+    end
+  end
+
+  @doc """
+  Strict project resolution for project commands.
+
+  Accepts a project name, `project:<name>`, a project path, or `.` inside the
+  project (also from a workspace/checkout/member below it). Explicit
+  workspace, member and repository targets fail with a usage error.
+  """
+  @spec resolve_project(Config.t(), String.t()) ::
+          {:ok, Projects.t()} | {:error, Error.t()}
+  def resolve_project(%Config{} = config, target) do
+    target = String.trim(target)
+
+    cond do
+      target == "" ->
+        project_target_error()
+
+      String.starts_with?(target, "project:") ->
+        target
+        |> String.replace_prefix("project:", "")
+        |> then(&Projects.get(config, &1))
+
+      String.starts_with?(target, "repo:") ->
+        project_target_error()
+
+      String.contains?(target, ":") ->
+        project_target_error()
+
+      true ->
+        resolve_project_named(config, target)
+    end
+  end
+
+  defp workspace_target_error do
+    {:error,
+     Error.new(:usage, "workspace target required",
+       hint: "use a workspace name, project/topic or a path inside the workspace"
+     )}
+  end
+
+  defp project_target_error do
+    {:error,
+     Error.new(:usage, "project target required",
+       hint: "use a project name, project:<name> or a path inside the project"
+     )}
+  end
+
+  defp resolve_workspace_named(config, ".") do
+    workspace_from_path(config, ".")
+  end
+
+  defp resolve_workspace_named(config, target) do
+    cond do
+      absolute_path?(target) ->
+        workspace_from_path(config, target)
+
+      true ->
+        case slash_workspace_only(config, target) do
+          {:ok, workspace} ->
+            {:ok, workspace}
+
+          {:member, _workspace, _member} ->
+            workspace_target_error()
+
+          :none ->
+            resolve_workspace_relative(config, target)
+        end
+    end
+  end
+
+  defp resolve_workspace_relative(config, target) do
+    case Workspaces.get(config, target) do
+      {:ok, workspace} ->
+        {:ok, workspace}
+
+      {:error, %Error{code: :ambiguous} = error} ->
+        {:error, error}
+
+      {:error, _} ->
+        case project_for_target(config, target) do
+          {:ok, project, segments} when segments != [] ->
+            resolve_workspace_layout(config, target, project, segments)
+
+          _ ->
+            resolve_workspace_relative_path_or_suffix(config, target)
+        end
+    end
+  end
+
+  defp resolve_workspace_layout(config, target, project, segments) do
+    case slash_workspace(config, project, Enum.join(segments, "/")) do
+      {:ok, workspace} ->
+        {:ok, workspace}
+
+      :none ->
+        cond do
+          length(segments) > 1 ->
+            {topic_segments, [_member]} = Enum.split(segments, -1)
+
+            case slash_workspace(config, project, Enum.join(topic_segments, "/")) do
+              {:ok, _workspace} ->
+                # A relative path into a workspace SUBDIRECTORY is a path
+                # target; project/topic/member (or a checkout path shaped
+                # like it) is an explicit member target and wrong here.
+                case resolve_existing_path(config, target) do
+                  {:ok, {:workspace, resolved}} -> {:ok, resolved}
+                  {:ok, _other} -> workspace_target_error()
+                  :none -> workspace_target_error()
+                end
+
+              :none ->
+                workspace_not_found(target, project)
+            end
+
+          true ->
+            workspace_not_found(target, project)
+        end
+    end
+  end
+
+  defp workspace_not_found(target, project) do
+    {:error,
+     Error.new(:not_found, "workspace not found: #{target}",
+       hint: "run `gitspace workspace ls --project #{project.name}`"
+     )}
+  end
+
+  defp resolve_workspace_relative_path_or_suffix(config, target) do
+    case resolve_existing_path(config, target) do
+      {:ok, resolved} ->
+        workspace_from_resolved(config, resolved)
+
+      :none ->
+        cond do
+          match?({:ok, _}, Projects.get(config, target)) ->
+            workspace_target_error()
+
+          match?({:ok, _}, Repos.get(config, target)) ->
+            workspace_target_error()
+
+          true ->
+            resolve_workspace_suffix(config, target)
+        end
+    end
+  end
+
+  defp workspace_from_path(config, target) do
+    case resolve_existing_path(config, target) do
+      {:ok, resolved} ->
+        workspace_from_resolved(config, resolved)
+
+      :none ->
+        workspace_from_current(config, target)
+    end
+  end
+
+  defp workspace_from_current(config, target) do
+    path =
+      if target == ".", do: Gitspace.EnvSource.cwd!(), else: Path.expand(target)
+
+    cond do
+      not File.exists?(path) ->
+        {:error,
+         Error.new(:not_found, "workspace target not found: #{target}",
+           hint: "run `gitspace workspace ls`"
+         )}
+
+      true ->
+        case Workspaces.current(config, path) do
+          {:ok, workspace} ->
+            {:ok, workspace}
+
+          {:error, _} ->
+            case Projects.current(config, path) do
+              {:ok, _project} -> workspace_target_error()
+              {:error, _} -> workspace_not_found_plain(target)
+            end
+        end
+    end
+  end
+
+  defp workspace_not_found_plain(target) do
+    {:error,
+     Error.new(:not_found, "workspace target not found: #{target}",
+       hint: "run `gitspace workspace ls`"
+     )}
+  end
+
+  defp workspace_from_resolved(_config, {:workspace, workspace}), do: {:ok, workspace}
+
+  defp workspace_from_resolved(config, {:checkout, checkout}) do
+    case checkout_context(config, checkout) do
+      {:ok, {workspace, _member}} -> {:ok, workspace}
+      {:error, error} -> {:error, error}
+    end
+  end
+
+  defp workspace_from_resolved(_config, {:member, workspace, _member}), do: {:ok, workspace}
+
+  defp workspace_from_resolved(_config, {:project, _project}), do: workspace_target_error()
+
+  defp workspace_from_resolved(_config, {:repo, _repo}), do: workspace_target_error()
+
+  defp resolve_workspace_suffix(config, target) do
+    candidates = workspace_candidates(config)
+
+    matches =
+      Enum.filter(candidates, fn candidate -> String.contains?(candidate.label, target) end)
+
+    case Enum.uniq_by(matches, & &1.key) do
+      [match] ->
+        {:ok, match.value |> elem(1)}
+
+      [] ->
+        case Repos.get(config, target) do
+          {:ok, _repo} ->
+            workspace_target_error()
+
+          {:error, _} ->
+            workspace_not_found_plain(target)
+        end
+
+      many ->
+        labels = many |> Enum.map(& &1.label) |> Enum.uniq() |> Enum.sort()
+
+        {:error,
+         Error.new(:ambiguous, "ambiguous workspace target: #{target}",
+           hint: "matches: #{Enum.join(labels, ", ")}",
+           details: %{matches: labels}
+         )}
+    end
+  end
+
+  defp slash_workspace_only(config, target) do
+    unless absolute_path?(target) do
+      case project_for_target(config, target) do
+        {:ok, project, segments} when segments != [] ->
+          case slash_workspace(config, project, Enum.join(segments, "/")) do
+            {:ok, workspace} ->
+              {:ok, workspace}
+
+            :none when length(segments) > 1 ->
+              {topic_segments, [member_name]} = Enum.split(segments, -1)
+
+              case slash_workspace(config, project, Enum.join(topic_segments, "/")) do
+                {:ok, workspace} ->
+                  case find_member(workspace, member_name) do
+                    nil -> :none
+                    member -> {:member, workspace, member}
+                  end
+
+                :none ->
+                  :none
+              end
+
+            :none ->
+              :none
+          end
+
+        _ ->
+          :none
+      end
+    else
+      :none
+    end
+  end
+
+  defp slash_rm_target(config, target) do
+    unless absolute_path?(target) do
+      case slash_workspace_only(config, target) do
+        {:member, workspace, member} ->
+          {:ok, workspace, member}
+
+        _ ->
+          :none
+      end
+    else
+      :none
+    end
+  end
+
+  defp resolve_project_named(config, ".") do
+    project_from_path(config, Gitspace.EnvSource.cwd!())
+  end
+
+  defp resolve_project_named(config, target) do
+    cond do
+      absolute_path?(target) ->
+        project_from_path(config, target)
+
+      layout_target?(config, target) ->
+        project_target_error()
+
+      true ->
+        case resolve_existing_path(config, target) do
+          {:ok, resolved} ->
+            project_from_resolved(config, resolved)
+
+          :none ->
+            resolve_project_name(config, target)
+        end
+    end
+  end
+
+  defp layout_target?(config, target) do
+    match?({:ok, _project, [_ | _]}, project_for_target(config, target))
+  end
+
+  defp project_from_path(config, path) do
+    case resolve_existing_path(config, path) do
+      {:ok, resolved} ->
+        project_from_resolved(config, resolved)
+
+      :none ->
+        case Projects.current(config, path) do
+          {:ok, project} -> {:ok, project}
+          {:error, error} -> {:error, error}
+        end
+    end
+  end
+
+  defp project_from_resolved(_config, {:project, project}), do: {:ok, project}
+
+  defp project_from_resolved(config, {:workspace, workspace}) do
+    project_for_workspace(config, workspace)
+  end
+
+  defp project_from_resolved(config, {:checkout, checkout}) do
+    case Projects.current(config, checkout.path) do
+      {:ok, project} ->
+        {:ok, project}
+
+      {:error, _} ->
+        case checkout_context(config, checkout) do
+          {:ok, {workspace, _member}} -> project_for_workspace(config, workspace)
+          {:error, error} -> {:error, error}
+        end
+    end
+  end
+
+  defp project_from_resolved(config, {:member, workspace, _member}) do
+    project_for_workspace(config, workspace)
+  end
+
+  defp project_from_resolved(_config, {:repo, _repo}), do: project_target_error()
+
+  defp project_for_workspace(config, workspace) do
+    case Workspaces.parts(workspace) do
+      {project_name, _topic} when is_binary(project_name) ->
+        Projects.get(config, project_name)
+
+      _ ->
+        case workspace.marker_path do
+          path when is_binary(path) -> project_from_path(config, Path.dirname(path))
+          _ -> project_target_error()
+        end
+    end
+  end
+
+  defp resolve_project_name(config, target) do
+    case Projects.get(config, target) do
+      {:ok, project} ->
+        {:ok, project}
+
+      {:error, %Error{code: :not_found}} ->
+        cond do
+          match?({:ok, _}, Workspaces.get(config, target)) ->
+            project_target_error()
+
+          match?({:ok, _}, Repos.get(config, target)) ->
+            project_target_error()
+
+          true ->
+            {:error,
+             Error.new(:not_found, "project not found: #{target}",
+               hint: "run `gitspace project ls`"
+             )}
+        end
+
+      {:error, error} ->
+        {:error, error}
+    end
+  end
+
+  defp absolute_path?(target) do
+    Path.type(target) == :absolute or String.starts_with?(target, ["./", "../"])
   end
 
   defp checkout_context(config, %Checkout{} = checkout) do
@@ -397,13 +857,15 @@ defmodule Gitspace.Targets do
   end
 
   defp checkouts_at_path(_config, path) do
+    dir = if File.dir?(path), do: path, else: Path.dirname(path)
+
     case Checkouts.get_by_path(path) do
       {:ok, checkout} ->
         {:ok, checkout}
 
       {:error, _} ->
-        # A path inside a checkout resolves to its root.
-        case Gitspace.Git.run(["rev-parse", "--show-toplevel"], cd: path) do
+        # A path inside (or a file inside) a checkout resolves to its root.
+        case Gitspace.Git.run(["rev-parse", "--show-toplevel"], cd: dir) do
           {:ok, %{stdout: top}} ->
             case Checkouts.get_by_path(Path.expand(String.trim(top))) do
               {:ok, checkout} -> {:ok, checkout}
@@ -417,15 +879,11 @@ defmodule Gitspace.Targets do
   end
 
   defp resolve_workspace_dir(config, path) do
-    case Marker.read(path) do
-      {:ok, marker} ->
-        case Workspaces.get(config, marker["workspace"]) do
-          {:ok, workspace} -> {:ok, {:workspace, workspace}}
-          {:error, _} -> nil
-        end
+    dir = if File.dir?(path), do: path, else: Path.dirname(path)
 
-      {:error, _} ->
-        nil
+    case Workspaces.current(config, dir) do
+      {:ok, workspace} -> {:ok, {:workspace, workspace}}
+      {:error, _} -> nil
     end
   end
 
