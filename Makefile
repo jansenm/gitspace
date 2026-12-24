@@ -175,7 +175,11 @@ install: ensure-build man
 	$(LN_S) -f gitspace "$(DESTDIR)$(BINDIR)/gsp"; \
 	$(INSTALL_DIR) "$(DESTDIR)$(MANDIR)"; \
 	$(INSTALL_DATA) "$(MANPAGE)" "$(DESTDIR)$(MANDIR)/gitspace.1"; \
-	sh scripts/burrito-cache.sh auto "$(DESTDIR)$(BINDIR)/gitspace" "$(BURRITO_CACHE)" "$(XDG_DATA_HOME)"
+	if [ -z "$(DESTDIR)" ]; then \
+		sh scripts/burrito-cache.sh auto "$(BINDIR)/gitspace" "$(BURRITO_CACHE)" "$(XDG_DATA_HOME)"; \
+	else \
+		printf 'staged install (DESTDIR set); skipping Burrito payload cache refresh\n'; \
+	fi
 
 ## install-man         » install only the manpage
 install-man: man
@@ -184,7 +188,11 @@ install-man: man
 
 ## uninstall           » remove installed binary, alias, manpage and Burrito payload cache
 uninstall:
-	sh scripts/burrito-cache.sh auto "$(DESTDIR)$(BINDIR)/gitspace" "$(BURRITO_CACHE)" "$(XDG_DATA_HOME)"
+	@if [ -z "$(DESTDIR)" ]; then \
+		sh scripts/burrito-cache.sh auto "$(BINDIR)/gitspace" "$(BURRITO_CACHE)" "$(XDG_DATA_HOME)"; \
+	else \
+		printf 'staged uninstall (DESTDIR set); skipping Burrito payload cache cleanup\n'; \
+	fi
 	rm -f "$(DESTDIR)$(BINDIR)/gitspace" "$(DESTDIR)$(BINDIR)/gsp"
 	rm -f "$(DESTDIR)$(MANDIR)/gitspace.1"
 

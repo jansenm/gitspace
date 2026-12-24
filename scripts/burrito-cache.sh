@@ -50,17 +50,30 @@ busy() {
 
 clean_one() {
   dir=$1
+  bin_path=${2:-}
   [ -n "$dir" ] && [ -d "$dir" ] || return 0
+
+  if busy "$dir" "$bin_path"; then
+    return 1
+  fi
 
   # Move the payload cache out of the way atomically first, so a concurrently
   # starting wrapper sees a missing cache and extracts the fresh payload
   # instead of launching BEAM from a half-deleted tree.
   backup="${dir}.uninstall.$$"
   if mv "$dir" "$backup" 2>/dev/null; then
+    # A wrapper can start in the gap between the busy check and the mv. Check
+    # both paths after the move; if anything started, restore the cache and
+    # let the caller defer/retry instead of deleting a live runtime.
+    if busy "$dir" "$bin_path" || busy "$backup" "$bin_path"; then
+      mv "$backup" "$dir" 2>/dev/null || true
+      return 1
+    fi
     rm -rf "$backup"
-  else
-    rm -rf "$dir"
+    return 0
   fi
+
+  return 1
 }
 
 if [ "$mode" = "clean" ]; then
@@ -73,17 +86,18 @@ if [ "$mode" = "wait-clean" ]; then
   bin_path=$cache_or_dir
 
   # Wait until the user's gitspace command has exited, then require a quiet
-  # interval and re-check both BEAM and the wrapper process.
+  # interval and re-check both BEAM and the wrapper process. Retry if a
+  # wrapper races the atomic move.
   while :; do
     while busy "$dir" "$bin_path"; do
       sleep 0.2
     done
     sleep 1
-    busy "$dir" "$bin_path" || break
+    if busy "$dir" "$bin_path"; then
+      continue
+    fi
+    clean_one "$dir" "$bin_path" && exit 0
   done
-
-  clean_one "$dir"
-  exit 0
 fi
 
 # auto: resolve the installed wrapper's cache directory (or fall back to glob)
@@ -99,8 +113,9 @@ if [ -n "$dir" ]; then
   if busy "$dir" "$bin"; then
     echo "Burrito payload cache in use; deferring refresh until gitspace exits: $dir"
     nohup "$0" wait-clean "$dir" "$bin" "$xdg_data_home" </dev/null >/dev/null 2>&1 &
-  else
-    clean_one "$dir"
+  elif ! clean_one "$dir" "$bin"; then
+    echo "Burrito payload cache became busy; deferring refresh until gitspace exits: $dir"
+    nohup "$0" wait-clean "$dir" "$bin" "$xdg_data_home" </dev/null >/dev/null 2>&1 &
   fi
   exit 0
 fi
@@ -113,8 +128,8 @@ if [ -n "$base" ] && [ -d "$base" ]; then
     [ -d "$dir" ] || continue
     if busy "$dir" ""; then
       nohup "$0" wait-clean "$dir" "" "$xdg_data_home" </dev/null >/dev/null 2>&1 &
-    else
-      clean_one "$dir"
+    elif ! clean_one "$dir" ""; then
+      nohup "$0" wait-clean "$dir" "" "$xdg_data_home" </dev/null >/dev/null 2>&1 &
     fi
   done
 fi
