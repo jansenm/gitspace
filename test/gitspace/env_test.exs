@@ -169,6 +169,77 @@ defmodule Gitspace.EnvTest do
     end)
   end
 
+  test "process_env preserves normal Erlang/Elixir release variables outside Burrito" do
+    env = %{
+      "PATH" => "/usr/bin:/bin",
+      "RELEASE_ROOT" => "/opt/my_app",
+      "RELEASE_COOKIE" => "cookie",
+      "ROOTDIR" => "/opt/my_app",
+      "BINDIR" => "/opt/my_app/erts/bin",
+      "KEEP_ME" => "kept"
+    }
+
+    Gitspace.EnvSource.with([env: env], fn ->
+      assert Env.process_env() == env
+      assert Env.child_process_env()["RELEASE_ROOT"] == "/opt/my_app"
+      assert Env.child_process_env()["ROOTDIR"] == "/opt/my_app"
+      assert Env.child_process_env()["BINDIR"] == "/opt/my_app/erts/bin"
+    end)
+  end
+
+  test "shell -c does not inherit burrito release variables", %{config: config} do
+    env = %{
+      "PATH" => "/usr/bin:/home/u/.local/share/.burrito/app_erts-1/bin:/bin",
+      "__BURRITO" => "1",
+      "RELEASE_ROOT" => "/home/u/.local/share/.burrito/app_erts-1",
+      "RELEASE_SYS_CONFIG" => "/home/u/.local/share/.burrito/app_erts-1/sys",
+      "ROOTDIR" => "/home/u/.local/share/.burrito/app_erts-1",
+      "BINDIR" => "/home/u/.local/share/.burrito/app_erts-1/bin",
+      "KEEP_ME" => "kept"
+    }
+
+    Gitspace.EnvSource.with([env: Map.merge(System.get_env(), env)], fn ->
+      out = Path.join(config.data_dir, "shell-burrito-env")
+
+      command =
+        "printf '%s|%s|%s|%s|%s|%s|%s' " <>
+          "\"${ROOTDIR-unset}\" \"${__BURRITO-unset}\" \"${RELEASE_ROOT-unset}\" " <>
+          "\"${RELEASE_SYS_CONFIG-unset}\" \"${BINDIR-unset}\" \"$KEEP_ME\" \"$PATH\" > '#{out}'"
+
+      assert 0 == Gitspace.CLI.run(["shell", "demo@dev:a", "-c", command])
+      output = File.read!(out)
+      assert output =~ "unset|unset|unset|unset|unset|kept|"
+      refute output =~ "/.burrito/"
+
+      :ok = Config.save(%{config | env_inherit_process: false})
+      File.rm!(out)
+      assert 0 == Gitspace.CLI.run(["shell", "demo@dev:a", "-c", command])
+      output = File.read!(out)
+      assert output =~ "unset|unset|unset|unset|unset||"
+      refute output =~ "/.burrito/"
+    end)
+  end
+
+  test "shell -c preserves normal release variables outside Burrito", %{config: config} do
+    env = %{
+      "PATH" => "/usr/bin:/bin",
+      "RELEASE_ROOT" => "/opt/my_app",
+      "ROOTDIR" => "/opt/my_app",
+      "BINDIR" => "/opt/my_app/erts/bin",
+      "KEEP_ME" => "kept"
+    }
+
+    Gitspace.EnvSource.with([env: Map.merge(System.get_env(), env)], fn ->
+      out = Path.join(config.data_dir, "shell-normal-release-env")
+
+      command =
+        "printf '%s|%s|%s' \"$RELEASE_ROOT\" \"$ROOTDIR\" \"$BINDIR\" > '#{out}'"
+
+      assert 0 == Gitspace.CLI.run(["shell", "demo@dev:a", "-c", command])
+      assert File.read!(out) == "/opt/my_app|/opt/my_app|/opt/my_app/erts/bin"
+    end)
+  end
+
   test "task/child env does not inherit burrito release variables", %{config: config} do
     env = %{
       "PATH" => "/usr/bin:/home/u/.local/share/.burrito/app_erts-1/bin:/bin",

@@ -524,29 +524,53 @@ defmodule Gitspace.Env do
   @doc false
   @spec process_env() :: %{String.t() => String.t()}
   def process_env do
-    env =
-      EnvSource.all()
-      |> Map.reject(fn {key, _value} -> burrito_runtime_var?(key) end)
+    env = EnvSource.all()
 
-    case env["PATH"] do
-      nil ->
+    if burrito_runtime?(env) do
+      env =
         env
+        |> Map.reject(fn {key, _value} -> burrito_runtime_var?(key) end)
 
-      path ->
-        cleaned =
-          path
-          |> String.split(":")
-          |> Enum.reject(&String.contains?(&1, "/.burrito/"))
-          |> Enum.join(":")
+      case env["PATH"] do
+        nil ->
+          env
 
-        Map.put(env, "PATH", cleaned)
+        path ->
+          cleaned =
+            path
+            |> String.split(":")
+            |> Enum.reject(&String.contains?(&1, "/.burrito/"))
+            |> Enum.join(":")
+
+          Map.put(env, "PATH", cleaned)
+      end
+    else
+      env
     end
+  end
+
+  @doc false
+  @spec child_process_env() :: %{String.t() => String.t() | nil}
+  def child_process_env do
+    all = EnvSource.all()
+    cleaned = process_env()
+    removed = Map.new(Map.keys(all) -- Map.keys(cleaned), fn key -> {key, nil} end)
+    Map.merge(removed, cleaned)
   end
 
   # A Burrito-wrapped gitspace sets these variables for its own embedded
   # release. They must not leak into tasks/hooks/exec/shell children: a child
   # `mix` or `elixir` would otherwise try to boot from the extracted gitspace
-  # payload and fail looking for its bootfile.
+  # payload and fail looking for its bootfile. Only strip when we are actually
+  # running under Burrito; normal Erlang/Elixir release shells legitimately
+  # use ROOTDIR/BINDIR/RELEASE_*.
+  defp burrito_runtime?(env) do
+    env["__BURRITO"] not in [nil, ""] or
+      (env["PATH"] || "")
+      |> String.split(":")
+      |> Enum.any?(&String.contains?(&1, "/.burrito/"))
+  end
+
   defp burrito_runtime_var?(key) do
     key in ["__BURRITO", "ROOTDIR", "BINDIR"] or
       String.starts_with?(key, "__BURRITO_") or

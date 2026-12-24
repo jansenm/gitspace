@@ -73,9 +73,9 @@ defmodule Gitspace.CLI.ShellCommand do
   defp child_env(config, entries) do
     if config.env_inherit_process do
       overrides = Map.new(entries, fn entry -> {entry.key, entry.value} end)
-      Map.merge(Env.process_env(), overrides)
+      Map.merge(Env.child_process_env(), overrides)
     else
-      cleared = Map.new(Env.process_env(), fn {key, _value} -> {key, nil} end)
+      cleared = Map.new(EnvSource.all(), fn {key, _value} -> {key, nil} end)
 
       entries
       |> Enum.reject(&(&1.source == "process"))

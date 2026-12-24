@@ -154,10 +154,11 @@ run:
 ## INSTALL
 ## -------
 
-## ensure-build        » build the standalone binary when it is missing
+## ensure-build        » build the standalone binary when it is missing or stale
 ensure-build:
-	@if [ ! -x "$(BINARY)" ]; then \
-		printf 'standalone binary not built; running make build\n'; \
+	@if [ ! -x "$(BINARY)" ] || \
+	    [ -n "$$(find lib priv mix.exs mix.lock -type f -newer "$(BINARY)" -print -quit 2>/dev/null)" ]; then \
+		printf 'standalone binary missing or stale; running make build\n'; \
 		$(MAKE) build; \
 	fi
 
