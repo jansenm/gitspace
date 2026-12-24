@@ -7,7 +7,8 @@ README, `man/gitspace.1` and the other `docs/*.md` files.
 ## Build, test and quality gates
 
 ```sh
-make build         # mix compile --warnings-as-errors
+make compile       # mix compile --warnings-as-errors
+make build         # standalone binary from scratch
 make test          # full ExUnit suite (includes :slow and :integration tests)
 make test-fast     # fast unit suite (excludes :slow and :integration tags)
 make cover         # full test suite with 70% line coverage threshold

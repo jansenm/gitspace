@@ -81,7 +81,7 @@ load, an unsupported or missing schema produces an `invalid_config` /
 matching gitspace version. Upgrade procedure:
 
 1. Back up as described above.
-2. Install the new binary (or run `make burrito`); existing data directories are
+2. Install the new binary (`make build && make install`, or `make burrito`); existing data directories are
    used in place. `gitspace doctor reindex` may be run after an upgrade to
    rebuild the cache; index migrations run automatically under a lock on start.
 3. For Burrito standalone binaries: the extracted payload is cached by app

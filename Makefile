@@ -7,7 +7,7 @@ THIS_MAKEFILE := $(lastword $(MAKEFILE_LIST))
 # Defaults users can override from the command line or Makefile.local.
 MIX             ?= mix
 BURRITO_TARGET  ?= linux_x86_64
-PREFIX          ?= /usr/local
+PREFIX          ?= $(HOME)/.local
 BINDIR          ?= $(PREFIX)/bin
 MANPREFIX       ?= $(PREFIX)/share/man
 MANDIR          ?= $(MANPREFIX)/man1
@@ -52,43 +52,46 @@ ifndef VERBOSE
 .SILENT:
 endif
 
-.PHONY: all build deps test test-fast check cover format format-check lint ci man bench bench-cli build-info burrito run
-.PHONY: install install-man uninstall clean mostlyclean distclean maintainer-clean help
+.PHONY: all build compile deps test test-fast check cover format format-check lint ci man bench bench-cli build-info burrito run
+.PHONY: install install-man uninstall ensure-build clean mostlyclean distclean maintainer-clean help
 
 ##
 ## BUILD
 ## -----
 
-## all                 » default target: compile the project
+## all                 » default target: build the standalone binary
 all: build
-
-## build               » compile with warnings as errors
-build: deps
-	$(MIX) compile --warnings-as-errors
 
 ## deps                » fetch Hex dependencies
 deps:
 	$(MIX) deps.get
+
+## compile             » compile with warnings as errors (dev/test)
+compile: deps
+	$(MIX) compile --warnings-as-errors
+
+## build               » build the standalone binary (prod release; does not clean first)
+build: deps build-info
+	BURRITO_TARGET=$(BURRITO_TARGET) MIX_ENV=prod $(MIX) release --overwrite
 
 ## build-info          » write release build metadata
 build-info:
 	@mkdir -p priv
 	@printf '{"branch":"%s","commit":"%s","built_at":"%s"}\n' '$(BUILD_BRANCH)' '$(BUILD_COMMIT)' '$(BUILD_TIME)' > $(BUILD_INFO)
 
-## burrito             » build the standalone binary
-burrito: deps build-info
-	BURRITO_TARGET=$(BURRITO_TARGET) MIX_ENV=prod $(MIX) release --overwrite
+## burrito             » alias for build (standalone binary)
+burrito: build
 
 ##
 ## TEST AND QUALITY
 ## ----------------
 
 ## test                » run the full test suite (including slow/integration tests)
-test: build
+test: compile
 	$(MIX) test
 
 ## test-fast           » run the fast unit suite (exclude slow/integration tags)
-test-fast: build
+test-fast: compile
 	$(MIX) test --exclude slow --exclude integration
 
 ## check               » GNU alias for the test suite
@@ -107,7 +110,7 @@ format-check:
 	$(MIX) format --check-formatted
 
 ## lint                » formatting plus warnings-as-errors
-lint: format-check build
+lint: format-check compile
 
 ## ci                  » what CI runs: lint, tests with coverage, manpage check
 ci: lint
@@ -151,8 +154,15 @@ run:
 ## INSTALL
 ## -------
 
-## install             » install the binary, the gsp alias and the manpage
-install: burrito man
+## ensure-build        » build the standalone binary when it is missing
+ensure-build:
+	@if [ ! -x "$(BINARY)" ]; then \
+		printf 'standalone binary not built; running make build\n'; \
+		$(MAKE) build; \
+	fi
+
+## install             » install binary, gsp alias and manpage under $(PREFIX) (default $HOME/.local)
+install: ensure-build man
 	$(INSTALL_DIR) $(DESTDIR)$(BINDIR)
 	$(INSTALL_PROGRAM) $(BINARY) $(DESTDIR)$(BINDIR)/gitspace
 	$(LN_S) -f gitspace $(DESTDIR)$(BINDIR)/gsp
@@ -173,24 +183,21 @@ uninstall:
 ## CLEANING
 ## --------
 
-## clean               » remove compiled artifacts and the standalone binary
-clean:
-	$(MIX) clean
-	rm -rf burrito_out
+## clean               » remove all build results (compiled artifacts, standalone binary, coverage/docs)
+clean: mostlyclean
+	rm -rf burrito_out cover docs/build doc
 	rm -f $(BUILD_INFO)
 
-## mostlyclean         » remove compiled project artifacts, keep deps and binary
+## mostlyclean         » remove compiled project artifacts
 mostlyclean:
-	$(MIX) clean
-
-## distclean           » remove all build output, keep fetched dependencies
-distclean: clean
 	rm -rf _build
 
-## maintainer-clean    » remove build output and fetched dependencies
-maintainer-clean: distclean
-	@printf 'WARNING: removing fetched dependencies.\n'
-	$(MIX) deps.clean --all
+## distclean           » alias for clean
+distclean: clean
+
+## maintainer-clean    » remove build results and fetched dependencies
+maintainer-clean: clean
+	rm -rf deps
 
 ##
 ## MISC

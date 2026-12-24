@@ -43,22 +43,32 @@ or redirect stdout). Those exceptions return a usage error (exit 2) when combine
 The Makefile wraps the common work; `make help` lists everything.
 
 ```sh
-make build         # compile with warnings as errors
+make compile       # mix compile --warnings-as-errors (dev/test)
+make build         # standalone binary (prod Burrito release; run make clean separately)
 make test          # test suite
 make lint          # format check + warnings-as-errors
 make cover         # full test suite with line-coverage threshold (70%)
 make ci            # lint, tests with coverage, manpage check
-make burrito       # standalone binary
 make man           # lint and render man/gitspace.1
+make clean         # remove all build results (_build, burrito_out, coverage/docs)
+make burrito       # alias for build
 
 make run ARGS=doctor
 make bench         # synthetic benchmark
 make bench BENCH_REPO=/path/to/repo BENCH_WORKTREES=2 BENCH_DIR=/data/tmp/gitspace-bench
 
-make install       # binary, gsp alias and manpage under $(PREFIX)
+make install       # binary, gsp alias and manpage under ~/.local (PREFIX defaults to $HOME/.local)
+make uninstall     # remove the installed binary, alias and manpage
 make install-man   # manpage only
 make install DESTDIR=/tmp/stage PREFIX=/usr/local
 ```
+
+`make install` builds the standalone binary automatically when it is missing and installs
+under `$(PREFIX)` (default `$(HOME)/.local`), so no root privileges are needed:
+`~/.local/bin/gitspace`, `~/.local/bin/gsp` and `~/.local/share/man/man1/gitspace.1`.
+`make uninstall` removes exactly those installed files and leaves configuration, mirrors,
+workspaces and trust data untouched. The same four local lifecycle targets are exposed as
+Gitspace tasks in `.gitspace/tasks.toml` (`gitspace run build|install|clean|uninstall`).
 
 The full reference is in `man/gitspace.1`; `make install` installs it as `gitspace(1)` under
 `$(MANPREFIX)/man1`.

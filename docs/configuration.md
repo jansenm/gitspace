@@ -77,7 +77,7 @@ set (`PATH`, `HOME`, `USER`, `LOGNAME`, `TMPDIR`, `LANG`, `TERM`, `LC_*`,
 | Variable | Used by |
 |---|---|
 | `__BURRITO` | release wrapper signal: starts the CLI entrypoint from `Gitspace.Application` |
-| `GITSPACE_ERTS` | `make burrito` build: override the ERTS directory bundled by Burrito |
+| `GITSPACE_ERTS` | `make build`/`make burrito` build: override the ERTS directory bundled by Burrito |
 | `GITSPACE_BENCH_REPO`, `GITSPACE_BENCH_WORKTREES`, `GITSPACE_BENCH_DIR` | `make bench` / `bench/bench.exs` inputs |
 | `LC_ALL`, `GIT_TERMINAL_PROMPT`, `GIT_PAGER`, `GIT_OPTIONAL_LOCKS` | set by gitspace when invoking git (scrubbed/controlled per call) |
 

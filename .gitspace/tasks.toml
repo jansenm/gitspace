@@ -1,0 +1,19 @@
+# SPDX-FileCopyrightText: 2026 Michael Jansen <ferroclass@michael-jansen.biz>
+#
+# SPDX-License-Identifier: MPL-2.0
+
+[tasks.build]
+run = "make build"
+description = "Build the standalone binary"
+
+[tasks.install]
+run = "make install"
+description = "Install gitspace, gsp alias and manpage in $HOME/.local"
+
+[tasks.clean]
+run = "make clean"
+description = "Remove all build results"
+
+[tasks.uninstall]
+run = "make uninstall"
+description = "Remove the installed binary, alias and manpage"
