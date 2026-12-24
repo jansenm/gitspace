@@ -80,11 +80,11 @@ JSON output keeps stdout a single document; diagnostics, hook output and
 | `show` | `workspace` / `checkout` / `repo` + `checkouts` / project definition (`name`, `path`, `source`, `description`, `branch_template`, `default_ref`, `config_repo`) + `members` + `workspaces` |
 | `status` | `workspace` + `refreshed`, `checkout`, `project` + `checkouts`, or `repo` + `checkouts` |
 | `path` | `path`, `kind`, `target`, optional `handle` |
-| `env` | `mode`, `path`, `context`, `entries` (`key`, optional `value`, `source`), `files`, `layers`, `watch`, `warnings` |
+| `env` | `mode`, `path`, `context`, `entries` (`key`, optional `value`, `source`), `files`, `layers`, `envrc_locals`, `watch`, `warnings` |
 | `shell` | rejected with `--json` |
 | `exec` | `workspace`, `command`, `dry_run`, `results` (`member`, `status`, `reason`, `output`) |
 | `run` | `workspace`, `task`, `order`, `ran`, `failed`, `skipped` |
-| `direnv` | `targets` / written plans (`target`, `path`, `body`) |
+| `direnv` | `targets` / written plans (`target`, `path`, `body`) without `--write`; with `--write`: `dry_run`, `plans` (`target`, `path`), `skipped` (`target`, `path`) |
 | `log` | `target`, `directions`, `limit`, `entries` with `branch_commits`, `outgoing`, `incoming` sides |
 | `checkout`/`co` | `project`, `topic`, `workspace`, `work` (deprecated), `path`, `marker` (deprecated), `marker_path`, `ref`, `labels`, `description`, `base`, `dry_run`, `created`, `direnv`, `direnv_error`, `setup`, `setup_error`, `members`, `reused` |
 | `fetch` | `fetched`, `failed`, `inline`, `prune`, `tags`, `force`, target metadata |

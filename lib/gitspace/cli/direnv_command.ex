@@ -44,19 +44,12 @@ defmodule Gitspace.CLI.DirenvCommand do
   end
 
   defp write(plans, opts) do
-    case Enum.reduce_while(plans, {:ok, []}, fn plan, {:ok, written} ->
-           case Direnv.write(plan, opts) do
-             {:ok, plan} -> {:cont, {:ok, [plan | written]}}
-             {:error, error} -> {:halt, {:error, error}}
-           end
-         end) do
-      {:ok, written} ->
+    case Direnv.write_plans(plans, opts) do
+      {:ok, result} ->
         data = %{
-          dry_run: !!opts[:dry_run],
-          plans:
-            written
-            |> Enum.reverse()
-            |> Enum.map(fn plan -> %{path: plan.path, target: plan.target} end)
+          dry_run: result.dry_run,
+          plans: Enum.map(result.plans, &%{path: &1.path, target: &1.target}),
+          skipped: Enum.map(result.skipped, &%{path: &1.path, target: &1.target})
         }
 
         {:ok, data, &render_write/1}
@@ -79,7 +72,11 @@ defmodule Gitspace.CLI.DirenvCommand do
       IO.puts("#{verb} #{plan.path}")
     end)
 
-    unless data.dry_run do
+    Enum.each(Map.get(data, :skipped, []), fn plan ->
+      IO.puts("skipped #{plan.path} (hand-written; use --force to replace)")
+    end)
+
+    unless data.dry_run or data.plans == [] do
       IO.puts("")
 
       Enum.each(data.plans, fn plan ->

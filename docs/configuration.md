@@ -22,8 +22,8 @@ All files use `schema_version = 1`; unsupported schemas are rejected with an
 | `status.initial_refresh_limit` | positive integer | `20` | maximum unknown checkouts refreshed on the first inbox/status view; remaining count is shown |
 | `log.max_commits` | positive integer | `10` | default per-side limit for `gitspace log`; `--limit N` / `--all` override |
 | `fetch.prune` | boolean | `true` | default prune behavior for fetch (also `--prune` / `--no-prune`) |
-| `env.inherit_process` | boolean | `true` | whether hooks, tasks, `exec`, `run` and `shell` inherit the process environment as lowest env layer; `false` passes only resolved dotenv/context values (explicit nil overrides remove parent variables) |
-| `direnv.enabled` | boolean | `false` | write topic-level generated `.envrc` files by default |
+| `env.inherit_process` | boolean | `true` | whether hooks, tasks, `exec`, `run` and `shell` inherit the process environment as lowest env layer; `false` passes only resolved dotenv/context values (explicit nil overrides remove parent variables). Direnv always inherits the parent shell environment and does not emulate `false`. |
+| `direnv.enabled` | boolean | `false` | opt-in: write topic-level generated `.envrc` files by default when creating a workspace; CLI prints the `direnv allow` hint and existing workspaces are refreshed with `gitspace direnv --write` |
 | `hooks.auto` | enum `manual`, `trusted-refs`, `always` | `trusted-refs` | automatic setup hook policy |
 | `hooks.ref` | enum `head`, `base` | `head` | which ref is checked against `hooks.trusted_refs` for auto-run |
 | `hooks.trusted_refs` | comma-separated glob list | `main,release/*` | refs considered trusted for automatic hooks; hooks still need a trusted content hash |

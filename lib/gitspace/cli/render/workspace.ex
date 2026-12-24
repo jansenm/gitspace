@@ -37,6 +37,10 @@ defmodule Gitspace.CLI.Render.Workspace do
       IO.puts(:stderr, "warning: direnv: #{result.direnv_error}")
     end
 
+    if result.direnv && not result.dry_run do
+      IO.puts("direnv: run `direnv allow #{result.direnv |> Path.dirname() |> shell_quote()}`")
+    end
+
     HookOutput.render(result.workspace, result.setup, result.setup_error)
     IO.puts("")
 
@@ -309,5 +313,9 @@ defmodule Gitspace.CLI.Render.Workspace do
     if result.directory_kept do
       IO.puts("directory kept because it still contains files")
     end
+  end
+
+  defp shell_quote(value) do
+    "'" <> String.replace(to_string(value), "'", "'\\''") <> "'"
   end
 end

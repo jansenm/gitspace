@@ -179,6 +179,10 @@ defmodule Gitspace.CLI.Co do
       IO.puts(:stderr, "warning: direnv: #{data.direnv_error}")
     end
 
+    if data.direnv && not data.dry_run do
+      IO.puts("direnv: run `direnv allow #{data.direnv |> Path.dirname() |> shell_quote()}`")
+    end
+
     HookOutput.render(data.workspace, data.setup, data.setup_error)
 
     IO.puts("")
@@ -194,5 +198,9 @@ defmodule Gitspace.CLI.Co do
         ]
       end)
     )
+  end
+
+  defp shell_quote(value) do
+    "'" <> String.replace(to_string(value), "'", "'\\''") <> "'"
   end
 end

@@ -300,7 +300,7 @@ returns structured results with each task's captured output.
 .PP
 Set
 .B direnv.enabled
-in the configuration, or run
+in the configuration (opt-in, default false), or run
 .BR "gitspace config set direnv.enabled true" ,
 to write a topic-level
 .I .envrc
@@ -308,37 +308,43 @@ automatically when
 .B checkout
 or
 .B workspace new
-creates a workspace. It resolves the workspace itself and watches the project
-.I .env
-and
-.IR .env.secrets .
+creates a workspace. The CLI prints the
+.B direnv allow
+hint; existing workspaces are refreshed with
+.B gitspace direnv <target> --write
+(optionally
+.BR \-\-members ).
 .TP
 .B gitspace direnv [TARGET]
 Print an
 .I .envrc
-that exports the
-.B GITSPACE_*
-context and loads the dotenv layers with
-.B dotenv_if_exists
-so direnv resolves them in the shell.
-The file also watches the project and repository dotenv files.
+that evaluates
+.BR "gitspace env . \-\-shell"
+and fails closed if gitspace is missing or the resolver fails. The file
+watches the project, workspace and member env files and the workspace marker;
+it never parses dotenv files directly. Local
+.I .envrc.local
+hooks are sourced in order: project, member checkout, workspace (last wins).
 .TP
 .B gitspace direnv [TARGET] \-\-write [\-\-force] [\-\-dry\-run]
-Write the generated
+Preflight all targets and write the generated
 .I .envrc
-in the target root.
-.B \-\-dry\-run
-only reports the path.
+in the target root. Existing hand-written files are skipped and reported
+unless
 .B \-\-force
-replaces a hand-written
-.I .envrc ;
-files marked as generated are refreshed without it.
+is given; generated files are refreshed without it. A conflict or read error
+leaves no partial writes.
+.B \-\-dry\-run
+only reports paths and skipped files.
 .TP
 .B gitspace direnv WORKSPACE \-\-write \-\-members
 Write one
 .I .envrc
 for the workspace and one in each member checkout, so direnv sees the
-repository layers when you enter a checkout.
+repository layers when you enter a checkout. Hand-written member files are
+skipped and reported unless
+.B \-\-force
+is given.
 .TP
 .B gitspace direnv \-\-write \-\-all [\-\-force] [\-\-dry\-run]
 Write an
@@ -346,6 +352,14 @@ Write an
 for every project, workspace and indexed checkout. Run
 .B direnv allow
 in each directory before direnv loads it.
+.PP
+Direnv always inherits the parent shell environment;
+.B env.inherit_process = false
+is enforced for commands launched through gitspace but is not emulated by
+direnv. Gitspace does not add
+.I .envrc
+to
+.IR .gitignore .
 .SS Create and change
 .TP
 .B gitspace checkout PROJECT[@REF] [\-\-topic T] [\-\-only M,...] [\-\-exclude M,...] [\-\-as-is] [\-\-branch B] [\-\-base REF] [\-\-detach] [\-\-as REPO=DIR] [\-\-label L] [\-\-description D] [\-\-fetch] [\-\-dry\-run] [\-\-setup|\-\-no\-setup] [\-\-json]
@@ -1261,8 +1275,16 @@ Workspace instance environment values.
 .I <workspace>/.env.local
 Workspace instance overrides and secrets.
 .TP
+.I <project.path>/.envrc.local
+Optional local direnv commands, sourced first in generated direnv files.
+.TP
+.I <checkout.path>/.envrc.local
+Optional member-checkout local direnv commands, sourced after project and
+before workspace local hooks.
+.TP
 .I <workspace>/.envrc.local
-Optional local direnv commands, sourced after the generated environment.
+Optional workspace-local direnv commands, sourced last in generated member
+and workspace files.
 .TP
 .I <checkout.path>/.gitspace/hooks/setup
 Optional executable setup hook.

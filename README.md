@@ -112,7 +112,10 @@ top of the resolved dotenv layers and `GITSPACE_*` context. To stop automaticall
 arbitrary process variables and shell secrets to repository code, set
 `env.inherit_process = false` (or `gitspace config set env.inherit_process false`): child
 environments then contain only resolved dotenv values, `GITSPACE_*` and hook/command context.
-Variables explicitly defined in dotenv files remain available.
+Variables explicitly defined in dotenv files remain available. Direnv always
+inherits the parent shell environment; `env.inherit_process = false` is not
+emulated by a generated `.envrc` (it applies to commands launched through
+`gitspace`).
 
 `gitspace config export [--output FILE]` writes a versioned JSON bundle of **projects and
 remote-backed repositories**. Workspaces, checkouts, labels, absolute paths and credentials are
@@ -597,10 +600,17 @@ gitspace workspace ls --paths --label review | fzf
 
 ## direnv
 
-`gitspace direnv` writes an `.envrc` for direnv. The generated file exports the
-`GITSPACE_*` context and then lets direnv load each dotenv layer with
-`dotenv_if_exists` in that context, so `${GITSPACE_*}` and `${PATH}` resolve in the
-shell. Values stay in the dotenv files and secrets keep their existing permissions.
+`gitspace direnv` writes an `.envrc` that delegates to the validated resolver:
+
+```sh
+eval "$(gitspace env . --shell)"
+```
+
+The generated file does not parse dotenv layers itself. It watches the
+project/workspace/member env files and `.gitspace.json`, and fails closed when
+`gitspace` is missing, outdated or the resolver fails. Gitspace's security rules
+(blocked keys, reserved `GITSPACE_*`, interpolation allowlist, layer order and
+secret precedence) therefore apply identically to direnv and the CLI.
 
 ```sh
 gitspace direnv demo@4711:api                  # print the .envrc
@@ -610,18 +620,30 @@ gitspace direnv --write --all                  # projects, workspaces, checkouts
 direnv allow /path/to/checkout
 ```
 
+`.envrc.local` hooks are sourced in deterministic layer order: project, member
+checkout, workspace (last wins). A workspace-level `.envrc` sources project and
+workspace local hooks; a member `.envrc` also sources its checkout local hook.
+
 Generated files start with a marker and are refreshed by later `--write` runs.
-`--force` replaces a hand-written `.envrc`; `--dry-run` only reports paths.
-Direnv uses the nearest `.envrc`, so `--members` writes one per checkout to get
-that checkout's repository layers. Gitspace does not add `.envrc` to
-`.gitignore`; add it to your global ignore if you do not want to commit it.
+Hand-written `.envrc` files are skipped and reported by default, including in
+`--members`/`--all` runs; `--force` replaces them. All targets are preflighted
+before writing, and a conflict or read error leaves no partial workspace state.
+`--dry-run` only reports paths and skipped files. Refresh explicitly after
+marker/label changes with `gitspace direnv <target> --write` (and re-run
+`direnv allow` after generating a file).
+
+Direnv always inherits the parent shell environment; `env.inherit_process =
+false` is enforced by `gitspace shell`/`exec`/hooks/tasks for their child
+processes, but is not emulated by direnv.
 
 Set `direnv.enabled = true` in the config, or run
 `gitspace config set direnv.enabled true`, to write a topic-level `.envrc`
-automatically when `checkout` or `workspace new` creates a workspace. The
-generated file exports the workspace context, loads the project and workspace
-dotenv layers, and sources `<workspace>/.envrc.local` when present. Repo-specific
-`.env` files still need `--members`.
+automatically when `checkout` or `workspace new` creates a workspace. It stays
+opt-in by default; the CLI prints the `direnv allow` hint after creating one.
+Existing workspaces are not rewritten automatically; run `gitspace direnv
+<workspace> --write` (optionally `--members`) for them. Gitspace does not add
+`.envrc` to `.gitignore`; add it to your global ignore if you do not want to
+commit it. Repo-specific `.env` files still need `--members`.
 
 ## Hooks
 

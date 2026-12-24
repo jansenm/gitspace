@@ -250,7 +250,6 @@ defmodule Gitspace.TargetsResolutionTest do
   end
 
   test "ls and workspace ls filters resolve workspace/project targets and reject unknown ones", %{
-    config: config,
     project_dir: project_dir,
     workspace: workspace,
     ws_root: ws_root,

@@ -213,7 +213,7 @@ defmodule Gitspace.CLI.Spec do
       name: "direnv",
       aliases: [],
       group: :work,
-      summary: "generate .envrc files for direnv",
+      summary: "generate resolver-backed .envrc files for direnv",
       usage: [
         "gitspace direnv [target]",
         "gitspace direnv [target] --write [--force] [--dry-run]",

@@ -2,11 +2,15 @@ defmodule Gitspace.Direnv do
   @moduledoc """
   Generates `.envrc` files that let direnv load a gitspace environment.
 
-  The generated file exports the `GITSPACE_*` context and loads each dotenv
-  layer with direnv's `dotenv_if_exists`, so values are resolved by direnv in
-  the shell rather than copied into the repository. A marker comment
-  distinguishes generated files from user-written `.envrc` files; only
-  generated files are overwritten without `--force`.
+  The generated file does **not** parse dotenv layers itself: it evaluates
+  `gitspace env . --shell`, so the same validator, interpolation allowlist,
+  blocked-key rules, layer ordering and `GITSPACE_*` precedence as
+  `gitspace env`/`shell`/`exec` apply. It fails closed when gitspace is
+  missing or the resolver fails. Local `.envrc.local` files are sourced in
+  deterministic layer order (project, member checkout, workspace).
+
+  A marker comment distinguishes generated files from user-written `.envrc`
+  files; only generated files are overwritten without `--force`.
   """
 
   alias Gitspace.{Checkouts, Config, Env, Error, Projects, Targets, Workspaces}
@@ -27,36 +31,47 @@ defmodule Gitspace.Direnv do
     end
   end
 
-  @doc "An `.envrc` body that injects the gitspace context and loads the dotenv layers."
-  @spec body_for(map(), Path.t() | nil) :: String.t()
-  def body_for(resolved, local \\ nil) do
-    exports =
-      resolved.context
-      |> Enum.sort_by(fn {key, _value} -> key end)
-      |> Enum.map_join("\n", fn {key, value} ->
-        "export #{key}=#{shell_quote(value)}"
-      end)
+  @doc """
+  The `.envrc` body for a resolved target.
 
-    layers =
-      resolved.layers
-      |> Enum.map_join("\n", fn path ->
-        "dotenv_if_exists #{shell_quote(path)}"
-      end)
+  It delegates to `gitspace env . --shell` (fail-closed) and watches the
+  layer, marker and local-hook paths so direnv reloads on changes.
+  """
+  @spec body_for(map(), Path.t() | nil) :: String.t()
+  def body_for(%{} = resolved, legacy_local \\ nil) do
+    watch_lines =
+      resolved
+      |> Map.get(:watch, [])
+      |> Enum.uniq()
+      |> Enum.sort()
+      |> Enum.map(fn path -> "watch_file #{shell_quote(path)}" end)
 
     local_lines =
-      case local do
-        nil -> []
-        path -> ["source_env_if_exists #{shell_quote(path)}", "watch_file #{shell_quote(path)}"]
-      end
+      (Map.get(resolved, :envrc_locals, []) ++ List.wrap(legacy_local))
+      |> Enum.filter(&is_binary/1)
+      |> Enum.uniq()
+      |> Enum.map(fn path -> "source_env_if_exists #{shell_quote(path)}" end)
 
     [
       @marker,
-      "# Environment for this directory, loaded by direnv.",
-      exports,
-      layers
+      "# Environment for this directory, resolved by `gitspace env`; fail-closed.",
+      watch_lines,
+      [
+        "if ! command -v gitspace >/dev/null 2>&1; then",
+        "  echo 'direnv: gitspace is required to load this .envrc' >&2",
+        "  exit 1",
+        "fi",
+        "if ! gitspace_env=\"$(gitspace env . --shell)\"; then",
+        "  echo 'direnv: gitspace env failed for this directory (install/update gitspace or run gitspace doctor reindex)' >&2",
+        "  exit 1",
+        "fi",
+        "eval \"$gitspace_env\"",
+        "unset gitspace_env"
+      ],
+      local_lines
     ]
+    |> List.flatten()
     |> Enum.reject(&(&1 == ""))
-    |> Kernel.++(local_lines)
     |> Kernel.++([""])
     |> Enum.join("\n")
   end
@@ -64,9 +79,8 @@ defmodule Gitspace.Direnv do
   @doc """
   Writes a topic-level `.envrc` for a workspace.
 
-  The file exports the workspace `GITSPACE_*` context and lets direnv load the
-  project and workspace dotenv layers in that context. A hand-written `.envrc`
-  is left untouched.
+  The file evaluates `gitspace env . --shell` and sources workspace local
+  hooks. A hand-written `.envrc` is left untouched.
   """
   @spec ensure_topic(Config.t(), String.t(), Path.t()) ::
           {:ok, Path.t()} | {:error, Error.t()}
@@ -76,10 +90,8 @@ defmodule Gitspace.Direnv do
     if File.exists?(path) and not generated?(path) do
       {:ok, path}
     else
-      local = Path.join(workspace_path, ".envrc.local")
-
       with {:ok, resolved} <- Env.resolve(config, target, no_env: true),
-           :ok <- maybe_write(path, body_for(resolved, local), []) do
+           :ok <- maybe_write(path, body_for(resolved), []) do
         {:ok, path}
       end
     end
@@ -91,6 +103,33 @@ defmodule Gitspace.Direnv do
     with :ok <- writable(path, opts),
          :ok <- maybe_write(path, body, opts) do
       {:ok, plan}
+    end
+  end
+
+  @doc """
+  Preflights and writes several plans.
+
+  Existing hand-written files are skipped and reported unless `force: true`;
+  preflight errors abort before any file is written. Writes are staged via
+  temp files and rolled back on failure, so a conflict cannot leave a
+  half-written workspace/member set.
+  """
+  @spec write_plans([plan()], keyword()) ::
+          {:ok, %{plans: [plan()], skipped: [plan()], dry_run: boolean()}}
+          | {:error, Error.t()}
+  def write_plans(plans, opts \\ []) when is_list(plans) do
+    with {:ok, classified} <- preflight_plans(plans, opts) do
+      writes = for {:write, plan, _original} <- classified, do: plan
+      skipped = for {:skip, plan, _original} <- classified, do: plan
+
+      if opts[:dry_run] do
+        {:ok, %{plans: writes, skipped: skipped, dry_run: true}}
+      else
+        case write_transaction(classified) do
+          :ok -> {:ok, %{plans: writes, skipped: skipped, dry_run: false}}
+          {:error, error} -> {:error, error}
+        end
+      end
     end
   end
 
@@ -145,7 +184,7 @@ defmodule Gitspace.Direnv do
           plan = %{
             target: target,
             path: Path.join(resolved.path, ".envrc"),
-            body: body_for(resolved, Path.join(resolved.path, ".envrc.local"))
+            body: body_for(resolved)
           }
 
           {:cont, {:ok, [plan | plans]}}
@@ -154,6 +193,90 @@ defmodule Gitspace.Direnv do
           {:halt, {:error, error}}
       end
     end)
+  end
+
+  defp preflight_plans(plans, opts) do
+    Enum.reduce_while(plans, {:ok, []}, fn plan, {:ok, acc} ->
+      case File.read(plan.path) do
+        {:ok, body} ->
+          cond do
+            String.contains?(body, @marker) or opts[:force] ->
+              {:cont, {:ok, [{:write, plan, body} | acc]}}
+
+            true ->
+              {:cont, {:ok, [{:skip, plan, body} | acc]}}
+          end
+
+        {:error, :enoent} ->
+          {:cont, {:ok, [{:write, plan, nil} | acc]}}
+
+        {:error, reason} ->
+          {:halt,
+           {:error,
+            Error.new(:error, "cannot read #{plan.path}",
+              hint: :file.format_error(reason) |> to_string()
+            )}}
+      end
+    end)
+    |> case do
+      {:ok, classified} -> {:ok, Enum.reverse(classified)}
+      {:error, _} = error -> error
+    end
+  end
+
+  defp write_transaction(classified) do
+    writes = for {:write, plan, original} <- classified, do: {plan, original}
+
+    Enum.reduce_while(writes, {:ok, []}, fn {plan, original}, {:ok, done} ->
+      case write_atomic(plan.path, plan.body) do
+        :ok ->
+          {:cont, {:ok, [{plan, original} | done]}}
+
+        {:error, error} ->
+          rollback(done)
+          {:halt, {:error, error}}
+      end
+    end)
+    |> case do
+      {:ok, _done} -> :ok
+      {:error, _} = error -> error
+    end
+  end
+
+  defp rollback(done) do
+    Enum.each(done, fn {plan, original} ->
+      case original do
+        nil ->
+          _ = File.rm(plan.path)
+
+        body ->
+          _ = write_atomic(plan.path, body)
+      end
+    end)
+  end
+
+  defp write_atomic(path, body) do
+    tmp = path <> ".tmp." <> Integer.to_string(System.unique_integer([:positive]))
+
+    try do
+      with :ok <- File.mkdir_p(Path.dirname(path)),
+           :ok <- File.write(tmp, body),
+           :ok <- File.rename(tmp, path) do
+        :ok
+      else
+        {:error, reason} ->
+          _ = File.rm(tmp)
+
+          {:error,
+           Error.new(:error, "cannot write #{path}",
+             hint: :file.format_error(reason) |> to_string()
+           )}
+      end
+    rescue
+      error ->
+        _ = File.rm(tmp)
+        {:error, Error.new(:error, "cannot write #{path}", hint: Exception.message(error))}
+    end
   end
 
   defp member_name(member) do
@@ -190,12 +313,10 @@ defmodule Gitspace.Direnv do
   defp maybe_write(_path, _body, dry_run: true), do: :ok
 
   defp maybe_write(path, body, _opts) do
-    File.mkdir_p!(Path.dirname(path))
-    File.write!(path, body)
-    :ok
-  rescue
-    error ->
-      {:error, Error.new(:error, "cannot write #{path}", hint: Exception.message(error))}
+    case write_atomic(path, body) do
+      :ok -> :ok
+      {:error, error} -> {:error, error}
+    end
   end
 
   defp shell_quote(value) do

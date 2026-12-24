@@ -688,9 +688,10 @@ defmodule Gitspace.CLI do
         keys and sources without values. --values prints KEY, SOURCE and VALUE;
         --no-source omits the SOURCE column and needs --values. --shell prints
         export lines for evaluation. The shell is not needed to inspect values;
-        the same resolver is used by `gitspace shell`. Dotenv files override the
-        process environment, GITSPACE_* always win, and Burrito runtime
-        directories are removed from PATH.
+        the same resolver is used by `gitspace shell` and the generated
+        `.envrc`. Dotenv files override the process environment, GITSPACE_*
+        always win, blocked keys are rejected, and interpolation only sees the
+        allowlisted process variables plus earlier layers.
         """
 
       "shell" ->
@@ -777,12 +778,17 @@ defmodule Gitspace.CLI do
           gitspace direnv --write --all [--force] [--dry-run]
 
         Print or write an .envrc for a project, workspace, workspace:member,
-        checkout or repo target. The file evaluates `gitspace env --shell`, so
-        resolved values and secrets stay in the existing dotenv files. --write
-        installs it in the target root; --members also writes each member
-        checkout; --all writes every project, workspace and checkout. Generated
-        files are marked and can be refreshed; use --force for a hand-written
-        .envrc. Run `direnv allow <directory>` after writing.
+        checkout or repo target. The file evaluates `gitspace env . --shell`
+        and fails closed when gitspace is missing or the resolver fails, so
+        validation, layer order and secrets stay in the one Gitspace resolver.
+        Local .envrc.local hooks are sourced project -> member -> workspace.
+        --write preflights every target and installs the generated file; existing
+        hand-written .envrc files are skipped and reported unless --force is
+        given, and errors leave no partial writes. --members also writes each
+        member checkout; --all writes every project, workspace and checkout;
+        --dry-run only reports. Refresh with --write and run `direnv allow
+        <directory>` after writing. direnv inherits the parent shell environment;
+        env.inherit_process = false is not emulated by direnv.
         """
 
       "log" ->

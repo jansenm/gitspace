@@ -63,6 +63,7 @@ defmodule Gitspace.Env do
           entries: [entry()],
           files: [Path.t()],
           layers: [Path.t()],
+          envrc_locals: [Path.t()],
           watch: [Path.t()],
           warnings: [String.t()]
         }
@@ -100,6 +101,8 @@ defmodule Gitspace.Env do
       # literal instead of failing so the project environment stays inspectable.
       base = Map.merge(interpolation_base(), context)
 
+      envrc_locals = envrc_locals(ctx)
+
       with {:ok, values, sources, files} <- load_layers(layers, base),
            entries <- entries(values, sources, context, process) do
         {:ok,
@@ -109,7 +112,11 @@ defmodule Gitspace.Env do
            entries: entries,
            files: files,
            layers: layer_paths,
-           watch: watch_files(ctx, project_files, checkout_files, workspace_files),
+           envrc_locals: envrc_locals,
+           watch:
+             (watch_files(ctx, project_files, checkout_files, workspace_files) ++ envrc_locals)
+             |> Enum.uniq()
+             |> Enum.sort(),
            warnings: []
          }}
       end
@@ -412,10 +419,48 @@ defmodule Gitspace.Env do
           []
       end
 
-    (project ++ repo ++ Map.values(workspace_files))
+    marker =
+      case ctx.workspace do
+        %Workspace{marker_path: path} when is_binary(path) -> [path]
+        _ -> []
+      end
+
+    (project ++ repo ++ Map.values(workspace_files) ++ marker)
     |> Enum.reject(&is_nil/1)
     |> Enum.uniq()
     |> Enum.sort()
+  end
+
+  # Local shell hooks sourced by the generated `.envrc`, in deterministic
+  # layer order matching `.env.local`: project, member checkout/repo, workspace.
+  defp envrc_locals(ctx) do
+    project =
+      case ctx.project do
+        %Projects{path: path} when is_binary(path) -> Path.join(path, ".envrc.local")
+        _ -> nil
+      end
+
+    checkout =
+      case ctx.checkout do
+        %Checkout{path: path} when is_binary(path) -> Path.join(path, ".envrc.local")
+        _ -> nil
+      end
+
+    workspace =
+      case ctx.workspace do
+        %Workspace{} = ws ->
+          case workspace_dir(ws) do
+            nil -> nil
+            path -> Path.join(path, ".envrc.local")
+          end
+
+        _ ->
+          nil
+      end
+
+    [project, checkout, workspace]
+    |> Enum.reject(&is_nil/1)
+    |> Enum.uniq()
   end
 
   defp gitspace_vars(ctx) do
