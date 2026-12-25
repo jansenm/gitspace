@@ -156,6 +156,46 @@ defmodule Gitspace.CLI.WorkspaceTest do
     assert length(workspace.members) == 2
   end
 
+  test "workspace new --from starts members from the named workspace" do
+    {_, 0} = cli(["project", "new", "multi", "--repo", "a", "--repo", "b", "--json"])
+
+    {_, 0} =
+      cli([
+        "workspace",
+        "new",
+        "multi@source",
+        "--own",
+        "a@hotfix/timeout",
+        "--own",
+        "b@main",
+        "--as-is",
+        "--json"
+      ])
+
+    {output, 0} =
+      cli([
+        "workspace",
+        "new",
+        "multi@target",
+        "--own",
+        "a",
+        "--own",
+        "b",
+        "--from",
+        "multi@source",
+        "--json"
+      ])
+
+    data = Jason.decode!(output)["data"]
+    assert data["from"] == "multi@source"
+
+    members = Map.new(data["members"], &{&1["repo"], &1})
+    assert members["a"]["branch"] == "feature/target"
+    assert members["a"]["ref"] == "hotfix/timeout"
+    assert members["b"]["branch"] == "feature/target"
+    assert members["b"]["ref"] == "main"
+  end
+
   test "workspace new dry-run writes nothing, then creates and reports status" do
     dry_args = [
       "workspace",
@@ -525,6 +565,15 @@ defmodule Gitspace.CLI.WorkspaceTest do
 
     {output, 2} = cli(["workspace", "ls", "--torn-down", "--json"])
     assert Jason.decode!(output)["error"]["code"] == "usage"
+  end
+
+  test "workspace add rejects --from" do
+    {_, 0} = cli(["workspace", "new", "a@base", "--own", "a", "--json"])
+
+    {output, 2} =
+      cli(["workspace", "add", "a@base", "--own", "a", "--from", "a@base", "--json"])
+
+    assert Jason.decode!(output)["error"]["message"] == "--from only applies to workspace new"
   end
 
   test "workspace add rejects metadata flags that only apply to workspace new" do

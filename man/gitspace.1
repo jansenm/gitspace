@@ -391,7 +391,7 @@ skips them.
 is an alias for
 .BR checkout .
 .TP
-.B gitspace workspace new [PROJECT@]TOPIC [\-\-own REPO[@REF]] [\-\-borrow REPO[@REF]] [\-\-branch B] [\-\-base REF] [\-\-as-is] [\-\-as REPO=DIR] [\-\-label L] [\-\-description D] [\-\-fetch] [\-\-dry\-run] [\-\-setup|\-\-no\-setup] [\-\-json]
+.B gitspace workspace new [PROJECT@]TOPIC [\-\-own REPO[@REF]] [\-\-borrow REPO[@REF]] [\-\-from WORKSPACE] [\-\-branch B] [\-\-base REF] [\-\-as-is] [\-\-as REPO=DIR] [\-\-label L] [\-\-description D] [\-\-fetch] [\-\-dry\-run] [\-\-setup|\-\-no\-setup] [\-\-json]
 Create a workspace with explicit owned and borrowed members.
 .B \-\-borrow
 symlinks an existing checkout instead of creating a worktree.
@@ -399,9 +399,18 @@ symlinks an existing checkout instead of creating a worktree.
 chooses a member directory as
 .IR repo=dir ;
 a bare directory name is accepted for a single selected member.
+.B \-\-from WORKSPACE
+starts every selected owned member from the matching member's current branch in
+WORKSPACE (same project). It must contain every selected owned repository and
+cannot be combined with explicit member refs or
+.BR \-\-as-is .
 .B \-\-base REF
 records the rebase base for the owned branches; it must resolve in every owned
-member.
+member. With
+.B \-\-from
+and no
+.BR \-\-base ,
+the source member's recorded base is inherited when present.
 .B \-\-label
 and
 .B \-\-description

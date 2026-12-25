@@ -277,8 +277,16 @@ gitspace workspace new vemags@4711 --own api@main --own web@main
 gitspace workspace new 4711/sub --own api@main      # topic 4711/sub, project inferred
 gitspace workspace new vemags@dev --own api --own web --as-is  # each default branch
 gitspace workspace new vemags@dev --own api@feature/old --as-is --base origin/main
+gitspace workspace new vemags@next --from vemags@4711 --own api --own web  # fork a topic
 gitspace workspace add vemags@4711 --own api@main               # add a member
 ```
+
+`--from <workspace>` starts each selected owned member from the matching
+member's current branch in that workspace (same project); it requires every
+selected owned member to exist there and cannot be combined with explicit
+`--own repo@ref` or `--as-is`. It is the way to fork a topic when members are
+on different branches. Without `--base`, the source member's recorded rebase
+base is inherited when present.
 
 The target is `[<project>@]<topic>`. `@` separates project and topic; topics may contain `/`,
 but `@` is reserved in project names, topics and repository aliases. Without a project the

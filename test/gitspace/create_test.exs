@@ -186,6 +186,92 @@ defmodule Gitspace.CreateTest do
     assert is_nil(tag_member.branch)
   end
 
+  test "workspace new --from starts every member from the source workspace branch", %{
+    config: config
+  } do
+    assert {:ok, source} =
+             Create.workspace_new(
+               config,
+               "source",
+               [owned("a", "hotfix/timeout"), owned("b", "main")],
+               []
+             )
+
+    source_a = Enum.find(source.members, &(&1.repo == "a"))
+    source_b = Enum.find(source.members, &(&1.repo == "b"))
+    assert source_a.branch == "hotfix/timeout"
+    assert source_b.branch == "main"
+
+    Fixtures.write(source_a.path, "a.txt", "a\n")
+    Fixtures.commit!(source_a.path, "a source commit")
+    Fixtures.write(source_b.path, "b.txt", "b\n")
+    Fixtures.commit!(source_b.path, "b source commit")
+
+    Git.run!(["config", "branch.hotfix/timeout.gitspace-base", "origin/main"], cd: source_a.path)
+    Git.run!(["config", "branch.main.gitspace-base", "origin/main"], cd: source_b.path)
+
+    a_head = Git.run!(["rev-parse", "HEAD"], cd: source_a.path) |> String.trim()
+    b_head = Git.run!(["rev-parse", "HEAD"], cd: source_b.path) |> String.trim()
+
+    assert {:ok, target} =
+             Create.workspace_new(
+               config,
+               "a@target",
+               [owned("a"), owned("b")],
+               [],
+               from: "source"
+             )
+
+    assert target.from == "a@source"
+    assert target.workspace == "a@target"
+
+    target_a = Enum.find(target.members, &(&1.repo == "a"))
+    target_b = Enum.find(target.members, &(&1.repo == "b"))
+    assert target_a.branch == "feature/target"
+    assert target_b.branch == "feature/target"
+    assert target_a.ref == "hotfix/timeout"
+    assert target_b.ref == "main"
+
+    assert Git.run!(["rev-parse", "HEAD"], cd: target_a.path) |> String.trim() == a_head
+    assert Git.run!(["rev-parse", "HEAD"], cd: target_b.path) |> String.trim() == b_head
+
+    for member <- [target_a, target_b] do
+      assert Git.run!(["config", "--get", "branch.#{member.branch}.gitspace-base"],
+               cd: member.path
+             )
+             |> String.trim() == "origin/main"
+    end
+  end
+
+  test "workspace new --from rejects missing members and explicit refs", %{config: config} do
+    assert {:ok, _single} =
+             Create.workspace_new(config, "only-a", [owned("a")], [])
+
+    assert {:error, missing} =
+             Create.workspace_new(
+               config,
+               "a@missing",
+               [owned("a"), owned("b")],
+               [],
+               from: "only-a"
+             )
+
+    assert missing.code == :not_found
+    assert missing.message =~ "has no member b"
+
+    assert {:error, conflict} =
+             Create.workspace_new(
+               config,
+               "a@conflict",
+               [owned("a", "main"), owned("b")],
+               [],
+               from: "only-a"
+             )
+
+    assert conflict.code == :usage
+    assert conflict.message =~ "cannot be combined with explicit --own repo@ref"
+  end
+
   test "CREATE-8 an occupied branch asks for a decision and never overwrites", %{config: config} do
     assert {:ok, _holder} = Create.co(config, "a", "main", name: "holder", as_is: true)
 

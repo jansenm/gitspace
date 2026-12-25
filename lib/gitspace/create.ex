@@ -13,12 +13,14 @@ defmodule Gitspace.Create do
     Config,
     Direnv,
     Error,
+    Git,
     Hooks,
     Layout,
     Marker,
     Projects,
     Repo,
     Repos,
+    Targets,
     Workspaces
   }
 
@@ -439,6 +441,158 @@ defmodule Gitspace.Create do
     end
   end
 
+  defp apply_from_workspace(config, project, specs, opts) do
+    case Keyword.get(opts, :from) do
+      nil ->
+        {:ok, specs, opts}
+
+      from_opt ->
+        from = from_opt |> to_string() |> String.trim()
+        owned = Enum.filter(specs, &(&1.ownership == "owned"))
+
+        cond do
+          from == "" ->
+            {:error, Error.new(:usage, "--from requires a workspace name or topic")}
+
+          owned == [] ->
+            {:error, Error.new(:usage, "--from only applies to owned members")}
+
+          Enum.any?(owned, &is_binary(&1[:ref])) ->
+            {:error,
+             Error.new(:usage, "--from cannot be combined with explicit --own repo@ref",
+               hint: "use either --from <workspace> or per-member refs"
+             )}
+
+          opts[:as_is] == true ->
+            {:error,
+             Error.new(:usage, "--from cannot be combined with --as-is",
+               hint: "use --from with derived branches, or omit --from for --as-is"
+             )}
+
+          true ->
+            with {:ok, source} <- resolve_from_workspace(config, from),
+                 :ok <- validate_from_project(source, project),
+                 {:ok, specs} <- apply_from_specs(source, specs) do
+              {:ok, specs, Keyword.put(opts, :from, source.name)}
+            end
+        end
+    end
+  end
+
+  defp resolve_from_workspace(config, from) do
+    case Targets.resolve_workspace(config, from) do
+      {:ok, source} ->
+        {:ok, source}
+
+      {:error, %Error{code: :not_found} = error} ->
+        {:error,
+         %{
+           error
+           | message: "source workspace not found: #{from}",
+             hint: "choose an existing workspace with `gitspace workspace ls`, or omit --from"
+         }}
+
+      {:error, error} ->
+        {:error, error}
+    end
+  end
+
+  defp validate_from_project(source, project) do
+    case Workspaces.parts(source) do
+      {source_project, _topic}
+      when is_binary(source_project) and source_project != project.name ->
+        {:error,
+         Error.new(:usage, "source workspace #{source.name} belongs to project #{source_project}",
+           hint: "use a source workspace from project #{project.name}, or omit --from"
+         )}
+
+      _ ->
+        :ok
+    end
+  end
+
+  defp apply_from_specs(source, specs) do
+    source_by_repo =
+      Enum.reduce(source.members, %{}, fn member, acc ->
+        checkout = member.checkout
+        repo = checkout && checkout.repository
+
+        if is_binary(repo && repo.slug),
+          do: Map.put(acc, repo.slug, member),
+          else: acc
+      end)
+
+    specs
+    |> Enum.reduce_while({:ok, []}, fn spec, {:ok, acc} ->
+      if spec.ownership == "owned" do
+        case Map.get(source_by_repo, spec.repo.slug) do
+          nil ->
+            {:halt,
+             {:error,
+              Error.new(
+                :not_found,
+                "source workspace #{source.name} has no member #{spec.repo.slug}",
+                hint: "select only repositories present in the source workspace, or omit --from"
+              )}}
+
+          member ->
+            case from_member_ref(member) do
+              {:ok, ref, base} ->
+                spec =
+                  spec
+                  |> Map.put(:ref, ref)
+                  |> Map.put(:from_base, base)
+
+                {:cont, {:ok, acc ++ [spec]}}
+
+              {:error, error} ->
+                {:halt, {:error, error}}
+            end
+        end
+      else
+        {:cont, {:ok, acc ++ [spec]}}
+      end
+    end)
+  end
+
+  defp from_member_ref(member) do
+    checkout = member.checkout
+    branch = checkout && checkout.branch
+    head = checkout && checkout.head_sha
+
+    cond do
+      is_binary(branch) and String.trim(branch) != "" ->
+        {:ok, String.trim(branch), source_recorded_base(checkout)}
+
+      is_binary(head) and String.trim(head) != "" ->
+        {:ok, String.trim(head), nil}
+
+      true ->
+        {:error,
+         Error.new(
+           :error,
+           "source member #{member.name || "?"} has no checked-out branch or HEAD",
+           hint: "check out the source workspace member before using --from"
+         )}
+    end
+  end
+
+  defp source_recorded_base(%{branch: branch, path: path})
+       when is_binary(branch) and branch != "" do
+    case Git.run(["config", "--get", "branch.#{branch}.gitspace-base"], cd: path) do
+      {:ok, %{stdout: stdout}} ->
+        case String.trim(stdout) do
+          "" -> nil
+          base -> base
+        end
+
+      _ ->
+        nil
+    end
+  end
+
+  defp source_recorded_base(_checkout), do: nil
+
   defp validate_base_option(nil, _specs), do: :ok
 
   defp validate_base_option(base, specs) do
@@ -487,6 +641,7 @@ defmodule Gitspace.Create do
          {:ok, specs} <- resolve_specs(config, owned_specs, borrowed_specs),
          {:ok, project} <- resolve_project(config, specs, project_name),
          {:ok, specs} <- ensure_config_repo_spec(config, project, specs, opts),
+         {:ok, specs, opts} <- apply_from_workspace(config, project, specs, opts),
          :ok <- validate_specs(specs, opts),
          :ok <- validate_base_option(opts[:base], specs),
          {:ok, full_name, work_dir} <- workspace_location(config, project, topic),
@@ -1199,7 +1354,7 @@ defmodule Gitspace.Create do
       end
 
     with {:ok, plan} <- result,
-         {:ok, base} <- validate_plan_base(plan, opts[:base]) do
+         {:ok, base} <- validate_plan_base(plan, opts[:base] || spec[:from_base]) do
       {:ok, %{plan | base_ref: base}}
     end
   end
@@ -2294,6 +2449,7 @@ defmodule Gitspace.Create do
       labels: labels,
       description: description,
       base: opts[:base],
+      from: opts[:from],
       members: members,
       changed: Enum.any?(results, &(&1.action in ["created", "borrowed", "create", "borrow"])),
       direnv: nil,

@@ -384,9 +384,10 @@ defmodule Gitspace.CLI.Spec do
           summary: "create a workspace with explicit members",
           usage: [
             "gitspace workspace new [<project>@]<topic> [--own <repo>[@<ref>]]...",
-            "    [--borrow <repo>[@<ref>]]... [--branch B] [--base REF] [--as-is]",
-            "    [--label L]... [--description D] [--as <repo>=<dir>]...",
-            "    [--fetch] [--dry-run] [--setup|--no-setup] [--json]"
+            "    [--borrow <repo>[@<ref>]]... [--from <workspace>] [--branch B]",
+            "    [--base REF] [--as-is] [--label L]... [--description D]",
+            "    [--as <repo>=<dir>]... [--fetch] [--dry-run]",
+            "    [--setup|--no-setup] [--json]"
           ],
           flags: [
             own: :keep,
@@ -394,6 +395,7 @@ defmodule Gitspace.CLI.Spec do
             as: :keep,
             branch: :string,
             base: :string,
+            from: :string,
             as_is: :boolean,
             label: :keep,
             description: :string,

@@ -56,6 +56,7 @@ defmodule Gitspace.CLI.Workspace do
         [
           branch: opts[:branch],
           base: opts[:base],
+          from: if(mode == :new, do: opts[:from], else: nil),
           as_is: opts[:as_is],
           labels: if(mode == :new, do: Keyword.get_values(opts, :label), else: []),
           fetch: opts[:fetch],
@@ -95,6 +96,13 @@ defmodule Gitspace.CLI.Workspace do
            hint: "use `gitspace workspace edit <workspace> --description D`"
          )}
 
+      Keyword.has_key?(opts, :from) ->
+        {:error,
+         Error.new(:usage, "--from only applies to workspace new",
+           hint:
+             "create a new topic from a workspace with `gitspace workspace new <topic> --from <workspace>`"
+         )}
+
       true ->
         :ok
     end
@@ -132,6 +140,7 @@ defmodule Gitspace.CLI.Workspace do
       as: :keep,
       branch: :string,
       base: :string,
+      from: :string,
       as_is: :boolean,
       label: :keep,
       description: :string,
@@ -926,7 +935,8 @@ defmodule Gitspace.CLI.Workspace do
 
     USAGE
       gitspace workspace new [<project>@]<topic> [--own <repo>[@<ref>]]...
-                                    [--borrow <repo>[@<ref>]]... [--branch B] [--base REF] [--as-is]
+                                    [--borrow <repo>[@<ref>]]... [--from <workspace>]
+                                    [--branch B] [--base REF] [--as-is]
                                     [--label L]... [--description D]
                                     [--as <repo>=<dir>]... [--fetch] [--dry-run]
                                     [--setup|--no-setup] [--json]
@@ -985,9 +995,14 @@ defmodule Gitspace.CLI.Workspace do
       feature/{topic}) and starts at the project default ref or the repo default.
       The topic is used verbatim in the branch, including '/'; only the
       workspace directory is slugged. --branch overrides the name; --as-is
-      checks the ref out unchanged. --base records the ref the branch rebases
-      onto, which is useful for an existing feature branch; it must resolve in
-      every owned member and is rejected for detached checkouts.
+      checks the ref out unchanged. --from <workspace> starts every selected
+      owned member from the matching member's current branch in that workspace
+      (same project; it must contain every selected owned repo); it cannot be
+      combined with explicit --own repo@ref or --as-is. --base records the ref
+      the branch rebases onto, which is useful for an existing feature branch;
+      it must resolve in every owned member and is rejected for detached
+      checkouts. With --from and no --base, the source member's recorded base is
+      inherited when present.
 
     BORROWED MEMBERS
       An existing checkout, symlinked into the workspace at its member name and

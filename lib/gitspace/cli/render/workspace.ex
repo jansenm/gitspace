@@ -28,6 +28,7 @@ defmodule Gitspace.CLI.Render.Workspace do
       ] ++
         Output.optional_field("direnv", result.direnv) ++
         [{"labels", Common.labels_label(result.labels)}] ++
+        Output.optional_field("from", result.from) ++
         Output.optional_field("base", result.base) ++
         Output.optional_field("describe", result.description)
 
