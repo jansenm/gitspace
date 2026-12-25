@@ -20,7 +20,6 @@ defmodule Gitspace.Create do
     Projects,
     Repo,
     Repos,
-    Targets,
     Workspaces
   }
 
@@ -470,8 +469,7 @@ defmodule Gitspace.Create do
              )}
 
           true ->
-            with {:ok, source} <- resolve_from_workspace(config, from),
-                 :ok <- validate_from_project(source, project),
+            with {:ok, source} <- resolve_from_workspace(config, project, from),
                  {:ok, specs} <- apply_from_specs(source, specs) do
               {:ok, specs, Keyword.put(opts, :from, source.name)}
             end
@@ -479,35 +477,23 @@ defmodule Gitspace.Create do
     end
   end
 
-  defp resolve_from_workspace(config, from) do
-    case Targets.resolve_workspace(config, from) do
-      {:ok, source} ->
-        {:ok, source}
+  defp resolve_from_workspace(config, project, from) do
+    if String.contains?(from, "@") do
+      {:error,
+       Error.new(:usage, "--from expects a topic, not project@topic: #{from}",
+         hint: "use `--from <topic>`; the project is inherited from the target"
+       )}
+    else
+      case Workspaces.get(config, "#{project.name}@#{from}") do
+        {:ok, source} ->
+          {:ok, source}
 
-      {:error, %Error{code: :not_found} = error} ->
-        {:error,
-         %{
-           error
-           | message: "source workspace not found: #{from}",
-             hint: "choose an existing workspace with `gitspace workspace ls`, or omit --from"
-         }}
-
-      {:error, error} ->
-        {:error, error}
-    end
-  end
-
-  defp validate_from_project(source, project) do
-    case Workspaces.parts(source) do
-      {source_project, _topic}
-      when is_binary(source_project) and source_project != project.name ->
-        {:error,
-         Error.new(:usage, "source workspace #{source.name} belongs to project #{source_project}",
-           hint: "use a source workspace from project #{project.name}, or omit --from"
-         )}
-
-      _ ->
-        :ok
+        {:error, _error} ->
+          {:error,
+           Error.new(:not_found, "source topic not found in project #{project.name}: #{from}",
+             hint: "run `gitspace workspace ls --project #{project.name}`, or omit --from"
+           )}
+      end
     end
   end
 

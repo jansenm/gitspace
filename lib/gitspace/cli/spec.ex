@@ -384,7 +384,7 @@ defmodule Gitspace.CLI.Spec do
           summary: "create a workspace with explicit members",
           usage: [
             "gitspace workspace new [<project>@]<topic> [--own <repo>[@<ref>]]...",
-            "    [--borrow <repo>[@<ref>]]... [--from <workspace>] [--branch B]",
+            "    [--borrow <repo>[@<ref>]]... [--from <topic>] [--branch B]",
             "    [--base REF] [--as-is] [--label L]... [--description D]",
             "    [--as <repo>=<dir>]... [--fetch] [--dry-run]",
             "    [--setup|--no-setup] [--json]"

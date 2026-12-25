@@ -182,7 +182,7 @@ defmodule Gitspace.CLI.WorkspaceTest do
         "--own",
         "b",
         "--from",
-        "multi@source",
+        "source",
         "--json"
       ])
 
@@ -194,6 +194,21 @@ defmodule Gitspace.CLI.WorkspaceTest do
     assert members["a"]["ref"] == "hotfix/timeout"
     assert members["b"]["branch"] == "feature/target"
     assert members["b"]["ref"] == "main"
+
+    {error_output, 2} =
+      cli([
+        "workspace",
+        "new",
+        "multi@bad-from",
+        "--own",
+        "a",
+        "--from",
+        "multi@source",
+        "--json"
+      ])
+
+    error = Jason.decode!(error_output)["error"]
+    assert error["message"] =~ "--from expects a topic"
   end
 
   test "workspace new dry-run writes nothing, then creates and reports status" do

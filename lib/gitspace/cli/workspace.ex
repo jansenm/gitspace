@@ -100,7 +100,7 @@ defmodule Gitspace.CLI.Workspace do
         {:error,
          Error.new(:usage, "--from only applies to workspace new",
            hint:
-             "create a new topic from a workspace with `gitspace workspace new <topic> --from <workspace>`"
+             "create a new topic from an existing topic with `gitspace workspace new <topic> --from <topic>`"
          )}
 
       true ->
@@ -935,7 +935,7 @@ defmodule Gitspace.CLI.Workspace do
 
     USAGE
       gitspace workspace new [<project>@]<topic> [--own <repo>[@<ref>]]...
-                                    [--borrow <repo>[@<ref>]]... [--from <workspace>]
+                                    [--borrow <repo>[@<ref>]]... [--from <topic>]
                                     [--branch B] [--base REF] [--as-is]
                                     [--label L]... [--description D]
                                     [--as <repo>=<dir>]... [--fetch] [--dry-run]
@@ -995,10 +995,10 @@ defmodule Gitspace.CLI.Workspace do
       feature/{topic}) and starts at the project default ref or the repo default.
       The topic is used verbatim in the branch, including '/'; only the
       workspace directory is slugged. --branch overrides the name; --as-is
-      checks the ref out unchanged. --from <workspace> starts every selected
-      owned member from the matching member's current branch in that workspace
-      (same project; it must contain every selected owned repo); it cannot be
-      combined with explicit --own repo@ref or --as-is. --base records the ref
+      checks the ref out unchanged. --from <topic> starts every selected owned
+      member from the matching member's current branch in that topic of the same
+      project (the source topic must contain every selected owned repo); it
+      cannot be combined with explicit --own repo@ref or --as-is. --base records the ref
       the branch rebases onto, which is useful for an existing feature branch;
       it must resolve in every owned member and is rejected for detached
       checkouts. With --from and no --base, the source member's recorded base is
