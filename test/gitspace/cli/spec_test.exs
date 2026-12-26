@@ -1,7 +1,35 @@
 defmodule Gitspace.CLI.SpecTest do
-  use ExUnit.Case, async: true
+  use ExUnit.Case, async: false
 
   alias Gitspace.CLI.Spec
+
+  # This suite runs real CLI commands to prove the parsers accept their spec
+  # flags, and a mutating command takes the data-directory lock BEFORE it
+  # parses anything (`CLI.run_with_lock/2`). Without a config of our own the
+  # lock lands next to the developer's `~/.config/gitspace/config.toml`, so
+  # the suite fails with "cannot create mutation lock" on any machine where
+  # that path is not writable — a red run that says nothing about the code.
+  # Point the config (and the data dir it resolves to) at a temp directory
+  # for the whole module.
+  setup do
+    previous = {System.get_env("GITSPACE_CONFIG"), System.get_env("GITSPACE_DATA")}
+    root = Gitspace.Fixtures.tmp_dir!("cli-spec")
+
+    System.put_env("GITSPACE_CONFIG", Path.join(root, "config.toml"))
+    System.put_env("GITSPACE_DATA", Path.join(root, "data"))
+
+    on_exit(fn ->
+      {config, data} = previous
+
+      if config,
+        do: System.put_env("GITSPACE_CONFIG", config),
+        else: System.delete_env("GITSPACE_CONFIG")
+
+      if data, do: System.put_env("GITSPACE_DATA", data), else: System.delete_env("GITSPACE_DATA")
+    end)
+
+    :ok
+  end
 
   test "top help contains every visible command" do
     help = Spec.top_help()
