@@ -38,6 +38,57 @@ defmodule Gitspace.MarkerTest do
     assert length(read["members"]) == 2
   end
 
+  test "heals the old member spelling `remote` into `remote_key` on read" do
+    root = Fixtures.tmp_dir!("markers-legacy")
+    work_dir = Path.join(root, "topic")
+
+    # A marker written before the rename: `remote` held the identity key.
+    legacy = %{
+      "schema_version" => 1,
+      "workspace" => "topic",
+      "members" => [
+        %{
+          "repo" => "demo",
+          "remote" => "github.com/jansenm/demo",
+          "name" => "demo",
+          "ownership" => "owned",
+          "rel_path" => "demo",
+          "branch" => "main"
+        }
+      ]
+    }
+
+    File.mkdir_p!(work_dir)
+    File.write!(Path.join(work_dir, ".gitspace.json"), Jason.encode!(legacy, pretty: true))
+    on_exit(fn -> File.rm_rf(root) end)
+
+    assert {:ok, marker} = Marker.read(work_dir)
+    [member] = marker["members"]
+    assert member["remote_key"] == "github.com/jansenm/demo"
+    refute Map.has_key?(member, "remote")
+  end
+
+  test "keeps a member that already carries remote_key untouched" do
+    root = Fixtures.tmp_dir!("markers-current")
+    work_dir = Path.join(root, "topic")
+
+    Marker.write!(work_dir, %{
+      "schema_version" => 1,
+      "workspace" => "topic",
+      "members" => [
+        %{
+          "repo" => "demo",
+          "remote_key" => "github.com/jansenm/demo",
+          "ownership" => "owned",
+          "rel_path" => "demo"
+        }
+      ]
+    })
+
+    assert {:ok, marker} = Marker.read(work_dir)
+    assert [%{"remote_key" => "github.com/jansenm/demo"}] = marker["members"]
+  end
+
   test "failed marker replacement leaves the previous marker intact and no temp files" do
     root = Fixtures.tmp_dir!("markers-fault")
     work_dir = Path.join(root, "topic")

@@ -657,10 +657,10 @@ defmodule Gitspace.Workspaces do
   end
 
   defp find_member_repo(member) do
-    remote = member["remote"]
+    remote_key = member["remote_key"]
 
-    if is_binary(remote) do
-      case Repo.get_by(Repository, remote_key: remote) do
+    if is_binary(remote_key) do
+      case Repo.get_by(Repository, remote_key: remote_key) do
         nil -> find_repo(member["repo"])
         repo -> {:ok, repo}
       end

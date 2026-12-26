@@ -33,9 +33,28 @@ defmodule Gitspace.Marker do
     with {:ok, contents} <- File.read(path),
          {:ok, marker} <- Jason.decode(contents),
          :ok <- validate(marker) do
-      {:ok, marker}
+      {:ok, upgrade(marker)}
     end
   end
+
+  # Marker members used to carry the repository identity under `remote`, a
+  # name that reads like a URL and does not change when `repo set-url`
+  # changes one. New markers write `remote_key`; an old marker is healed
+  # HERE, at the one place a marker enters the program, so no reader has to
+  # know both spellings.
+  defp upgrade(%{"members" => members} = marker) when is_list(members) do
+    Map.put(marker, "members", Enum.map(members, &upgrade_member/1))
+  end
+
+  defp upgrade(marker), do: marker
+
+  defp upgrade_member(%{"remote" => key} = member) when is_binary(key) do
+    member
+    |> Map.put_new("remote_key", key)
+    |> Map.delete("remote")
+  end
+
+  defp upgrade_member(member), do: member
 
   @spec read!(Path.t()) :: map()
   def read!(work_dir) do

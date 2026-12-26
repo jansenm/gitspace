@@ -268,7 +268,7 @@ defmodule Gitspace.WorkspacesTest do
   defp owned_member(slug, name, rel_path \\ nil) do
     %{
       "repo" => slug,
-      "remote" => slug,
+      "remote_key" => slug,
       "name" => name,
       "ownership" => "owned",
       "rel_path" => rel_path || name,

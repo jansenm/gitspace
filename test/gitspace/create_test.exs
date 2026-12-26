@@ -592,7 +592,7 @@ defmodule Gitspace.CreateTest do
 
     marker = Marker.read!(result.path)
     assert Enum.map(marker["members"], & &1["name"]) == ["acme", "beta"]
-    assert Enum.all?(marker["members"], &is_binary(&1["remote"]))
+    assert Enum.all?(marker["members"], &is_binary(&1["remote_key"]))
 
     assert {:ok, workspace} = Workspaces.get(config, "a@aliased")
     names = workspace.members |> Enum.map(& &1.name) |> Enum.sort()

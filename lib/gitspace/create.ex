@@ -966,7 +966,7 @@ defmodule Gitspace.Create do
 
         base = %{
           "repo" => repo.slug,
-          "remote" => repo.remote_key,
+          "remote_key" => repo.remote_key,
           "name" => member.name,
           "ownership" => member.ownership,
           "branch" => checkout.branch,
@@ -1159,14 +1159,15 @@ defmodule Gitspace.Create do
   defp member_matches_repo?(member, %Repository{} = repo),
     do: member_matches_key?(member, repo.remote_key, repo.slug)
 
-  defp member_matches_repo?(member, %{repo: slug, remote: remote}),
-    do: member_matches_key?(member, remote, slug)
+  defp member_matches_repo?(member, %{repo: slug, remote_key: remote_key}),
+    do: member_matches_key?(member, remote_key, slug)
 
+  # `Marker.read/1` heals the old `remote` spelling, so everything that
+  # reaches this comparison carries `remote_key`.
   defp member_matches_key?(member, remote_key, slug) do
-    if is_binary(member["remote"]) do
-      member["remote"] == remote_key
-    else
-      member["repo"] == slug
+    case member["remote_key"] do
+      key when is_binary(key) -> key == remote_key
+      _ -> member["repo"] == slug
     end
   end
 
@@ -2197,7 +2198,7 @@ defmodule Gitspace.Create do
   defp checkout_result(plan, checkout) do
     %{
       repo: plan.repo.slug,
-      remote: plan.repo.remote_key,
+      remote_key: plan.repo.remote_key,
       name: plan.name,
       ownership: plan.ownership,
       path: checkout.path,
@@ -2303,7 +2304,7 @@ defmodule Gitspace.Create do
   end
 
   defp refresh_member_alias(member) do
-    case member["remote"] do
+    case member["remote_key"] do
       key when is_binary(key) ->
         case Repo.get_by(Repository, remote_key: key) do
           nil -> member
@@ -2318,7 +2319,7 @@ defmodule Gitspace.Create do
   defp marker_member(result) do
     base = %{
       "repo" => result.repo,
-      "remote" => result.remote,
+      "remote_key" => result.remote_key,
       "name" => result.name,
       "ownership" => result.ownership,
       "branch" => result.branch,
@@ -2351,7 +2352,7 @@ defmodule Gitspace.Create do
       Enum.map(plans, fn plan ->
         %{
           repo: plan.repo.slug,
-          remote: plan.repo.remote_key,
+          remote_key: plan.repo.remote_key,
           name: plan.name,
           ownership: plan.ownership,
           path: plan.path,
@@ -2395,7 +2396,7 @@ defmodule Gitspace.Create do
 
     %{
       repo: marker_member["repo"],
-      remote: (result && result.remote) || marker_member["remote"],
+      remote_key: (result && result.remote_key) || marker_member["remote_key"],
       name: name,
       ownership: ownership,
       path: path,

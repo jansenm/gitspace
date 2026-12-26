@@ -1046,7 +1046,7 @@ defmodule Gitspace.Teardown do
 
     base = %{
       "repo" => repo.slug,
-      "remote" => repo.remote_key,
+      "remote_key" => repo.remote_key,
       "name" => member.name || repo.slug,
       "ownership" => member.ownership,
       "branch" => checkout.branch,
