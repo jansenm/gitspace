@@ -234,6 +234,7 @@ An agent needs a machine-readable description of its workspace:
   "members": [
     {
       "repo": "api",
+      "remote_key": "github.com/acme/api",
       "path": "/home/me/work/vemags/agent-mt4711/api",
       "branch": "feature/agent/claude/mt4711",
       "git_dir": "/home/me/.../worktrees/1234",
@@ -242,6 +243,11 @@ An agent needs a machine-readable description of its workspace:
   ]
 }
 ```
+
+`remote_key` is the repository's immutable identity, not its fetch URL: a
+`repo set-url` changes where the mirror fetches from and never changes this
+field. A consumer that needs the address asks the index (`repo ls --json`),
+not the workspace marker.
 
 Possible interface:
 

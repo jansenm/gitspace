@@ -126,6 +126,11 @@ with a `gitspace doctor reindex` hint.
   `git_common_dir`
 - `shape`: deterministically sorted list of member shape records
 
+`remote_key` is the repository's immutable identity, not its fetch URL — a
+`repo set-url` changes the address in the mirror and the index, never the
+identity. The workspace marker used to spell the field `remote`; markers are
+healed on read and only `remote_key` is written.
+
 `members` is sorted by name/repo. `labels` is sorted. Owned members carry
 `rel_path` relative to the workspace root and their absolute `path`; borrowed
 members carry their absolute `path` and `rel_path: null`. Branch, head, labels,

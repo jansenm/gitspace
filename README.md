@@ -303,6 +303,11 @@ command completes the workspace. `--fetch` is opt-in and only runs when a reques
 missing. Warm mirrors work offline.
 
 The marker lives at `<project.path>/<topic>/.gitspace.json`, outside every member checkout.
+Each member record carries `remote_key`, the repository's **immutable identity** — not its
+fetch URL. `repo set-url` changes the address in the mirror and the index; it never changes the
+identity, the mirror directory or the marker. Markers written before the field was renamed
+(spelled `remote`) are healed when they are read, so both spellings are accepted and only
+`remote_key` is written.
 
 ### Workspace manifest for external tools
 
