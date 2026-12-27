@@ -1113,6 +1113,13 @@ defmodule Gitspace.CLI.WorkspaceTest do
     assert json_a["ownership"] == "owned"
     assert json_a["branch"] == "feature/view"
     assert json_a["path"] == member_a["path"]
+    # The repository's IDENTITY, not its local slug: a consumer that compares
+    # two workspaces needs the value that survives an alias change. A
+    # `file://` fixture normalizes to its path, so it only has to be a
+    # non-empty string that is not the slug.
+    assert is_binary(json_a["remote_key"])
+    assert json_a["remote_key"] != ""
+    assert json_a["remote_key"] != json_a["repo"]
 
     {repos, 0} = cli(["repo", "ls", "--refresh", "--json"])
     repositories = Jason.decode!(repos)["data"]["repositories"]

@@ -411,6 +411,11 @@ defmodule Gitspace.CLI.Workspace do
             member.name || (repo && repo.slug) ||
               (checkout && Path.basename(checkout.path)) || "-",
           repo: repo && repo.slug,
+          # The repository's IMMUTABLE identity, not its fetch URL and not the
+          # local slug. A consumer that compares two workspaces (which member
+          # is the same repository?) needs it: without it every consumer
+          # invents an identity from the slug, and a slug is a local alias.
+          remote_key: repo && repo.remote_key,
           ownership: member.ownership,
           role: member.role,
           branch: checkout && checkout.branch,
